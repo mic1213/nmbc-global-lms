@@ -380,9 +380,29 @@ function ensureInitialEnrollments() {
   }
 }
 
+const REAL_COR101_DRIVE_IDS = [
+  '1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y', // 從哥林多前書看教會運作 (一) 1.mp4 (849.7 MB)
+  '14HuNd8rtsasTVjiI0hkB-3Dgt32CiArs', // 從哥林多前書看教會運作 (一) 2.mp4 (750.0 MB)
+  '1b8pi5TGwm8DEkhElu_f9HZfuzOoR9QCZ', // 從哥林多前書看教會運作 (一) 3.mp4 (1.00 GB)
+];
+
 function ensureNmbcCorinthiansCourse() {
   const existing = db.prepare("SELECT id FROM courses WHERE code = 'COR-101'").get();
-  if (existing) return;
+  if (existing) {
+    const lessons = db
+      .prepare('SELECT id, sort_order, gdrive_file_id FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC')
+      .all(existing.id);
+    const updateLesson = db.prepare(
+      "UPDATE lessons SET gdrive_file_id = ?, video_source_type = 'gdrive_embed', hls_status = 'none' WHERE id = ?"
+    );
+    lessons.forEach((l, idx) => {
+      const realId = REAL_COR101_DRIVE_IDS[idx];
+      if (realId && !l.gdrive_file_id) {
+        updateLesson.run(realId, l.id);
+      }
+    });
+    return;
+  }
 
   const info = db
     .prepare(`
@@ -399,8 +419,8 @@ function ensureNmbcCorinthiansCourse() {
       '2025_09 哥林多前書 (一)：從哥林多前書看教會運作',
       '2025_09 哥林多前书 (一)：从哥林多前书看教会运作',
       '2025_09 1 Corinthians (Part 1): Church Operations from 1 Corinthians',
-      'NMBC 職場聖經學院核心課程：從哥林多前書探討教會建造、屬靈恩賜配搭與職場門徒治理。本課程已啟用「AES-128 加密 HLS 分片防下載 ＋ 動態學號浮水印 ＋ 防快轉時數追蹤」。',
-      'NMBC 职场圣经学院核心课程：从哥林多前书探讨教会建造、属灵恩赐配搭与职场门徒治理。本课程已启用「AES-128 加密 HLS 分片防下载 ＋ 动态学号水印 ＋ 防快进时数追踪」。',
+      'NMBC 職場聖經學院核心課程：從哥林多前書探討教會建造、屬靈恩賜配搭與職場門徒治理。本課程已直接綁定 Google Drive 原始課堂錄影（2025_09_哥林多前書1），搭配上方置中半透明學號浮水印與時數追蹤。',
+      'NMBC 职场圣经学院核心课程：从哥林多前书探讨教会建造、属灵恩赐配搭与职场门徒治理。本课程已直接绑定 Google Drive 原始课堂录像（2025_09_哥林多前书1），搭配上方居中半透明学号水印与时数追踪。',
       'NMBC Marketplace Bible College Core Course: Exploring church governance, spiritual gifts, and marketplace leadership through 1 Corinthians.',
       'NMBC 職場聖經學院 講師團',
       '聖經研究',
@@ -431,29 +451,32 @@ function ensureNmbcCorinthiansCourse() {
       titleTw: '從哥林多前書看教會運作 (一) 1.mp4',
       titleCn: '从哥林多前书看教会运作 (一) 1.mp4',
       titleEn: 'Church Operations from 1 Corinthians (1) - Part 1',
+      gdriveId: REAL_COR101_DRIVE_IDS[0],
       url: '/api/videos/demo/corinthians-1-part1.mp4',
-      reading: `### 單元一精讀講義：哥林多教會的背景與合一基礎\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 1.mp4\`。\n\n#### 重點整理\n- **教會的核心身分**：蒙召作聖徒的群體，跨越地域、語言與文化隔閡。\n- **防下載與學分保護**：本影片透過伺服器 **FFmpeg AES-128 加密分片（HLS）** 串流播放，搭配畫面動態學號浮水印與防快轉保護。`,
+      reading: `### 單元一精讀講義：哥林多教會的背景與合一基礎\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作 (一) 1.mp4\`。\n\n#### 重點整理\n- **教會的核心身分**：蒙召作聖徒的群體，跨越地域、語言與文化隔閡。\n- **防側錄與學分保護**：畫面正上方置中套用半透明學號浮水印，並自動累計觀看與閱讀時數。`,
     },
     {
       num: 2,
       titleTw: '從哥林多前書看教會運作 (一) 2.mp4',
       titleCn: '从哥林多前书看教会运作 (一) 2.mp4',
       titleEn: 'Church Operations from 1 Corinthians (1) - Part 2',
+      gdriveId: REAL_COR101_DRIVE_IDS[1],
       url: '/api/videos/demo/corinthians-1-part2.mp4',
-      reading: `### 單元二精讀講義：權柄、秩序與同工配搭\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 2.mp4\`。\n\n#### 思考問題\n1. 保羅如何處理哥林多教會中的分黨與領袖認同危機？\n2. 團隊治理中如何建立彼此成全的屬靈秩序？`,
+      reading: `### 單元二精讀講義：權柄、秩序與同工配搭\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作 (一) 2.mp4\`。\n\n#### 思考問題\n1. 保羅如何處理哥林多教會中的分黨與領袖認同危機？\n2. 團隊治理中如何建立彼此成全的屬靈秩序？`,
     },
     {
       num: 3,
       titleTw: '從哥林多前書看教會運作 (一) 3.mp4',
       titleCn: '从哥林多前书看教会运作 (一) 3.mp4',
       titleEn: 'Church Operations from 1 Corinthians (1) - Part 3',
+      gdriveId: REAL_COR101_DRIVE_IDS[2],
       url: '/api/videos/demo/corinthians-1-part3.mp4',
-      reading: `### 單元三精讀講義：恩賜運作與職場見證\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 3.mp4\`。\n\n#### 課後實踐\n- 盤點自己在教會與職場中的核心恩賜，並於本課程「繳交課程作業」分頁提交反思報告。`,
+      reading: `### 單元三精讀講義：恩賜運作與職場見證\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作 (一) 3.mp4\`。\n\n#### 課後實踐\n- 盤點自己在教會與職場中的核心恩賜，並於本課程「繳交課程作業」分頁提交反思報告。`,
     },
   ];
 
   for (const u of units) {
-    insertLesson.run(courseId, u.num, u.titleTw, u.titleCn, u.titleEn, 'demo_local', '', u.url, 30, u.reading, 20);
+    insertLesson.run(courseId, u.num, u.titleTw, u.titleCn, u.titleEn, 'gdrive_embed', u.gdriveId, u.url, 30, u.reading, 20);
   }
 }
 

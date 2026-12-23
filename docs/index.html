@@ -232,7 +232,9 @@
       rosterModal: null,
       attendanceModal: null,
       videoModal: null,
-      driveTestUrl: 'https://drive.google.com/file/d/1S7IRhCClDBXbfnB2z99r-4SsEF8Qaom8/view?usp=sharing',
+      forceDemoVideo: false,
+      driveTimerOn: true,
+      driveTestUrl: 'https://drive.google.com/file/d/1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y/view?usp=sharing',
       parsedDriveId: '',
       // 1. 學籍分成 學士生 / 碩士生 / 旁聽生，後台可即時編輯畢業條件！
       tracks: [
@@ -256,13 +258,13 @@
           tw: '2025_09 哥林多前書 (一)：從哥林多前書看教會運作',
           cn: '2025_09 哥林多前书 (一)：从哥林多前书看教会运作',
           en: '2025_09 1 Corinthians (Part 1): Church Operations',
-          desc: 'NMBC 職場聖經學院核心課程：從哥林多前書探討教會建造、屬靈恩賜配搭與職場門徒治理。',
+          desc: 'NMBC 職場聖經學院核心課程：直接串接共用雲端硬碟《2025_09_哥林多前書1》三堂真實課堂錄影，套用上方置中半透明學號浮水印與修課時數追蹤。',
           instructor: 'NMBC 職場聖經學院 講師團', dueUtc: '2027-01-31T15:59:00.000Z',
           prompt: '請在完整觀看「從哥林多前書看教會運作 (一)」三堂課影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告。',
           lessons: [
-            { id: 101, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 1.mp4》，探討哥林多教會背景與合一基礎。停留於本頁閱讀時系統自動累計閱讀時數。' },
-            { id: 102, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 2.mp4》，探討權柄、秩序與同工配搭原則。' },
-            { id: 103, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 3.mp4》，探討屬靈恩賜運作與職場見證。' },
+            { id: 101, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y', dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 1.mp4》（849.7 MB），探討哥林多教會背景與合一基礎。停留於本頁閱讀時系統自動累計閱讀時數。' },
+            { id: 102, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '14HuNd8rtsasTVjiI0hkB-3Dgt32CiArs', dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 2.mp4》（750.0 MB），探討權柄、秩序與同工配搭原則。' },
+            { id: 103, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '1b8pi5TGwm8DEkhElu_f9HZfuzOoR9QCZ', dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 3.mp4》（1.00 GB），探討屬靈恩賜運作與職場見證。' },
           ],
         },
         {
@@ -419,9 +421,9 @@
       return '';
     }
     try {
-      const savedVideos = JSON.parse(localStorage.getItem('nmbc_demo_videos_v1') || '{}');
+      const savedVideos = JSON.parse(localStorage.getItem('nmbc_demo_videos_v2') || '{}');
       state.courses.forEach(c => c.lessons.forEach(l => {
-        if (savedVideos[l.id]) l.gdriveId = savedVideos[l.id];
+        if (Object.prototype.hasOwnProperty.call(savedVideos, l.id)) l.gdriveId = savedVideos[l.id];
       }));
     } catch {}
 
@@ -444,10 +446,30 @@
     setInterval(() => {
       if (state.view === 'classroom' && state.roomTab === 'learn' && !document.hidden) {
         const stu = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
+        const course = state.courses.find(c => c.id === state.courseId);
+        const lesson = course?.lessons.find(l => l.id === state.lessonId);
         const lp = getLP(stu, state.lessonId);
         lp.read += 1;
         const el = document.getElementById('readingClockEl');
         if (el) el.textContent = `${Math.floor(lp.read / 60)}m ${lp.read % 60}s`;
+
+        if (lesson && lesson.gdriveId && !state.forceDemoVideo && state.driveTimerOn && !lp.inPerson) {
+          lp.unique = Math.min(lesson.dur, lp.unique + 1);
+          lp.max = Math.max(lp.max, lp.unique);
+          const lPct = Math.min(100, Math.round((lp.unique / lesson.dur) * 100));
+          const cPct = getCoursePct(stu, course);
+          const lEl = document.getElementById('lessonPctEl');
+          const mEl = document.getElementById('maxReachedEl');
+          const cEl = document.getElementById('coursePctBadge');
+          const cBar = document.getElementById('coursePctBar');
+          if (lEl) lEl.textContent = `${lPct}% / ${course.reqPct}%`;
+          if (mEl) mEl.textContent = `已計時: ${Math.floor(lp.unique)}s`;
+          if (cEl) cEl.textContent = `${cPct}% / ${course.reqPct}%`;
+          if (cBar) { cBar.style.width = cPct + '%'; if (cPct >= course.reqPct) cBar.classList.add('emerald'); }
+          if (evaluateCredit(stu, course.id)) {
+            showToast(`🎉 影片達標且作業通過，系統已自動核發 ${getEffectiveCourseCredits(stu, course)} 學分！`, false);
+          }
+        }
       }
     }, 1000);
 
@@ -747,7 +769,7 @@
                 <div class="card" style="overflow:hidden;" oncontextmenu="return false;">
                   <div class="video-stage" id="videoStage">
                     <div class="video-viewport">
-                      ${lesson.gdriveId ? `
+                      ${lesson.gdriveId && !state.forceDemoVideo ? `
                         <iframe src="https://drive.google.com/file/d/${lesson.gdriveId}/preview" allow="autoplay; fullscreen" allowfullscreen title="${lesson.title}"></iframe>
                       ` : `
                         <video id="lmsVideo" src="${lesson.src}" poster="${lesson.poster || './assets/poster-cor-1.png'}" preload="auto" controls controlsList="nodownload noremoteplayback" disablePictureInPicture playsinline webkit-playsinline="true"></video>
@@ -760,15 +782,22 @@
                     </div>
                     <div id="videoErrBox" class="notice-crimson" style="display:none;margin:10px 14px;border-radius:8px;"></div>
                     <div class="video-bar">
-                      <span>🔒 ${lesson.gdriveId ? 'Google Drive 私人影片串流' : '防下載加密串流'}・上方置中半透明學號浮水印保護</span>
+                      <span>🔒 ${lesson.gdriveId && !state.forceDemoVideo ? 'Google Drive 原始課堂錄影（NMBC 共用雲端硬碟）' : '防下載加密串流示範'}・上方置中半透明學號浮水印</span>
                       <div class="flex-gap">
+                        ${lesson.gdriveId && !state.forceDemoVideo && !lp.inPerson ? `<button id="toggleDriveTimerBtn" class="btn btn-sm" style="background:${state.driveTimerOn?'rgba(29,111,86,0.9)':'rgba(255,255,255,0.16)'};color:#fff;">${state.driveTimerOn ? '● 上課計時中' : '▶ 開始計時'}</button>` : ''}
                         <span id="lessonPctEl" class="mono" style="color:#f5d08a;font-weight:700;">${lp.inPerson ? '🏫 實體 100%' : Math.min(100, Math.round((lp.unique/lesson.dur)*100)) + '% / ' + course.reqPct + '%'}</span>
                         <button id="fsBtn" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;">⛶ 浮水印全螢幕</button>
                       </div>
                     </div>
                   </div>
                   <div style="padding:12px 16px;background:var(--bg-inset);border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-secondary);">
-                    <div class="flex-between"><span>${t('antiSkipNotice')}</span><span class="mono" id="maxReachedEl">Max: ${Math.floor(lp.max)}s</span></div>
+                    <div class="flex-between" style="flex-wrap:wrap;gap:8px;">
+                      <span>${lesson.gdriveId && !state.forceDemoVideo ? '📺 正播放 Google Drive 原始檔案（若出現權限提示，請確認瀏覽器已登入具備 NMBC 權限之 Google 帳號）。' : t('antiSkipNotice')}</span>
+                      <div class="flex-gap">
+                        ${lesson.gdriveId ? `<button id="toggleVideoSourceBtn" class="btn btn-secondary btn-sm">${state.forceDemoVideo ? '☁️ 切回 Drive 真實原片' : '🎬 切換內建防快轉示範片'}</button>` : ''}
+                        <span class="mono" id="maxReachedEl">${lesson.gdriveId && !state.forceDemoVideo ? '已計時: ' + Math.floor(lp.unique) + 's' : 'Max: ' + Math.floor(lp.max) + 's'}</span>
+                      </div>
+                    </div>
                     <div id="antiSkipWarn" class="notice-crimson" style="display:none;margin-top:8px;">⚠️ ${t('antiSkipBlocked')}</div>
                   </div>
                 </div>
@@ -1241,6 +1270,14 @@
         if (!document.fullscreenElement) st?.requestFullscreen?.();
         else document.exitFullscreen?.();
       });
+      document.getElementById('toggleDriveTimerBtn')?.addEventListener('click', () => {
+        state.driveTimerOn = !state.driveTimerOn;
+        render();
+      });
+      document.getElementById('toggleVideoSourceBtn')?.addEventListener('click', () => {
+        state.forceDemoVideo = !state.forceDemoVideo;
+        render();
+      });
 
       const v = document.getElementById('lmsVideo');
       if (!v) return;
@@ -1506,15 +1543,14 @@
       document.getElementById('saveVideosBtn')?.addEventListener('click', () => {
         const c = state.courses.find(x => x.id === state.videoModal);
         if (c) {
-          const saved = (() => { try { return JSON.parse(localStorage.getItem('nmbc_demo_videos_v1') || '{}'); } catch { return {}; } })();
+          const saved = (() => { try { return JSON.parse(localStorage.getItem('nmbc_demo_videos_v2') || '{}'); } catch { return {}; } })();
           c.lessons.forEach(l => {
             const raw = document.querySelector(`[data-vid-in="${l.id}"]`)?.value || '';
             const id = parseDriveFileId(raw);
             l.gdriveId = id;
-            if (id) saved[l.id] = id;
-            else delete saved[l.id];
+            saved[l.id] = id;
           });
-          try { localStorage.setItem('nmbc_demo_videos_v1', JSON.stringify(saved)); } catch {}
+          try { localStorage.setItem('nmbc_demo_videos_v2', JSON.stringify(saved)); } catch {}
         }
         state.videoModal = null;
         showToast('✅ 已更新課程影片來源！點選「▶ 試看播放影片」即可立即預覽。');
