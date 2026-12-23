@@ -37,7 +37,9 @@ export function getPublicUser(userId) {
     SELECT
       u.id, u.student_code, u.email, u.full_name, u.role,
       u.academic_level_id, u.country_code, u.timezone, u.preferred_lang,
-      u.status, u.notes, u.active_session_id, u.created_at, u.updated_at,
+      u.status, u.notes, u.active_session_id,
+      u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note,
+      u.created_at, u.updated_at,
       al.code AS level_code, al.name_zh_tw AS level_name_zh_tw,
       al.name_zh_cn AS level_name_zh_cn, al.name_en AS level_name_en,
       al.required_credits AS level_required_credits,

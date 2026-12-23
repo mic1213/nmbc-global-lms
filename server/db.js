@@ -205,6 +205,15 @@ function runSafeMigrations() {
   if (!userCols.includes('active_session_id')) {
     db.exec("ALTER TABLE users ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''");
   }
+  if (!userCols.includes('custom_required_credits')) {
+    db.exec('ALTER TABLE users ADD COLUMN custom_required_credits REAL');
+  }
+  if (!userCols.includes('credit_adjustment')) {
+    db.exec('ALTER TABLE users ADD COLUMN credit_adjustment REAL NOT NULL DEFAULT 0');
+  }
+  if (!userCols.includes('credit_adjustment_note')) {
+    db.exec("ALTER TABLE users ADD COLUMN credit_adjustment_note TEXT NOT NULL DEFAULT ''");
+  }
 
   const lessonCols = db.prepare('PRAGMA table_info(lessons)').all().map((c) => c.name);
   if (!lessonCols.includes('hls_status')) {
@@ -212,6 +221,25 @@ function runSafeMigrations() {
   }
   if (!lessonCols.includes('hls_error')) {
     db.exec("ALTER TABLE lessons ADD COLUMN hls_error TEXT NOT NULL DEFAULT ''");
+  }
+
+  const lpCols = db.prepare('PRAGMA table_info(lesson_progress)').all().map((c) => c.name);
+  if (!lpCols.includes('in_person_attended')) {
+    db.exec('ALTER TABLE lesson_progress ADD COLUMN in_person_attended INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!lpCols.includes('in_person_marked_by')) {
+    db.exec('ALTER TABLE lesson_progress ADD COLUMN in_person_marked_by INTEGER');
+  }
+  if (!lpCols.includes('in_person_marked_at')) {
+    db.exec("ALTER TABLE lesson_progress ADD COLUMN in_person_marked_at TEXT NOT NULL DEFAULT ''");
+  }
+
+  const enrollCols = db.prepare('PRAGMA table_info(course_enrollments)').all().map((c) => c.name);
+  if (!enrollCols.includes('custom_credits')) {
+    db.exec('ALTER TABLE course_enrollments ADD COLUMN custom_credits REAL');
+  }
+  if (!enrollCols.includes('study_mode')) {
+    db.exec("ALTER TABLE course_enrollments ADD COLUMN study_mode TEXT NOT NULL DEFAULT 'online'");
   }
 
   const levelCols = db.prepare('PRAGMA table_info(academic_levels)').all().map((c) => c.name);

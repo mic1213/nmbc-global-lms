@@ -226,7 +226,7 @@ export default function CourseRoom({ courseId, user, onBack }) {
                         0{idx + 1}
                       </span>
                       <span className={`mono ${lp.isCompleted ? '' : 'text-muted'}`} style={{ fontSize: 11.5, color: lp.isCompleted ? 'var(--emerald)' : undefined }}>
-                        {lp.lessonPct || 0}%
+                        {lp.inPersonAttended ? '🏫 實體 100%' : `${lp.lessonPct || 0}%`}
                       </span>
                     </div>
                     <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
@@ -262,6 +262,12 @@ export default function CourseRoom({ courseId, user, onBack }) {
                   {pickField(activeLesson, 'title')}
                 </h2>
               </div>
+
+              {activeLesson.progress?.inPersonAttended && (
+                <div className="alert-emerald" style={{ marginBottom: 14 }}>
+                  🏫 教務處已勾選您完成本堂課「實體面授出席」（出席率已自動計為 100%，無需再補看線上影片；下方影片仍保留供您自由複習）。
+                </div>
+              )}
 
               <VideoPlayer
                 lesson={activeLesson}

@@ -144,13 +144,20 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
             fontSize: 13,
           }}
         >
-          <strong style={{ color: 'var(--navy)' }}>本學籍畢業／結業條件：</strong>
+          <strong style={{ color: 'var(--navy)' }}>個人畢業／結業條件：</strong>
           {grad.allowCreditAward ? (
             <span className={`badge mono ${grad.creditsMet ? 'badge-emerald' : 'badge-neutral'}`}>
               {grad.creditsMet ? '✓' : '○'} 學分 {grad.earnedCredits}/{grad.requiredCredits}
+              {grad.customRequiredCredits !== null && grad.customRequiredCredits !== undefined ? ' (個別設定)' : ''}
             </span>
           ) : (
             <span className="badge badge-neutral">旁聽學籍（不計學位學分）</span>
+          )}
+          {Number(grad.creditAdjustment) !== 0 && (
+            <span className="badge badge-gold mono">
+              抵免／調整 {grad.creditAdjustment > 0 ? `+${grad.creditAdjustment}` : grad.creditAdjustment} 學分
+              {grad.creditAdjustmentNote ? ` (${grad.creditAdjustmentNote})` : ''}
+            </span>
           )}
           {grad.minCompletedCourses > 0 && (
             <span className={`badge mono ${grad.coursesMet ? 'badge-emerald' : 'badge-neutral'}`}>

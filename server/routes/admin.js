@@ -294,13 +294,14 @@ router.patch('/enrollments/:id', (req, res) => {
   res.json({ enrollment: updated });
 });
 
-// GET /api/admin/students — list all students with graduation evaluation
+// GET /api/admin/students — list all students with graduation evaluation & custom credit settings
 router.get('/students', (_req, res) => {
   const rows = db
     .prepare(`
       SELECT
         u.id, u.student_code, u.email, u.full_name, u.academic_level_id,
-        u.country_code, u.timezone, u.preferred_lang, u.status, u.notes, u.created_at,
+        u.country_code, u.timezone, u.preferred_lang, u.status, u.notes,
+        u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note, u.created_at,
         al.code AS level_code, al.name_zh_tw AS level_name_zh_tw,
         al.name_zh_cn AS level_name_zh_cn, al.name_en AS level_name_en,
         al.required_credits AS level_required_credits,
@@ -340,14 +341,20 @@ router.post('/students', (req, res) => {
   }
 
   const defaultLevel = db.prepare("SELECT id FROM academic_levels ORDER BY sort_order ASC LIMIT 1").get()?.id || 1;
+  const customReq =
+    b.custom_required_credits === '' || b.custom_required_credits === null || b.custom_required_credits === undefined
+      ? null
+      : Math.max(0, Number(b.custom_required_credits));
+  const creditAdj = Number(b.credit_adjustment) || 0;
 
   try {
     const info = db
       .prepare(`
         INSERT INTO users (
           student_code, email, password_hash, full_name, role,
-          academic_level_id, country_code, timezone, preferred_lang, status, notes
-        ) VALUES (?, ?, ?, ?, 'student', ?, ?, ?, ?, ?, ?)
+          academic_level_id, country_code, timezone, preferred_lang, status, notes,
+          custom_required_credits, credit_adjustment, credit_adjustment_note
+        ) VALUES (?, ?, ?, ?, 'student', ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         studentCode,
@@ -359,11 +366,14 @@ router.post('/students', (req, res) => {
         String(b.timezone || 'Asia/Taipei'),
         ['zh-TW', 'zh-CN', 'en'].includes(b.preferred_lang) ? b.preferred_lang : 'zh-TW',
         ['active', 'on_leave', 'graduated', 'suspended'].includes(b.status) ? b.status : 'active',
-        String(b.notes || '').trim()
+        String(b.notes || '').trim(),
+        customReq,
+        creditAdj,
+        String(b.credit_adjustment_note || '').trim()
       );
 
     const created = db
-      .prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes FROM users WHERE id = ?')
+      .prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes, custom_required_credits, credit_adjustment, credit_adjustment_note FROM users WHERE id = ?')
       .get(info.lastInsertRowid);
     res.status(201).json({ student: created });
   } catch (err) {
@@ -379,6 +389,15 @@ router.patch('/students/:id', (req, res) => {
 
   const b = req.body || {};
   const nextLevelId = b.academic_level_id !== undefined ? Number(b.academic_level_id) : existing.academic_level_id;
+  const nextCustomReq =
+    b.custom_required_credits === undefined
+      ? existing.custom_required_credits
+      : b.custom_required_credits === '' || b.custom_required_credits === null
+      ? null
+      : Math.max(0, Number(b.custom_required_credits));
+  const nextCreditAdj = b.credit_adjustment !== undefined ? Number(b.credit_adjustment) || 0 : existing.credit_adjustment;
+  const nextCreditNote =
+    b.credit_adjustment_note !== undefined ? String(b.credit_adjustment_note).trim() : existing.credit_adjustment_note;
 
   db.prepare(`
     UPDATE users
@@ -389,6 +408,9 @@ router.patch('/students/:id', (req, res) => {
         preferred_lang = ?,
         status = ?,
         notes = ?,
+        custom_required_credits = ?,
+        credit_adjustment = ?,
+        credit_adjustment_note = ?,
         updated_at = datetime('now')
     WHERE id = ?
   `).run(
@@ -399,6 +421,9 @@ router.patch('/students/:id', (req, res) => {
     b.preferred_lang ?? existing.preferred_lang,
     b.status ?? existing.status,
     b.notes ?? existing.notes,
+    nextCustomReq,
+    nextCreditAdj,
+    nextCreditNote,
     studentId
   );
 
@@ -414,9 +439,211 @@ router.patch('/students/:id', (req, res) => {
   }
 
   const updated = db
-    .prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes FROM users WHERE id = ?')
+    .prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes, custom_required_credits, credit_adjustment, credit_adjustment_note FROM users WHERE id = ?')
     .get(studentId);
-  res.json({ student: updated });
+  res.json({ student: updated, graduation: evaluateGraduationStatus(studentId) });
+});
+
+// GET /api/admin/students/:id/enrollments — Admin view & edit individual student's credits + full course roster
+router.get('/students/:id/enrollments', (req, res) => {
+  const studentId = Number(req.params.id);
+  const student = db
+    .prepare(`
+      SELECT u.id, u.student_code, u.full_name, u.email, u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note,
+             al.code AS level_code, al.name_zh_tw AS level_name_zh_tw, al.required_credits AS level_required_credits
+      FROM users u
+      LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+      WHERE u.id = ? AND u.role = 'student'
+    `)
+    .get(studentId);
+  if (!student) return res.status(404).json({ error: 'Student not found' });
+
+  const courses = db.prepare('SELECT id, code, title_zh_tw, title_en, credits, category FROM courses ORDER BY CASE WHEN code = \'COR-101\' THEN 0 ELSE 1 END, id ASC').all();
+  const enrollMap = new Map(
+    db.prepare('SELECT * FROM course_enrollments WHERE user_id = ?').all(studentId).map((e) => [e.course_id, e])
+  );
+
+  const items = courses.map((c) => {
+    const en = enrollMap.get(c.id);
+    const prog = evaluateCourseCredit(studentId, c.id);
+    return {
+      courseId: c.id,
+      code: c.code,
+      title_zh_tw: c.title_zh_tw,
+      default_credits: Number(c.credits),
+      enrolled: en?.status === 'ENROLLED',
+      enrollment_status: en?.status || 'NOT_ENROLLED',
+      custom_credits: en?.custom_credits ?? '',
+      study_mode: en?.study_mode || 'online',
+      watch_percent: prog?.courseWatchPercent || 0,
+      in_person_lessons: prog?.inPersonLessonCount || 0,
+      total_lessons: prog?.totalLessonCount || 0,
+      credit_awarded: prog?.creditAwarded || false,
+    };
+  });
+
+  res.json({ student, graduation: evaluateGraduationStatus(studentId), items });
+});
+
+// PUT /api/admin/students/:id/enrollments — Admin batch-updates student's personal credits & enrolled course list
+router.put('/students/:id/enrollments', (req, res) => {
+  const studentId = Number(req.params.id);
+  const student = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
+  if (!student) return res.status(404).json({ error: 'Student not found' });
+
+  const { custom_required_credits, credit_adjustment, credit_adjustment_note, courses: courseList } = req.body || {};
+
+  // 1. Update student-level personal credit settings
+  const nextCustomReq =
+    custom_required_credits === '' || custom_required_credits === null || custom_required_credits === undefined
+      ? null
+      : Math.max(0, Number(custom_required_credits));
+  const nextAdj = Number(credit_adjustment) || 0;
+  const nextNote = String(credit_adjustment_note ?? student.credit_adjustment_note ?? '').trim();
+
+  db.prepare(`
+    UPDATE users
+    SET custom_required_credits = ?, credit_adjustment = ?, credit_adjustment_note = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(nextCustomReq, nextAdj, nextNote, studentId);
+
+  // 2. Sync student's course enrollment list & per-course custom credits
+  if (Array.isArray(courseList)) {
+    const nowIso = new Date().toISOString();
+    const upsertEnroll = db.prepare(`
+      INSERT INTO course_enrollments (course_id, user_id, status, source, custom_credits, study_mode, review_note, reviewed_by, reviewed_at)
+      VALUES (?, ?, 'ENROLLED', 'admin_assigned', ?, ?, '教務處調整選課與個別學分', ?, ?)
+      ON CONFLICT(course_id, user_id) DO UPDATE SET
+        status = 'ENROLLED',
+        custom_credits = excluded.custom_credits,
+        study_mode = excluded.study_mode,
+        reviewed_by = excluded.reviewed_by,
+        reviewed_at = excluded.reviewed_at
+    `);
+    const revokeEnroll = db.prepare(`
+      UPDATE course_enrollments
+      SET status = 'REVOKED', review_note = '教務處自選課列表移除', reviewed_by = ?, reviewed_at = ?
+      WHERE course_id = ? AND user_id = ? AND status = 'ENROLLED'
+    `);
+
+    for (const item of courseList) {
+      const cid = Number(item.courseId);
+      if (!cid) continue;
+      if (item.enrolled) {
+        const cc =
+          item.custom_credits === '' || item.custom_credits === null || item.custom_credits === undefined
+            ? null
+            : Math.max(0, Number(item.custom_credits));
+        const mode = ['online', 'in_person', 'hybrid'].includes(item.study_mode) ? item.study_mode : 'online';
+        upsertEnroll.run(cid, studentId, cc, mode, req.user.id, nowIso);
+        evaluateCourseCredit(studentId, cid);
+      } else {
+        revokeEnroll.run(req.user.id, nowIso, cid, studentId);
+      }
+    }
+  }
+
+  res.json({ ok: true, graduation: evaluateGraduationStatus(studentId) });
+});
+
+// GET /api/admin/courses/:courseId/attendance — Per-lesson In-Person Attendance Matrix (實體面授點名表)
+router.get('/courses/:courseId/attendance', (req, res) => {
+  const courseId = Number(req.params.courseId);
+  const course = db.prepare('SELECT id, code, title_zh_tw, title_en, credits, required_watch_percent FROM courses WHERE id = ?').get(courseId);
+  if (!course) return res.status(404).json({ error: 'Course not found' });
+
+  const lessons = db
+    .prepare('SELECT id, sort_order, title_zh_tw, title_en, duration_seconds FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC')
+    .all(courseId);
+
+  const enrolledStudents = db
+    .prepare(`
+      SELECT u.id, u.student_code, u.full_name, u.country_code,
+             al.code AS level_code, al.name_zh_tw AS level_name_zh_tw,
+             e.custom_credits, e.study_mode
+      FROM course_enrollments e
+      JOIN users u ON e.user_id = u.id
+      LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+      WHERE e.course_id = ? AND e.status = 'ENROLLED' AND u.role = 'student'
+      ORDER BY u.student_code ASC
+    `)
+    .all(courseId);
+
+  const rows = enrolledStudents.map((st) => {
+    const progress = evaluateCourseCredit(st.id, courseId);
+    const byLesson = {};
+    for (const lp of progress?.lessons || []) {
+      byLesson[lp.lessonId] = {
+        inPersonAttended: lp.inPersonAttended,
+        lessonPct: lp.lessonPct,
+        isCompleted: lp.isCompleted,
+      };
+    }
+    return {
+      ...st,
+      courseWatchPercent: progress?.courseWatchPercent || 0,
+      watchRequirementMet: progress?.watchRequirementMet || false,
+      creditAwarded: progress?.creditAwarded || false,
+      creditsEarned: progress?.creditsEarned || 0,
+      inPersonLessonCount: progress?.inPersonLessonCount || 0,
+      byLesson,
+    };
+  });
+
+  res.json({ course, lessons, rows });
+});
+
+// POST /api/admin/attendance/in-person — Toggle in-person attendance for a student on one lesson OR all lessons of a course
+router.post('/attendance/in-person', (req, res) => {
+  const { userId, lessonId, courseId, attended, allLessons = false } = req.body || {};
+  const uid = Number(userId);
+  if (!uid) return res.status(400).json({ error: 'userId is required' });
+
+  let targetCourseId = Number(courseId || 0);
+  let targetLessonIds = [];
+
+  if (allLessons && targetCourseId) {
+    targetLessonIds = db
+      .prepare('SELECT id FROM lessons WHERE course_id = ?')
+      .all(targetCourseId)
+      .map((l) => l.id);
+  } else if (lessonId) {
+    const l = db.prepare('SELECT id, course_id FROM lessons WHERE id = ?').get(Number(lessonId));
+    if (!l) return res.status(404).json({ error: 'Lesson not found' });
+    targetCourseId = l.course_id;
+    targetLessonIds = [l.id];
+  } else {
+    return res.status(400).json({ error: 'Provide lessonId or (courseId + allLessons: true)' });
+  }
+
+  const flag = attended ? 1 : 0;
+  const nowIso = flag ? new Date().toISOString() : '';
+
+  const upsert = db.prepare(`
+    INSERT INTO lesson_progress (user_id, lesson_id, in_person_attended, in_person_marked_by, in_person_marked_at, is_completed)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, lesson_id) DO UPDATE SET
+      in_person_attended = excluded.in_person_attended,
+      in_person_marked_by = excluded.in_person_marked_by,
+      in_person_marked_at = excluded.in_person_marked_at,
+      updated_at = datetime('now')
+  `);
+
+  for (const lid of targetLessonIds) {
+    upsert.run(uid, lid, flag, flag ? req.user.id : null, nowIso, flag);
+  }
+
+  // Update enrollment study_mode hint
+  if (allLessons && targetCourseId) {
+    db.prepare('UPDATE course_enrollments SET study_mode = ? WHERE course_id = ? AND user_id = ?').run(
+      flag ? 'in_person' : 'online',
+      targetCourseId,
+      uid
+    );
+  }
+
+  const courseProgress = evaluateCourseCredit(uid, targetCourseId);
+  res.json({ ok: true, courseId: targetCourseId, userId: uid, attended: Boolean(flag), courseProgress });
 });
 
 // GET /api/admin/students/:id/transcript

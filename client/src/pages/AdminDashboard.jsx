@@ -58,6 +58,8 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
   const [gradingTarget, setGradingTarget] = useState(null);
   const [transcodingId, setTranscodingId] = useState(null);
   const [bindDriveModal, setBindDriveModal] = useState(null);
+  const [studentRosterModal, setStudentRosterModal] = useState(null); // { student, custom_required_credits, credit_adjustment, credit_adjustment_note, items }
+  const [attendanceModal, setAttendanceModal] = useState(null); // { course, lessons, rows }
 
   // Direct assign form
   const [assignForm, setAssignForm] = useState({ courseId: '', mode: 'student', userId: '', levelId: '' });
@@ -145,6 +147,64 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
   const openStudentTranscript = async (studentId) => {
     const res = await apiFetch(`/api/admin/students/${studentId}/transcript`);
     setTranscriptModal(res);
+  };
+
+  const openStudentRoster = async (studentId) => {
+    const res = await apiFetch(`/api/admin/students/${studentId}/enrollments`);
+    setStudentRosterModal({
+      student: res.student,
+      custom_required_credits: res.student.custom_required_credits ?? '',
+      credit_adjustment: res.student.credit_adjustment ?? 0,
+      credit_adjustment_note: res.student.credit_adjustment_note || '',
+      items: res.items || [],
+    });
+  };
+
+  const handleSaveStudentRoster = async (e) => {
+    e.preventDefault();
+    if (!studentRosterModal) return;
+    try {
+      await apiFetch(`/api/admin/students/${studentRosterModal.student.id}/enrollments`, {
+        method: 'PUT',
+        body: {
+          custom_required_credits: studentRosterModal.custom_required_credits,
+          credit_adjustment: studentRosterModal.credit_adjustment,
+          credit_adjustment_note: studentRosterModal.credit_adjustment_note,
+          courses: studentRosterModal.items.map((it) => ({
+            courseId: it.courseId,
+            enrolled: it.enrolled,
+            custom_credits: it.custom_credits,
+            study_mode: it.study_mode,
+          })),
+        },
+      });
+      setStudentRosterModal(null);
+      await refreshAll();
+      showToast(`✅ 已儲存「${studentRosterModal.student.full_name}」的個別學分數與選課列表！`);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const openAttendanceMatrix = async (courseId) => {
+    const res = await apiFetch(`/api/admin/courses/${courseId}/attendance`);
+    setAttendanceModal(res);
+  };
+
+  const handleToggleInPerson = async (userId, lessonId, attended, courseId, allLessons = false) => {
+    try {
+      const res = await apiFetch('/api/admin/attendance/in-person', {
+        method: 'POST',
+        body: { userId, lessonId, courseId, attended, allLessons },
+      });
+      await openAttendanceMatrix(courseId);
+      await refreshAll();
+      if (res.courseProgress?.justAwarded) {
+        showToast(`🎉 已勾選實體面授出席！該生修課與作業條件皆已達成，系統自動核發 ${res.courseProgress.creditsEarned} 學分！`);
+      }
+    } catch (err) {
+      alert(err.message);
+    }
   };
 
   // Save Graduation Rules for 學士生 / 碩士生 / 旁聽生
@@ -622,9 +682,18 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                           {g.allowCreditAward === false ? (
                             <span className="badge badge-neutral">旁聽 ({g.totalStudyHours}h / {g.minStudyHours}h)</span>
                           ) : (
-                            <span className={`badge mono ${g.eligible ? 'badge-emerald' : 'badge-gold'}`}>
-                              {g.earnedCredits} / {g.requiredCredits} 學分 {g.eligible ? '✓ 達畢業' : ''}
-                            </span>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                              <span className={`badge mono ${g.eligible ? 'badge-emerald' : 'badge-gold'}`}>
+                                {g.earnedCredits} / {g.requiredCredits} 學分
+                                {g.customRequiredCredits !== null && g.customRequiredCredits !== undefined ? ' (個別)' : ''}
+                                {g.eligible ? ' ✓' : ''}
+                              </span>
+                              {Number(g.creditAdjustment) !== 0 && (
+                                <span className="mono text-muted" style={{ fontSize: 11 }}>
+                                  含抵免/調整 {g.creditAdjustment > 0 ? `+${g.creditAdjustment}` : g.creditAdjustment}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </td>
                         <td className="mono" style={{ fontSize: 12.5 }}>
@@ -632,6 +701,9 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                         </td>
                         <td>
                           <div className="flex-gap">
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => openStudentRoster(st.id)}>
+                              📋 選課與學分
+                            </button>
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => openStudentTranscript(st.id)}>
                               <Eye size={14} /> 修業表
                             </button>
@@ -858,6 +930,13 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                   </div>
 
                   <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => openAttendanceMatrix(course.id)}
+                    >
+                      🏫 實體面授勾選
+                    </button>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
@@ -1488,6 +1567,265 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
               <button type="button" className="btn btn-danger" onClick={() => handleGradeSubmit('NEEDS_REVISION')}>{t('reviseBtn')}</button>
               <button type="button" className="btn btn-emerald" onClick={() => handleGradeSubmit('APPROVED')}><CheckCircle2 size={16} /> {t('approveBtn')}</button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL: Individual Student Credits & Editable Course Roster */}
+      {studentRosterModal && (
+        <div className="modal-backdrop" onClick={() => setStudentRosterModal(null)}>
+          <div className="modal-panel" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>📋 個別學分設定與選課列表調整：{studentRosterModal.student.full_name}</h3>
+                <div className="text-muted" style={{ fontSize: 13 }}>
+                  {studentRosterModal.student.student_code} · {studentRosterModal.student.level_name_zh_tw}（學籍預設畢業學分：{studentRosterModal.student.level_required_credits}）
+                </div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStudentRosterModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStudentRoster} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {/* Part 1: Personal Credits Override & Transfer/Adjustment Credits */}
+              <div style={{ padding: 14, borderRadius: 10, background: 'var(--bg-inset)', border: '1px solid var(--border-hairline)' }}>
+                <h4 style={{ fontSize: 14.5, color: 'var(--navy)', marginBottom: 10 }}>一、個別學生學分數設定</h4>
+                <div className="form-grid">
+                  <div className="form-field">
+                    <label className="form-label">個人畢業學分門檻（留空依學籍預設 {studentRosterModal.student.level_required_credits}）</label>
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      placeholder={`預設 ${studentRosterModal.student.level_required_credits}`}
+                      value={studentRosterModal.custom_required_credits}
+                      onChange={(e) => setStudentRosterModal({ ...studentRosterModal, custom_required_credits: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label">額外抵免／調整學分數（可輸入正負數，如 +6）</label>
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="0.5"
+                      value={studentRosterModal.credit_adjustment}
+                      onChange={(e) => setStudentRosterModal({ ...studentRosterModal, credit_adjustment: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div className="form-field full">
+                    <label className="form-label">學分抵免／個別調整說明</label>
+                    <input
+                      className="input"
+                      placeholder="例如：先修神學院課程抵免 6 學分、海外裝備認證"
+                      value={studentRosterModal.credit_adjustment_note}
+                      onChange={(e) => setStudentRosterModal({ ...studentRosterModal, credit_adjustment_note: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Part 2: Full Editable Course List for this Student */}
+              <div>
+                <h4 style={{ fontSize: 14.5, color: 'var(--navy)', marginBottom: 8 }}>二、選課列表調整與單科個別學分</h4>
+                <div className="table-wrap" style={{ border: '1px solid var(--border-hairline)', borderRadius: 8 }}>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 64 }}>修課</th>
+                        <th>課程</th>
+                        <th style={{ width: 140 }}>該生個別學分</th>
+                        <th style={{ width: 130 }}>修課模式</th>
+                        <th>目前進度 / 實體</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {studentRosterModal.items.map((item, idx) => (
+                        <tr key={item.courseId}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={item.enrolled}
+                              onChange={(e) => {
+                                const next = [...studentRosterModal.items];
+                                next[idx] = { ...next[idx], enrolled: e.target.checked };
+                                setStudentRosterModal({ ...studentRosterModal, items: next });
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{item.code} · {item.title_zh_tw}</div>
+                            <div className="text-muted mono" style={{ fontSize: 11.5 }}>預設 {item.default_credits} 學分</div>
+                          </td>
+                          <td>
+                            <input
+                              className="input mono"
+                              style={{ padding: '5px 8px', fontSize: 13 }}
+                              type="number"
+                              step="0.5"
+                              min="0"
+                              disabled={!item.enrolled}
+                              placeholder={`預設 ${item.default_credits}`}
+                              value={item.custom_credits}
+                              onChange={(e) => {
+                                const next = [...studentRosterModal.items];
+                                next[idx] = { ...next[idx], custom_credits: e.target.value };
+                                setStudentRosterModal({ ...studentRosterModal, items: next });
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <select
+                              className="select"
+                              style={{ padding: '5px 8px', fontSize: 12.5 }}
+                              disabled={!item.enrolled}
+                              value={item.study_mode}
+                              onChange={(e) => {
+                                const next = [...studentRosterModal.items];
+                                next[idx] = { ...next[idx], study_mode: e.target.value };
+                                setStudentRosterModal({ ...studentRosterModal, items: next });
+                              }}
+                            >
+                              <option value="online">線上上課</option>
+                              <option value="in_person">實體面授</option>
+                              <option value="hybrid">線上+實體</option>
+                            </select>
+                          </td>
+                          <td className="mono" style={{ fontSize: 12 }}>
+                            {item.watch_percent}%
+                            {item.in_person_lessons > 0 && (
+                              <span className="badge badge-emerald" style={{ marginLeft: 6, fontSize: 11 }}>
+                                🏫 實體 {item.in_person_lessons}/{item.total_lessons} 堂
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setStudentRosterModal(null)}>
+                  {t('cancelBtn')}
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  儲存個別學分與選課列表
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Per-Lesson In-Person Attendance Checkbox Matrix */}
+      {attendanceModal && (
+        <div className="modal-backdrop" onClick={() => setAttendanceModal(null)}>
+          <div className="modal-panel" style={{ maxWidth: 940 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>🏫 實體面授勾選點名表：{attendanceModal.course.code} · {attendanceModal.course.title_zh_tw}</h3>
+                <div className="text-muted" style={{ fontSize: 13 }}>
+                  勾選「實體上課」的堂次會自動計為 100% 出席達標，該生無需再線上看該堂影片；條件達成立即自動核發學分！
+                </div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAttendanceModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            {attendanceModal.rows.length === 0 ? (
+              <div className="notice-box">目前本課程尚無已核准修課的學生。</div>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>修課學生</th>
+                      {attendanceModal.lessons.map((l, idx) => (
+                        <th key={l.id} style={{ textAlign: 'center', minWidth: 115 }}>
+                          <div>第 {idx + 1} 堂（實體）</div>
+                          <div style={{ fontSize: 10.5, fontWeight: 400, textTransform: 'none', maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {l.title_zh_tw}
+                          </div>
+                        </th>
+                      ))}
+                      <th style={{ textAlign: 'center' }}>全堂實體</th>
+                      <th>課程總進度 / 學分</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attendanceModal.rows.map((st) => {
+                      const allChecked =
+                        attendanceModal.lessons.length > 0 &&
+                        attendanceModal.lessons.every((l) => st.byLesson?.[l.id]?.inPersonAttended);
+                      return (
+                        <tr key={st.id}>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{st.full_name}</div>
+                            <div className="mono text-muted" style={{ fontSize: 11.5 }}>
+                              {st.student_code} · {st.level_name_zh_tw}
+                            </div>
+                          </td>
+                          {attendanceModal.lessons.map((l) => {
+                            const cell = st.byLesson?.[l.id] || {};
+                            return (
+                              <td key={l.id} style={{ textAlign: 'center' }}>
+                                <label
+                                  style={{
+                                    display: 'inline-flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    cursor: 'pointer',
+                                    padding: '4px 8px',
+                                    borderRadius: 6,
+                                    background: cell.inPersonAttended ? 'var(--emerald-soft)' : 'transparent',
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(cell.inPersonAttended)}
+                                    onChange={(e) =>
+                                      handleToggleInPerson(st.id, l.id, e.target.checked, attendanceModal.course.id, false)
+                                    }
+                                  />
+                                  <span className="mono" style={{ fontSize: 11, color: cell.inPersonAttended ? 'var(--emerald)' : 'var(--ink-muted)' }}>
+                                    {cell.inPersonAttended ? '實體 ✓' : `線上 ${cell.lessonPct || 0}%`}
+                                  </span>
+                                </label>
+                              </td>
+                            );
+                          })}
+                          <td style={{ textAlign: 'center' }}>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${allChecked ? 'btn-secondary' : 'btn-emerald'}`}
+                              onClick={() =>
+                                handleToggleInPerson(st.id, null, !allChecked, attendanceModal.course.id, true)
+                              }
+                            >
+                              {allChecked ? '取消全勾' : '全堂實體'}
+                            </button>
+                          </td>
+                          <td>
+                            <div className="flex-gap">
+                              <span className={`badge mono ${st.watchRequirementMet ? 'badge-emerald' : 'badge-gold'}`}>
+                                {st.courseWatchPercent}%
+                              </span>
+                              {st.creditAwarded && (
+                                <span className="badge badge-emerald mono">+{st.creditsEarned}學分</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

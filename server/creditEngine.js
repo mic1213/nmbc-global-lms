@@ -54,9 +54,10 @@ export function safeParseJson(str, fallback) {
 }
 
 /**
- * Computes comprehensive course progress for a student across all lessons
- * and respects the student's Academic Level rules (e.g. Audit students don't receive degree credits
- * unless admin enables allow_credit_award for their track!).
+ * Computes comprehensive course progress for a student across all lessons:
+ * - Supports per-lesson `in_person_attended` (實體面授出席 -> automatically counts as 100% completed without watching online!)
+ * - Supports per-student `course_enrollments.custom_credits` override
+ * - Respects student track's `allow_credit_award` & `require_assignment_pass`
  */
 export function evaluateCourseCredit(userId, courseId) {
   const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
@@ -71,7 +72,18 @@ export function evaluateCourseCredit(userId, courseId) {
     `)
     .get(userId);
 
-  const allowCreditAward = studentLevel ? Boolean(studentLevel.allow_credit_award) : true;
+  const enrollment = db
+    .prepare('SELECT * FROM course_enrollments WHERE user_id = ? AND course_id = ?')
+    .get(userId, courseId);
+
+  const hasCustomCourseCredits =
+    enrollment && enrollment.custom_credits !== null && enrollment.custom_credits !== undefined;
+  const effectiveCourseCredits = hasCustomCourseCredits ? Number(enrollment.custom_credits) : Number(course.credits);
+
+  // If admin explicitly set a positive custom_credits on this enrollment, honor it even for audit tracks
+  const allowCreditAward =
+    (hasCustomCourseCredits && effectiveCourseCredits > 0) ||
+    (studentLevel ? Boolean(studentLevel.allow_credit_award) : true);
   const levelRequiresAssignment = studentLevel ? Boolean(studentLevel.require_assignment_pass) : true;
 
   const lessons = db.prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC').all(courseId);
@@ -80,6 +92,7 @@ export function evaluateCourseCredit(userId, courseId) {
   let totalAchievedSeconds = 0;
   let totalWatchSeconds = 0;
   let totalReadingSeconds = 0;
+  let inPersonLessonCount = 0;
 
   const lessonBreakdown = lessons.map((lesson) => {
     const prog = db
@@ -89,6 +102,9 @@ export function evaluateCourseCredit(userId, courseId) {
     const uniqueWatched = prog ? Number(prog.unique_watched_seconds) : 0;
     const watchSec = prog ? Number(prog.total_watch_seconds) : 0;
     const readingSec = prog ? Number(prog.reading_seconds) : 0;
+    const inPersonAttended = Boolean(prog?.in_person_attended);
+    if (inPersonAttended) inPersonLessonCount += 1;
+
     totalWatchSeconds += watchSec;
     totalReadingSeconds += readingSec;
 
@@ -97,10 +113,13 @@ export function evaluateCourseCredit(userId, courseId) {
 
     if (lesson.video_source_type === 'none') {
       target = Math.max(1, Number(lesson.required_reading_seconds) || 60);
-      achieved = Math.min(target, readingSec);
+      achieved = inPersonAttended ? target : Math.min(target, readingSec);
     } else {
       target = Math.max(1, Number(lesson.duration_seconds) || 60);
-      if (lesson.video_source_type === 'gdrive_embed') {
+      if (inPersonAttended) {
+        // In-person attendance satisfies 100% of this lesson's attendance requirement!
+        achieved = target;
+      } else if (lesson.video_source_type === 'gdrive_embed') {
         achieved = Math.min(target, Math.max(uniqueWatched, watchSec));
       } else {
         achieved = Math.min(target, uniqueWatched);
@@ -110,8 +129,8 @@ export function evaluateCourseCredit(userId, courseId) {
     totalTargetSeconds += target;
     totalAchievedSeconds += achieved;
 
-    const lessonPct = Math.min(100, Number(((achieved / target) * 100).toFixed(1)));
-    const lessonMet = lessonPct >= course.required_watch_percent;
+    const lessonPct = inPersonAttended ? 100 : Math.min(100, Number(((achieved / target) * 100).toFixed(1)));
+    const lessonMet = inPersonAttended || lessonPct >= course.required_watch_percent;
 
     if (prog && (lessonMet ? 1 : 0) !== prog.is_completed) {
       db.prepare("UPDATE lesson_progress SET is_completed = ?, updated_at = datetime('now') WHERE id = ?")
@@ -127,6 +146,8 @@ export function evaluateCourseCredit(userId, courseId) {
       maxReachedPosition: prog ? Number(prog.max_reached_position) : 0,
       lastPosition: prog ? Number(prog.last_position) : 0,
       watchedSegments: prog ? safeParseJson(prog.watched_segments, []) : [],
+      inPersonAttended,
+      inPersonMarkedAt: prog?.in_person_marked_at || '',
       isCompleted: lessonMet,
     };
   });
@@ -159,23 +180,29 @@ export function evaluateCourseCredit(userId, courseId) {
   let justAwarded = false;
   let awardedAt = existingCredit?.awarded_at || '';
 
-  if (allowCreditAward && watchRequirementMet && assignmentRequirementMet && !creditAwarded) {
-    awardedAt = new Date().toISOString();
-    if (existingCredit) {
-      db.prepare(`
-        UPDATE course_credits
-        SET credits_earned = ?, watch_percent_snapshot = ?, total_study_seconds_snapshot = ?,
-            status = 'AWARDED', awarded_at = ?, updated_at = datetime('now')
-        WHERE id = ?
-      `).run(course.credits, courseWatchPercent, totalStudySeconds, awardedAt, existingCredit.id);
-    } else {
-      db.prepare(`
-        INSERT INTO course_credits (user_id, course_id, credits_earned, watch_percent_snapshot, total_study_seconds_snapshot, status, awarded_at)
-        VALUES (?, ?, ?, ?, ?, 'AWARDED', ?)
-      `).run(userId, courseId, course.credits, courseWatchPercent, totalStudySeconds, awardedAt);
+  if (allowCreditAward && watchRequirementMet && assignmentRequirementMet) {
+    if (!creditAwarded) {
+      awardedAt = new Date().toISOString();
+      if (existingCredit) {
+        db.prepare(`
+          UPDATE course_credits
+          SET credits_earned = ?, watch_percent_snapshot = ?, total_study_seconds_snapshot = ?,
+              status = 'AWARDED', awarded_at = ?, updated_at = datetime('now')
+          WHERE id = ?
+        `).run(effectiveCourseCredits, courseWatchPercent, totalStudySeconds, awardedAt, existingCredit.id);
+      } else {
+        db.prepare(`
+          INSERT INTO course_credits (user_id, course_id, credits_earned, watch_percent_snapshot, total_study_seconds_snapshot, status, awarded_at)
+          VALUES (?, ?, ?, ?, ?, 'AWARDED', ?)
+        `).run(userId, courseId, effectiveCourseCredits, courseWatchPercent, totalStudySeconds, awardedAt);
+      }
+      creditAwarded = true;
+      justAwarded = true;
+    } else if (existingCredit && Number(existingCredit.credits_earned) !== effectiveCourseCredits) {
+      // Keep awarded credits in sync if admin customized this student's course credits
+      db.prepare("UPDATE course_credits SET credits_earned = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(effectiveCourseCredits, existingCredit.id);
     }
-    creditAwarded = true;
-    justAwarded = true;
   } else if (!creditAwarded) {
     if (existingCredit) {
       db.prepare(`
@@ -183,7 +210,7 @@ export function evaluateCourseCredit(userId, courseId) {
         SET watch_percent_snapshot = ?, total_study_seconds_snapshot = ?, updated_at = datetime('now')
         WHERE id = ?
       `).run(courseWatchPercent, totalStudySeconds, existingCredit.id);
-    } else if (totalStudySeconds > 0 || latestSubmission) {
+    } else if (totalStudySeconds > 0 || latestSubmission || inPersonLessonCount > 0) {
       db.prepare(`
         INSERT INTO course_credits (user_id, course_id, credits_earned, watch_percent_snapshot, total_study_seconds_snapshot, status)
         VALUES (?, ?, 0, ?, ?, 'IN_PROGRESS')
@@ -196,6 +223,8 @@ export function evaluateCourseCredit(userId, courseId) {
     courseWatchPercent,
     requiredWatchPercent: Number(course.required_watch_percent),
     watchRequirementMet,
+    inPersonLessonCount,
+    totalLessonCount: lessons.length,
     assignmentRequired: effectiveAssignmentRequired,
     assignmentStatus: latestSubmission ? latestSubmission.status : 'NOT_SUBMITTED',
     assignmentScore: latestSubmission?.score ?? null,
@@ -204,8 +233,9 @@ export function evaluateCourseCredit(userId, courseId) {
     totalReadingSeconds: Number(totalReadingSeconds.toFixed(1)),
     totalStudySeconds,
     allowCreditAward,
-    creditsPossible: allowCreditAward ? Number(course.credits) : 0,
-    creditsEarned: creditAwarded ? Number(course.credits) : 0,
+    creditsPossible: allowCreditAward ? effectiveCourseCredits : 0,
+    creditsEarned: creditAwarded ? effectiveCourseCredits : 0,
+    customCreditsApplied: hasCustomCourseCredits,
     creditAwarded,
     justAwarded,
     awardedAt,
@@ -214,13 +244,15 @@ export function evaluateCourseCredit(userId, courseId) {
 }
 
 /**
- * Evaluates a student's overall graduation eligibility against their Academic Level's
- * admin-configurable graduation conditions (credits, completed courses, study hours).
+ * Evaluates a student's overall graduation eligibility incorporating:
+ * - Per-student `custom_required_credits` override (if set by Admin)
+ * - Per-student `credit_adjustment` (transfer / manually granted credits by Admin)
  */
 export function evaluateGraduationStatus(userId) {
   const row = db
     .prepare(`
       SELECT
+        u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note,
         al.code AS level_code, al.name_zh_tw, al.name_zh_cn, al.name_en,
         al.required_credits, al.min_completed_courses, al.min_study_hours,
         al.require_assignment_pass, al.allow_credit_award, al.graduation_note
@@ -250,11 +282,15 @@ export function evaluateGraduationStatus(userId) {
     `)
     .get(userId);
 
-  const earnedCredits = Number(creditRow?.earned_credits || 0);
+  const courseCreditsSum = Number(creditRow?.earned_credits || 0);
+  const creditAdjustment = Number(row?.credit_adjustment || 0);
+  const earnedCredits = Number((courseCreditsSum + creditAdjustment).toFixed(1));
   const completedCourses = Number(creditRow?.completed_courses || 0);
   const totalStudyHours = Number((((studyRow?.watch_sec || 0) + (studyRow?.read_sec || 0)) / 3600).toFixed(2));
 
-  const reqCredits = Number(row?.required_credits || 0);
+  const hasCustomReq = row?.custom_required_credits !== null && row?.custom_required_credits !== undefined;
+  const trackDefaultCredits = Number(row?.required_credits || 0);
+  const reqCredits = hasCustomReq ? Number(row.custom_required_credits) : trackDefaultCredits;
   const minCourses = Number(row?.min_completed_courses || 0);
   const minHours = Number(row?.min_study_hours || 0);
   const allowCreditAward = row ? Boolean(row.allow_credit_award) : true;
@@ -267,6 +303,11 @@ export function evaluateGraduationStatus(userId) {
   return {
     levelCode: row?.level_code || 'BACH',
     requiredCredits: reqCredits,
+    trackDefaultCredits,
+    customRequiredCredits: hasCustomReq ? Number(row.custom_required_credits) : null,
+    creditAdjustment,
+    creditAdjustmentNote: row?.credit_adjustment_note || '',
+    courseCreditsSum,
     minCompletedCourses: minCourses,
     minStudyHours: minHours,
     requireAssignmentPass: row ? Boolean(row.require_assignment_pass) : true,
