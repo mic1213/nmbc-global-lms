@@ -1,0 +1,21 @@
+{
+  "name": "global-lms",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Global Multi-Region Academic LMS Platform with Google Drive Video Streaming, Anti-Skip Watch Tracking, Credit Engine, and Assignment Grading",
+  "type": "module",
+  "scripts": {
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "start": "NODE_ENV=production node server/index.js",
+    "test:engine": "node server/test-engine.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1"
+  }
+}

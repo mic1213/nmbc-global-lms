@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#2A2420"/>
+  <rect width="800" height="450" fill="url(#g3)"/>
+  <defs>
+    <linearGradient id="g3" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C2F27"/>
+      <stop offset="100%" stop-color="#1E1815"/>
+    </linearGradient>
+  </defs>
+  <!-- Concentric timezone dials -->
+  <circle cx="240" cy="225" r="145" stroke="#E4C18A" stroke-opacity="0.22" stroke-width="1.5"/>
+  <circle cx="240" cy="225" r="102" stroke="#E4C18A" stroke-opacity="0.38" stroke-width="1.5"/>
+  <circle cx="240" cy="225" r="54" stroke="#E4C18A" stroke-opacity="0.55" stroke-width="1.5"/>
+  <line x1="240" y1="225" x2="240" y2="140" stroke="#E4C18A" stroke-width="2" stroke-linecap="round"/>
+  <line x1="240" y1="225" x2="310" y2="255" stroke="#D18852" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="240" cy="225" r="5" fill="#F2DEC0"/>
+  <!-- Connected international nodes -->
+  <rect x="440" y="110" width="250" height="58" rx="6" fill="#F7EFE2" fill-opacity="0.07" stroke="#E4C18A" stroke-opacity="0.3"/>
+  <rect x="470" y="196" width="250" height="58" rx="6" fill="#F7EFE2" fill-opacity="0.1" stroke="#E4C18A" stroke-opacity="0.45"/>
+  <rect x="440" y="282" width="250" height="58" rx="6" fill="#F7EFE2" fill-opacity="0.07" stroke="#E4C18A" stroke-opacity="0.3"/>
+  <circle cx="468" cy="139" r="6" fill="#E4C18A"/>
+  <circle cx="498" cy="225" r="6" fill="#D18852"/>
+  <circle cx="468" cy="311" r="6" fill="#92C5B0"/>
+  <line x1="490" y1="139" x2="655" y2="139" stroke="#F7EFE2" stroke-opacity="0.3" stroke-width="2"/>
+  <line x1="520" y1="225" x2="685" y2="225" stroke="#F7EFE2" stroke-opacity="0.4" stroke-width="2"/>
+  <line x1="490" y1="311" x2="640" y2="311" stroke="#F7EFE2" stroke-opacity="0.3" stroke-width="2"/>
+</svg>

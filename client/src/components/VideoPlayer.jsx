@@ -1,0 +1,516 @@
+import React, { useEffect, useRef, useState } from 'react';
+import Hls from 'hls.js';
+import {
+  ShieldCheck,
+  AlertTriangle,
+  Play,
+  Pause,
+  Radio,
+  Clock,
+  CheckCircle2,
+  Lock,
+  Maximize2,
+  Minimize2,
+} from 'lucide-react';
+import { useI18n } from '../i18n/translations.js';
+import { apiFetch, withAuthQuery } from '../utils/api.js';
+import { formatVideoClock } from '../utils/timezone.js';
+
+/**
+ * Protected VideoPlayer supporting:
+ * 1) AES-128 Encrypted HLS (.m3u8 + .ts + authenticated key) via hls.js / Safari native HLS
+ *    with short-lived signed playback token, anti-fast-forward guard, 1.5x speed cap, 5s heartbeat sync,
+ *    right-click disable, and dynamic moving Student ID/Email watermark (persists in Fullscreen!)
+ * 2) Direct / Google Drive API Range Stream fallback
+ * 3) Google Drive Preview Embed (iframe) with Active Study Timer
+ */
+export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSynced }) {
+  const { t } = useI18n();
+  const stageRef = useRef(null);
+  const videoRef = useRef(null);
+  const hlsRef = useRef(null);
+
+  const [segments, setSegments] = useState(lesson?.progress?.watchedSegments || []);
+  const [maxReached, setMaxReached] = useState(lesson?.progress?.maxReachedPosition || 0);
+  const [lessonPct, setLessonPct] = useState(lesson?.progress?.lessonPct || 0);
+  const [currentTime, setCurrentTime] = useState(lesson?.progress?.lastPosition || 0);
+  const [duration, setDuration] = useState(lesson?.duration_seconds || 30);
+  const [syncState, setSyncState] = useState('idle');
+  const [antiSkipAlert, setAntiSkipAlert] = useState('');
+  const [streamError, setStreamError] = useState('');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Encrypted HLS & Watermark state
+  const [playbackInfo, setPlaybackInfo] = useState(null);
+  const [wmPos, setWmPos] = useState({ top: 14, left: 10 });
+
+  // Embed mode active-study timer state
+  const [embedTimerRunning, setEmbedTimerRunning] = useState(false);
+
+  // Refs for interval tracking
+  const segStartRef = useRef(lesson?.progress?.lastPosition || 0);
+  const lastWallRef = useRef(Date.now());
+  const maxReachedRef = useRef(lesson?.progress?.maxReachedPosition || 0);
+  const isCompletedRef = useRef(Boolean(lesson?.progress?.isCompleted));
+  const isSnappingRef = useRef(false);
+
+  useEffect(() => {
+    setSegments(lesson?.progress?.watchedSegments || []);
+    setMaxReached(lesson?.progress?.maxReachedPosition || 0);
+    maxReachedRef.current = lesson?.progress?.maxReachedPosition || 0;
+    isCompletedRef.current = Boolean(lesson?.progress?.isCompleted);
+    setLessonPct(lesson?.progress?.lessonPct || 0);
+    setCurrentTime(lesson?.progress?.lastPosition || 0);
+    setDuration(lesson?.duration_seconds || 30);
+    segStartRef.current = lesson?.progress?.lastPosition || 0;
+    lastWallRef.current = Date.now();
+    setAntiSkipAlert('');
+    setStreamError('');
+    setEmbedTimerRunning(false);
+    setPlaybackInfo(null);
+  }, [lesson?.id]);
+
+  // Fetch short-lived signed playback token + watermark string
+  useEffect(() => {
+    if (!lesson || lesson.video_source_type === 'none') return;
+    let cancelled = false;
+
+    const loadToken = async () => {
+      try {
+        const info = await apiFetch(`/api/videos/lesson/${lesson.id}/playback-token`, {
+          method: 'POST',
+        });
+        if (!cancelled) setPlaybackInfo(info);
+      } catch (err) {
+        if (!cancelled) setStreamError(err.message);
+      }
+    };
+
+    loadToken();
+    const refreshTimer = setInterval(loadToken, 10 * 60 * 1000); // refresh before 15m TTL
+    return () => {
+      cancelled = true;
+      clearInterval(refreshTimer);
+    };
+  }, [lesson?.id, lesson?.video_source_type]);
+
+  // Attach hls.js or native HLS / fallback source when playbackInfo arrives
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !lesson || !playbackInfo) return;
+    if (lesson.video_source_type === 'gdrive_embed' || lesson.video_source_type === 'none') return;
+
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    if (playbackInfo.hlsReady && playbackInfo.playlistUrl) {
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: false,
+          lowLatencyMode: false,
+          maxBufferLength: 20,
+        });
+        hls.loadSource(playbackInfo.playlistUrl);
+        hls.attachMedia(v);
+        hls.on(Hls.Events.ERROR, (_ev, data) => {
+          if (data.fatal) {
+            if (data.response?.code === 401) {
+              setStreamError('播放授權已過期或帳號已在其他裝置登入，請重新整理頁面。');
+            } else if (lesson.stream_url) {
+              // Seamless fallback to authenticated stream if MSE/HLS hits environment restriction
+              hls.destroy();
+              hlsRef.current = null;
+              v.src = lesson.video_source_type === 'gdrive_api' ? withAuthQuery(lesson.stream_url) : lesson.stream_url;
+            } else {
+              setStreamError(`加密串流載入失敗 (${data.details})`);
+            }
+          }
+        });
+        hlsRef.current = hls;
+      } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+        // Safari native AES-128 HLS playback
+        v.src = playbackInfo.playlistUrl;
+      } else {
+        setStreamError('您的瀏覽器不支援加密 HLS 串流，請改用新版 Chrome / Edge / Safari。');
+      }
+    } else {
+      const fallbackSrc =
+        lesson.video_source_type === 'gdrive_api'
+          ? withAuthQuery(lesson.stream_url)
+          : lesson.stream_url;
+      if (fallbackSrc) v.src = fallbackSrc;
+    }
+
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+    };
+  }, [lesson?.id, playbackInfo?.playlistUrl, playbackInfo?.hlsReady]);
+
+  // Relocate anti-recording dynamic watermark smoothly every 10 seconds
+  useEffect(() => {
+    const move = () => {
+      const top = 10 + Math.floor(Math.random() * 64); // 10% to 74%
+      const left = 6 + Math.floor(Math.random() * 48); // 6% to 54%
+      setWmPos({ top, left });
+    };
+    move();
+    const timer = setInterval(move, 10000);
+    return () => clearInterval(timer);
+  }, [lesson?.id]);
+
+  // Listen to fullscreen state so watermark stays overlaid in fullscreen
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleProtectedFullscreen = async () => {
+    const el = stageRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        await el.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore if unsupported
+    }
+  };
+
+  const sendVideoHeartbeat = async (explicitEnd = null) => {
+    const v = videoRef.current;
+    if (!v || !lesson) return;
+    const nowPos = explicitEnd !== null ? explicitEnd : v.currentTime;
+    const startPos = segStartRef.current;
+    const elapsedWall = Math.max(0.5, (Date.now() - lastWallRef.current) / 1000);
+
+    if (nowPos <= startPos + 0.25) {
+      segStartRef.current = nowPos;
+      lastWallRef.current = Date.now();
+      return;
+    }
+
+    setSyncState('syncing');
+    try {
+      const res = await apiFetch('/api/progress/video-heartbeat', {
+        method: 'POST',
+        body: {
+          lessonId: lesson.id,
+          segmentStart: Number(startPos.toFixed(2)),
+          segmentEnd: Number(nowPos.toFixed(2)),
+          currentPosition: Number(nowPos.toFixed(2)),
+          durationSeconds: v.duration && Number.isFinite(v.duration) ? Math.round(v.duration) : duration,
+          elapsedWallSeconds: Number(elapsedWall.toFixed(2)),
+          playbackRate: v.playbackRate || 1.0,
+          mode: 'video',
+        },
+      });
+      setSegments(res.watchedSegments || []);
+      setMaxReached(res.maxReachedPosition || 0);
+      maxReachedRef.current = Math.max(maxReachedRef.current, res.maxReachedPosition || 0);
+      const updatedLesson = res.courseProgress?.lessons?.find((l) => l.lessonId === lesson.id);
+      if (updatedLesson) {
+        setLessonPct(updatedLesson.lessonPct);
+        if (updatedLesson.isCompleted) isCompletedRef.current = true;
+      }
+      setSyncState('synced');
+      if (onProgressSynced && res.courseProgress) {
+        onProgressSynced(res.courseProgress);
+      }
+    } catch {
+      setSyncState('idle');
+    } finally {
+      segStartRef.current = nowPos;
+      lastWallRef.current = Date.now();
+    }
+  };
+
+  // Periodic 5-second heartbeat while video is playing
+  useEffect(() => {
+    if (!lesson || lesson.video_source_type === 'gdrive_embed' || lesson.video_source_type === 'none') return;
+    const timer = setInterval(() => {
+      const v = videoRef.current;
+      if (v && !v.paused && !v.ended) {
+        sendVideoHeartbeat();
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [lesson?.id, lesson?.video_source_type]);
+
+  // Active-focus study timer for Google Drive Embed iframe mode
+  useEffect(() => {
+    if (!embedTimerRunning || !lesson || lesson.video_source_type !== 'gdrive_embed') return;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      setSyncState('syncing');
+      try {
+        const res = await apiFetch('/api/progress/video-heartbeat', {
+          method: 'POST',
+          body: {
+            lessonId: lesson.id,
+            elapsedWallSeconds: 5,
+            mode: 'embed_study',
+          },
+        });
+        const updatedLesson = res.courseProgress?.lessons?.find((l) => l.lessonId === lesson.id);
+        if (updatedLesson) setLessonPct(updatedLesson.lessonPct);
+        setSyncState('synced');
+        if (onProgressSynced && res.courseProgress) {
+          onProgressSynced(res.courseProgress);
+        }
+      } catch {
+        setSyncState('idle');
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [embedTimerRunning, lesson?.id, lesson?.video_source_type]);
+
+  if (!lesson || lesson.video_source_type === 'none') {
+    return null;
+  }
+
+  // Mode B: Google Drive Preview Embed (iframe)
+  if (lesson.video_source_type === 'gdrive_embed' && !playbackInfo?.hlsReady) {
+    return (
+      <div className="card" style={{ overflow: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
+        <div className="video-stage" ref={stageRef}>
+          {lesson.gdrive_embed_url ? (
+            <iframe
+              src={lesson.gdrive_embed_url}
+              allow="autoplay; fullscreen"
+              allowFullScreen
+              title={lesson.title_zh_tw}
+            />
+          ) : (
+            <div style={{ padding: 48, textAlign: 'center', color: '#cfd8e3' }}>
+              Google Drive File ID 未設定
+            </div>
+          )}
+          {playbackInfo?.watermarkText && (
+            <div className="dynamic-watermark" style={{ top: `${wmPos.top}%`, left: `${wmPos.left}%` }}>
+              {playbackInfo.watermarkText}
+            </div>
+          )}
+          <div className="video-telemetry-bar">
+            <div className="flex-gap">
+              <Radio size={15} color={embedTimerRunning ? '#4ad4a0' : '#94a3b8'} />
+              <span>{t('embedModeBadge')}</span>
+            </div>
+            <div className="flex-gap">
+              <span className="mono" style={{ fontWeight: 600, color: '#f3c874' }}>
+                {lessonPct}% / {requiredPercent}%
+              </span>
+              <button
+                type="button"
+                className={`btn btn-sm ${embedTimerRunning ? 'btn-secondary' : 'btn-emerald'}`}
+                onClick={() => setEmbedTimerRunning((v) => !v)}
+              >
+                {embedTimerRunning ? <Pause size={14} /> : <Play size={14} />}
+                {embedTimerRunning ? t('embedTimerPause') : t('embedTimerStart')}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div style={{ padding: '12px 16px', background: 'var(--gold-soft)', fontSize: 13, color: '#6b470f' }}>
+          {t('embedTimerDesc')}
+        </div>
+      </div>
+    );
+  }
+
+  const badgeLabel = playbackInfo?.hlsReady
+    ? `AES-128 加密 HLS 分片防下載 (${playbackInfo.segmentCount} 段)・防快轉追蹤`
+    : lesson.video_source_type === 'gdrive_api'
+    ? t('apiStreamBadge')
+    : t('demoStreamBadge');
+
+  const handleLoadedMetadata = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (Number.isFinite(v.duration) && v.duration > 0) {
+      setDuration(Math.round(v.duration));
+    }
+    const resumeAt = lesson?.progress?.lastPosition || 0;
+    if (resumeAt > 1 && resumeAt < (v.duration || 30) - 2) {
+      v.currentTime = resumeAt;
+      segStartRef.current = resumeAt;
+    }
+  };
+
+  const handleTimeUpdate = () => {
+    const v = videoRef.current;
+    if (!v || isSnappingRef.current) return;
+    const cur = v.currentTime;
+    setCurrentTime(cur);
+
+    if (!isCompletedRef.current && cur > maxReachedRef.current + 2.5) {
+      isSnappingRef.current = true;
+      v.currentTime = maxReachedRef.current;
+      segStartRef.current = maxReachedRef.current;
+      setAntiSkipAlert(t('antiSkipBlocked'));
+      setTimeout(() => {
+        isSnappingRef.current = false;
+      }, 250);
+      return;
+    }
+
+    if (cur > maxReachedRef.current && cur <= maxReachedRef.current + 2.5) {
+      maxReachedRef.current = cur;
+      setMaxReached(cur);
+    }
+  };
+
+  const handleSeeking = () => {
+    const v = videoRef.current;
+    if (!v || isSnappingRef.current) return;
+    if (!isCompletedRef.current && v.currentTime > maxReachedRef.current + 2.0) {
+      isSnappingRef.current = true;
+      v.currentTime = maxReachedRef.current;
+      segStartRef.current = maxReachedRef.current;
+      setAntiSkipAlert(t('antiSkipBlocked'));
+      setTimeout(() => {
+        isSnappingRef.current = false;
+      }, 250);
+    } else {
+      segStartRef.current = v.currentTime;
+      lastWallRef.current = Date.now();
+    }
+  };
+
+  const handleRateChange = () => {
+    const v = videoRef.current;
+    if (v && v.playbackRate > 1.5) {
+      v.playbackRate = 1.5;
+    }
+  };
+
+  const handlePlay = () => {
+    const v = videoRef.current;
+    if (v) {
+      segStartRef.current = v.currentTime;
+      lastWallRef.current = Date.now();
+    }
+    setAntiSkipAlert('');
+  };
+
+  return (
+    <div className="card" style={{ overflow: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
+      <div className="video-stage" ref={stageRef}>
+        <div style={{ position: 'relative' }}>
+          {streamError ? (
+            <div style={{ padding: 48, textAlign: 'center', color: '#f3c874' }}>
+              <AlertTriangle size={28} style={{ marginBottom: 10 }} />
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>影片串流載入失敗 / Stream Error</div>
+              <div style={{ fontSize: 13, color: '#cbd5e1', maxWidth: 480, margin: '0 auto' }}>
+                {streamError}
+              </div>
+            </div>
+          ) : (
+            <video
+              key={lesson.id}
+              ref={videoRef}
+              controls
+              controlsList="nodownload noremoteplayback"
+              disablePictureInPicture
+              playsInline
+              onContextMenu={(e) => e.preventDefault()}
+              onLoadedMetadata={handleLoadedMetadata}
+              onTimeUpdate={handleTimeUpdate}
+              onSeeking={handleSeeking}
+              onRateChange={handleRateChange}
+              onPlay={handlePlay}
+              onPause={() => sendVideoHeartbeat()}
+              onEnded={() => sendVideoHeartbeat(videoRef.current?.duration || duration)}
+            />
+          )}
+
+          {/* Anti-Recording Dynamic Moving Watermark (persists in Fullscreen!) */}
+          {playbackInfo?.watermarkText && !streamError && (
+            <div
+              className="dynamic-watermark"
+              style={{ top: `${wmPos.top}%`, left: `${wmPos.left}%` }}
+              aria-hidden="true"
+            >
+              {playbackInfo.watermarkText}
+            </div>
+          )}
+        </div>
+
+        <div className="video-telemetry-bar">
+          <div className="flex-gap">
+            {playbackInfo?.hlsReady ? <Lock size={15} color="#4ad4a0" /> : <ShieldCheck size={15} color="#4ad4a0" />}
+            <span>{badgeLabel}</span>
+          </div>
+          <div className="flex-gap">
+            <span className="mono">
+              {formatVideoClock(currentTime)} / {formatVideoClock(duration)}
+            </span>
+            <span
+              className="badge"
+              style={{
+                background: lessonPct >= requiredPercent ? 'rgba(62,181,138,0.22)' : 'rgba(243,200,116,0.2)',
+                color: lessonPct >= requiredPercent ? '#6ee7b7' : '#f5d08a',
+              }}
+            >
+              {lessonPct >= requiredPercent ? <CheckCircle2 size={12} /> : <Clock size={12} />}
+              {lessonPct}% / {requiredPercent}%
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ background: 'rgba(255,255,255,0.1)', color: '#e2e8f0', padding: '4px 8px' }}
+              onClick={toggleProtectedFullscreen}
+              title="防側錄浮水印全螢幕模式"
+            >
+              {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            </button>
+            <span style={{ fontSize: 12, color: syncState === 'synced' ? '#6ee7b7' : '#94a3b8' }}>
+              {syncState === 'syncing' ? t('syncing') : syncState === 'synced' ? t('heartbeatSynced') : ''}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Watched Segments Coverage Map & Protection Summary */}
+      <div style={{ padding: '12px 16px', background: 'var(--bg-inset)', borderTop: '1px solid var(--border-hairline)' }}>
+        <div className="flex-between" style={{ fontSize: 12.5, color: 'var(--ink-secondary)', flexWrap: 'wrap', gap: 6 }}>
+          <span>{t('antiSkipNotice')}</span>
+          <span className="mono" style={{ fontWeight: 600 }}>
+            🔒 動態浮水印・禁右鍵・單裝置保護 | Max: {formatVideoClock(maxReached)}
+          </span>
+        </div>
+        <div className="segment-map" title="Watched video intervals (green)">
+          {segments.map(([s, e], idx) => {
+            const left = Math.min(100, (s / Math.max(1, duration)) * 100);
+            const width = Math.max(0.8, ((e - s) / Math.max(1, duration)) * 100);
+            return (
+              <div
+                key={idx}
+                className="segment-chunk"
+                style={{ left: `${left}%`, width: `${Math.min(100 - left, width)}%` }}
+              />
+            );
+          })}
+          <div
+            className="segment-cursor"
+            style={{ left: `${Math.min(99, (currentTime / Math.max(1, duration)) * 100)}%` }}
+          />
+        </div>
+
+        {antiSkipAlert && (
+          <div className="alert-crimson" style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertTriangle size={16} />
+            <span>{antiSkipAlert}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

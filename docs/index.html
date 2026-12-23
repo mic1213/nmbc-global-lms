@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NMBC 職場聖經學院 | Global LMS 線上預覽</title>
+  <meta name="description" content="NMBC 職場聖經學院全球多地區線上修業平台：學級管理、防快轉影片追蹤、動態學號浮水印、作業批改與自動核發學分。" />
+  <style>
+    :root {
+      --bg-canvas: #f6f4ef;
+      --bg-surface: #ffffff;
+      --bg-subtle: #efece4;
+      --bg-inset: #f9f8f5;
+      --ink-primary: #18222f;
+      --ink-secondary: #4e5d6c;
+      --ink-muted: #768494;
+      --navy: #183153;
+      --navy-hover: #214270;
+      --navy-soft: #e9eff7;
+      --gold: #a67120;
+      --gold-soft: #fbf4e6;
+      --gold-border: #e5cca0;
+      --emerald: #1c6b4e;
+      --emerald-soft: #e8f5ef;
+      --emerald-border: #a8d8c4;
+      --crimson: #b4392b;
+      --crimson-soft: #fbece9;
+      --crimson-border: #eabcb6;
+      --border: #e4dfd4;
+      --border-strong: #cfc8b8;
+      --font-serif: "Noto Serif TC", "Songti TC", "Source Han Serif TC", "Georgia", serif;
+      --font-sans: "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, h4 { margin: 0; font-weight: 600; color: var(--ink-primary); }
+    .serif { font-family: var(--font-serif); }
+    .mono { font-family: var(--font-mono); }
+    button, input, select, textarea { font-family: inherit; font-size: inherit; }
+
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    .navbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .navbar-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; min-height: 66px; padding: 8px 0; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; cursor: pointer; }
+    .brand img { width: 38px; height: 38px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: #fff; padding: 2px; }
+    .brand-title { font-family: var(--font-serif); font-size: 17px; font-weight: 700; color: var(--navy); line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--ink-muted); letter-spacing: 0.06em; text-transform: uppercase; }
+    .nav-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 1px 3px rgba(24,34,47,0.05); }
+    .card-pad { padding: 20px 22px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 14px; border-radius: 7px; border: 1px solid transparent;
+      font-weight: 600; font-size: 13.5px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-primary:hover { background: var(--navy-hover); }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-emerald:hover { background: #15533c; }
+    .btn-secondary { background: #fff; border-color: var(--border-strong); color: var(--ink-primary); }
+    .btn-secondary:hover { background: var(--bg-subtle); }
+    .btn-danger { background: var(--crimson-soft); border-color: var(--crimson-border); color: var(--crimson); }
+    .btn-sm { padding: 5px 10px; font-size: 12.5px; }
+
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-navy { background: var(--navy-soft); color: var(--navy); }
+    .badge-gold { background: var(--gold-soft); color: var(--gold); border: 1px solid var(--gold-border); }
+    .badge-emerald { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .badge-crimson { background: var(--crimson-soft); color: var(--crimson); border: 1px solid var(--crimson-border); }
+    .badge-neutral { background: var(--bg-subtle); color: var(--ink-secondary); }
+
+    .input, .select, .textarea {
+      width: 100%; padding: 8px 11px; border-radius: 7px;
+      border: 1px solid var(--border-strong); background: #fff; color: var(--ink-primary);
+    }
+    .textarea { min-height: 95px; resize: vertical; }
+
+    .lang-box { display: inline-flex; background: var(--bg-subtle); padding: 3px; border-radius: 8px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; padding: 4px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; color: var(--ink-secondary); font-weight: 500; }
+    .lang-btn.active { background: #fff; color: var(--navy); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .kpi-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-family: var(--font-serif); font-size: 26px; font-weight: 700; color: var(--navy); margin-top: 4px; }
+
+    .course-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .course-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+    .course-cover { position: relative; aspect-ratio: 16/9; background: var(--navy); }
+    .course-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .course-cover-top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 6px; }
+
+    .progress-track { width: 100%; height: 8px; background: var(--bg-subtle); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--navy); border-radius: 999px; transition: width 0.3s ease; }
+    .progress-fill.emerald { background: var(--emerald); }
+    .progress-fill.gold { background: var(--gold); }
+
+    .classroom-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .video-stage { position: relative; background: #0d1624; border-radius: 12px 12px 0 0; overflow: hidden; }
+    .video-stage video { width: 100%; aspect-ratio: 16/9; display: block; background: #0d1624; }
+    .video-stage:fullscreen { display: flex; flex-direction: column; justify-content: center; background: #000; }
+    .video-stage:fullscreen video { max-height: calc(100vh - 50px); object-fit: contain; }
+    .dynamic-watermark {
+      position: absolute; z-index: 25; pointer-events: none; user-select: none;
+      padding: 5px 11px; border-radius: 6px;
+      background: rgba(16, 28, 46, 0.45); color: rgba(255, 248, 232, 0.72);
+      font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.65);
+      transition: top 1.4s ease-in-out, left 1.4s ease-in-out;
+      white-space: nowrap;
+    }
+    .video-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 9px 14px; background: #142236; color: #dde5f0; font-size: 12.5px;
+    }
+    .lesson-btn {
+      width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid transparent; background: transparent; cursor: pointer;
+    }
+    .lesson-btn:hover { background: var(--bg-subtle); }
+    .lesson-btn.active { background: var(--navy-soft); border-color: #c3d4ea; }
+
+    .tab-bar { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; }
+    .tab-btn {
+      padding: 10px 15px; border: none; border-bottom: 2px solid transparent;
+      background: transparent; color: var(--ink-secondary); font-weight: 600; font-size: 13.5px;
+      cursor: pointer; white-space: nowrap;
+    }
+    .tab-btn.active { color: var(--navy); border-bottom-color: var(--navy); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th { text-align: left; padding: 10px 12px; font-size: 12px; color: var(--ink-muted); background: var(--bg-inset); border-bottom: 1px solid var(--border); }
+    td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+
+    .notice-gold { background: var(--gold-soft); border: 1px solid var(--gold-border); color: #6d4a11; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
+    .notice-emerald { background: var(--emerald-soft); border: 1px solid var(--emerald-border); color: #134a35; padding: 11px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; }
+    .notice-crimson { background: var(--crimson-soft); border: 1px solid var(--crimson-border); color: var(--crimson); padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+
+    .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .flex-gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    @media (max-width: 960px) {
+      .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .classroom-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .course-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script>
+    const REGIONS = [
+      { code: 'TW', flag: '🇹🇼', tw: '台灣', cn: '台湾', en: 'Taiwan', tz: 'Asia/Taipei' },
+      { code: 'US', flag: '🇺🇸', tw: '美國（美東）', cn: '美国（美东）', en: 'USA (East)', tz: 'America/New_York' },
+      { code: 'CA', flag: '🇨🇦', tw: '加拿大（溫哥華）', cn: '加拿大（温哥华）', en: 'Canada (Vancouver)', tz: 'America/Vancouver' },
+      { code: 'AE', flag: '🇦🇪', tw: '杜拜 / 阿聯酋', cn: '迪拜 / 阿联酋', en: 'Dubai / UAE', tz: 'Asia/Dubai' },
+      { code: 'GB', flag: '🇬🇧', tw: '英國倫敦', cn: '英国伦敦', en: 'United Kingdom', tz: 'Europe/London' },
+      { code: 'JP', flag: '🇯🇵', tw: '日本東京', cn: '日本东京', en: 'Japan', tz: 'Asia/Tokyo' },
+      { code: 'CN', flag: '🇨🇳', tw: '中國大陸', cn: '中国大陆', en: 'China Mainland', tz: 'Asia/Shanghai' },
+    ];
+
+    const LEVELS = [
+      { id: 1, code: 'L1', tw: '預科學級', cn: '预科学级', en: 'Foundation Level', req: 6 },
+      { id: 2, code: 'L2', tw: '初級學程', cn: '初级学程', en: 'Junior Level', req: 12 },
+      { id: 3, code: 'L3', tw: '中級學程', cn: '中级学程', en: 'Intermediate Level', req: 24 },
+      { id: 4, code: 'L4', tw: '高級學程', cn: '高级学程', en: 'Senior Level', req: 36 },
+      { id: 5, code: 'L5', tw: '研究學級', cn: '研究学级', en: 'Fellowship Level', req: 48 },
+    ];
+
+    const I18N = {
+      'zh-TW': {
+        brand: 'NMBC 職場聖經學院', sub: 'NMBC Global LMS · GitHub Pages 互動預覽',
+        courses: '我的課程', transcript: '修業成績單', enterClass: '進入教室上課',
+        adminRole: '教務管理後台 (Admin)', switchActor: '預覽身份',
+        watchRule: '學分核發條件：影片觀看達 80%（防快轉）＋ 作業批改通過 → 系統自動核發學分',
+        antiSkipNotice: '防快轉保護已啟用：首次觀看無法拖曳跳過未看區段，可自由倒轉複習。最高 1.5x 倍速。',
+        antiSkipBlocked: '已攔截快轉！為確保學分認定品質，首次觀看無法拖曳跳過未觀看區段。',
+        NOT_SUBMITTED: '尚未繳交', SUBMITTED: '已繳交・待批改', APPROVED: '批改通過', NEEDS_REVISION: '需修改補交',
+      },
+      'zh-CN': {
+        brand: 'NMBC 职场圣经学院', sub: 'NMBC Global LMS · GitHub Pages 互动预览',
+        courses: '我的课程', transcript: '修业成绩单', enterClass: '进入教室上课',
+        adminRole: '教务管理后台 (Admin)', switchActor: '预览身份',
+        watchRule: '学分核发条件：视频观看达 80%（防快进）＋ 作业批改通过 → 系统自动核发学分',
+        antiSkipNotice: '防快进保护已启用：首次观看无法拖拽跳过未看区段，可自由回退复习。最高 1.5x 倍速。',
+        antiSkipBlocked: '已拦截快进！为确保学分认定质量，首次观看无法拖拽跳过未观看区段。',
+        NOT_SUBMITTED: '尚未提交', SUBMITTED: '已提交・待批改', APPROVED: '批改通过', NEEDS_REVISION: '需修改补交',
+      },
+      en: {
+        brand: 'NMBC Marketplace Bible College', sub: 'NMBC Global LMS · GitHub Pages Preview',
+        courses: 'My Courses', transcript: 'Transcript', enterClass: 'Enter Classroom',
+        adminRole: 'Academic Admin Portal', switchActor: 'Persona',
+        watchRule: 'Credit Rule: Watch ≥ 80% (anti-skip) + Approved Assignment → Auto-Award Credits',
+        antiSkipNotice: 'Anti-skip guard active: seeking past unwatched segments snaps back; rewinding allowed. Max 1.5x.',
+        antiSkipBlocked: 'Fast-forward blocked! Seeking past unwatched segments is disabled on first view.',
+        NOT_SUBMITTED: 'Not Submitted', SUBMITTED: 'Pending Review', APPROVED: 'Approved', NEEDS_REVISION: 'Revision Needed',
+      },
+    };
+
+    const COURSES = [
+      {
+        id: 1, code: 'COR-101', credits: 3.0, reqPct: 80, cover: './assets/cover-1.svg',
+        tw: '2025_09 哥林多前書 (一)：從哥林多前書看教會運作',
+        cn: '2025_09 哥林多前书 (一)：从哥林多前书看教会运作',
+        en: '2025_09 1 Corinthians (Part 1): Church Operations',
+        instructor: 'NMBC 職場聖經學院 講師團',
+        dueUtc: '2027-01-31T15:59:00.000Z',
+        prompt: '請在完整觀看「從哥林多前書看教會運作 (一)」三堂課影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告。觀看達 80% 且作業批改通過即自動核發 3 學分。',
+        lessons: [
+          { id: 101, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', dur: 30, reading: '本單元對應 Google Drive 檔案《從哥林多前書看教會運作 (一) 1.mp4》。探討哥林多教會背景、蒙召作聖徒的合一基礎，以及跨區域教會的連結。停留在教室閱讀時，系統自動累計閱讀時數。' },
+          { id: 102, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', dur: 30, reading: '本單元對應 Google Drive 檔案《從哥林多前書看教會運作 (一) 2.mp4》。探討權柄、秩序與同工配搭原則，以及如何應用在跨國職場門徒團隊治理中。' },
+          { id: 103, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', dur: 30, reading: '本單元對應 Google Drive 檔案《從哥林多前書看教會運作 (一) 3.mp4》。探討屬靈恩賜運作與職場見證，請於看完三堂課後於作業分頁提交報告。' },
+        ],
+      },
+      {
+        id: 2, code: 'GLB-102', credits: 2.5, reqPct: 80, cover: './assets/cover-2.svg',
+        tw: '全球跨文化領導力與治理', cn: '全球跨文化领导力与治理', en: 'Global Cross-Cultural Leadership',
+        instructor: 'Prof. Wen-Hao Chang',
+        dueUtc: '2026-12-28T23:59:00.000Z',
+        prompt: '挑選一組跨國團隊合作案例（如台灣、北美、杜拜、英國或日本），結合高／低語境溝通模型撰寫分析報告。',
+        lessons: [
+          { id: 201, title: '第一講：跨文化語境與全球視野導論', src: './assets/corinthians-1-part1.mp4', dur: 30, reading: '比較高語境（台灣、日本、中國、中東）與低語境（美國、加拿大、英國）的團隊溝通模型與非同步治理策略。' },
+          { id: 202, title: '第二講：多時區領導力與信任建立', src: './assets/corinthians-1-part2.mp4', dur: 30, reading: '橫跨 UTC-8 至 UTC+9 的團隊如何透過明確書面共識與當地時區提醒維持高完課率與執行力。' },
+        ],
+      },
+      {
+        id: 3, code: 'DIG-305', credits: 2.0, reqPct: 80, cover: './assets/cover-3.svg',
+        tw: '數位時代的國際知識系統與協作', cn: '数字时代的国际知识系统与协作', en: 'Global Knowledge Systems',
+        instructor: 'Prof. Kenji Takahashi',
+        dueUtc: '2027-01-15T12:00:00.000Z',
+        prompt: '設計一套涵蓋台北、杜拜、倫敦、紐約與上海的非同步學習與知識協作制度。',
+        lessons: [
+          { id: 301, title: '第一講：面向全球與中國大陸的數位學習架構', src: './assets/corinthians-1-part3.mp4', dur: 30, reading: '深入解析 AES-128 加密 HLS 分片防下載、零 Google CDN 前端阻擋依賴，以及香港 CN2 GIA 與阿里雲 VOD 雙軌分流架構。' },
+        ],
+      },
+    ];
+
+    const state = {
+      lang: 'zh-TW',
+      actor: 'STD-2026-001',
+      view: 'dashboard', // dashboard | transcript | classroom
+      adminTab: 'overview', // overview | students | courses | grading | guide
+      courseId: 1,
+      lessonId: 101,
+      roomTab: 'learn', // learn | assignment
+      toast: '',
+      driveTestUrl: 'https://drive.google.com/file/d/1S7IRhCClDBXbfnB2z99r-4SsEF8Qaom8/view?usp=sharing',
+      parsedDriveId: '',
+      students: [
+        { code: 'STD-2026-001', name: '林佳穎', email: 'jiaying.lin@student.edu', levelId: 2, country: 'TW', tz: 'Asia/Taipei' },
+        { code: 'STD-2026-002', name: 'Emily Chen', email: 'emily.chen@student.edu', levelId: 2, country: 'US', tz: 'America/New_York' },
+        { code: 'STD-2026-003', name: '吳致遠 (Marcus)', email: 'marcus.wu@student.edu', levelId: 1, country: 'CA', tz: 'America/Vancouver' },
+        { code: 'STD-2026-004', name: 'Layla Al-Mansoor', email: 'layla@student.edu', levelId: 3, country: 'AE', tz: 'Asia/Dubai' },
+        { code: 'STD-2026-005', name: 'Oliver Bennett', email: 'oliver@student.edu', levelId: 3, country: 'GB', tz: 'Europe/London' },
+        { code: 'STD-2026-006', name: '佐藤健太', email: 'kenta.sato@student.edu', levelId: 2, country: 'JP', tz: 'Asia/Tokyo' },
+        { code: 'STD-2026-007', name: '张明远', email: 'mingyuan.zhang@student.edu', levelId: 1, country: 'CN', tz: 'Asia/Shanghai' },
+      ],
+      lessonProgress: {
+        'STD-2026-001:201': { max: 30, unique: 30, read: 420 },
+        'STD-2026-001:202': { max: 28, unique: 28, read: 380 },
+        'STD-2026-002:101': { max: 28, unique: 28, read: 300 },
+        'STD-2026-002:102': { max: 27, unique: 27, read: 240 },
+        'STD-2026-002:103': { max: 26, unique: 26, read: 260 },
+        'STD-2026-004:201': { max: 30, unique: 30, read: 500 },
+        'STD-2026-004:202': { max: 30, unique: 30, read: 420 },
+        'STD-2026-004:301': { max: 29, unique: 29, read: 360 },
+      },
+      courseState: {
+        'STD-2026-001:2': { status: 'APPROVED', score: 94, feedback: '案例結構嚴謹，表現優異！', answer: '台北與倫敦團隊跨文化治理分析報告...', awarded: true },
+        'STD-2026-002:1': { status: 'SUBMITTED', score: null, feedback: '', answer: 'Reflection on 1 Corinthians church operations and spiritual gifts in global workplace teams.', awarded: false },
+        'STD-2026-004:2': { status: 'APPROVED', score: 96, feedback: 'Outstanding MENA regional perspective.', answer: 'Cross-cultural leadership analysis from Dubai.', awarded: true },
+        'STD-2026-004:3': { status: 'APPROVED', score: 92, feedback: 'Practical multi-timezone workflow.', answer: 'Async handoff SLA design.', awarded: true },
+      },
+    };
+
+    const t = (k) => I18N[state.lang]?.[k] || I18N['zh-TW'][k] || k;
+    const pick = (o) => state.lang === 'en' ? o.en : state.lang === 'zh-CN' ? o.cn : o.tw;
+    const getRegion = (c) => REGIONS.find(r => r.code === c) || REGIONS[0];
+    const getLevel = (id) => LEVELS.find(l => l.id === id) || LEVELS[0];
+    const getLP = (stu, lid) => {
+      const k = `${stu}:${lid}`;
+      if (!state.lessonProgress[k]) state.lessonProgress[k] = { max: 0, unique: 0, read: 0 };
+      return state.lessonProgress[k];
+    };
+    const getCS = (stu, cid) => {
+      const k = `${stu}:${cid}`;
+      if (!state.courseState[k]) state.courseState[k] = { status: 'NOT_SUBMITTED', score: null, feedback: '', answer: '', awarded: false };
+      return state.courseState[k];
+    };
+    const getCoursePct = (stu, course) => {
+      const total = course.lessons.reduce((s, l) => s + l.dur, 0);
+      const got = course.lessons.reduce((s, l) => s + Math.min(l.dur, getLP(stu, l.id).unique), 0);
+      return total ? Math.min(100, Math.round((got / total) * 100)) : 0;
+    };
+    const evaluateCredit = (stu, cid) => {
+      const course = COURSES.find(c => c.id === cid);
+      const cs = getCS(stu, cid);
+      if (!cs.awarded && getCoursePct(stu, course) >= course.reqPct && cs.status === 'APPROVED') {
+        cs.awarded = true;
+        return true;
+      }
+      return false;
+    };
+    const getEarned = (stu) => COURSES.reduce((s, c) => s + (getCS(stu, c.id).awarded ? c.credits : 0), 0);
+    const fmtTz = (iso, tz) => {
+      try {
+        return new Intl.DateTimeFormat(state.lang === 'en' ? 'en-US' : state.lang === 'zh-CN' ? 'zh-CN' : 'zh-TW', {
+          timeZone: tz, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
+        }).format(new Date(iso));
+      } catch { return iso; }
+    };
+    const fmtClock = (tz) => {
+      try {
+        return new Intl.DateTimeFormat(state.lang === 'en' ? 'en-US' : 'zh-TW', { timeZone: tz, hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(new Date());
+      } catch { return tz; }
+    };
+    function showToast(msg) {
+      state.toast = msg;
+      render();
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => { state.toast = ''; render(); }, 5000);
+    }
+
+    // Active reading timer + watermark relocator
+    setInterval(() => {
+      if (state.view === 'classroom' && state.roomTab === 'learn' && !document.hidden) {
+        const stu = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
+        const lp = getLP(stu, state.lessonId);
+        lp.read += 1;
+        const el = document.getElementById('readingClockEl');
+        if (el) el.textContent = `${Math.floor(lp.read / 60)}m ${lp.read % 60}s`;
+      }
+    }, 1000);
+
+    setInterval(() => {
+      const wm = document.getElementById('liveWatermark');
+      if (wm) {
+        wm.style.top = (10 + Math.floor(Math.random() * 62)) + '%';
+        wm.style.left = (6 + Math.floor(Math.random() * 44)) + '%';
+      }
+    }, 10000);
+
+    function renderNavbar() {
+      const isAdmin = state.actor === 'ADMIN';
+      const stu = !isAdmin ? state.students.find(s => s.code === state.actor) : null;
+      const tz = stu ? stu.tz : 'Asia/Taipei';
+      const reg = stu ? getRegion(stu.country) : REGIONS[0];
+
+      return `
+        <header class="navbar">
+          <div class="container navbar-inner">
+            <div class="brand" id="brandHome">
+              <img src="./assets/nmbc-logo.png" alt="NMBC Logo" />
+              <div>
+                <div class="brand-title">${t('brand')}</div>
+                <div class="brand-sub">${t('sub')}</div>
+              </div>
+            </div>
+            <div class="nav-right">
+              <select id="actorSel" class="select" style="width:auto;padding:5px 10px;font-size:13px;font-weight:600;">
+                <option value="ADMIN" ${isAdmin ? 'selected' : ''}>🛡️ ${t('adminRole')}</option>
+                ${state.students.map(s => `<option value="${s.code}" ${state.actor === s.code ? 'selected' : ''}>${getRegion(s.country).flag} ${s.name} (${s.code})</option>`).join('')}
+              </select>
+              <span class="badge badge-neutral mono">${reg.flag} ${fmtClock(tz)}</span>
+              <div class="lang-box">
+                ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+        </header>
+      `;
+    }
+
+    function renderClassroom() {
+      const stuCode = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
+      const stu = state.students.find(s => s.code === stuCode);
+      const course = COURSES.find(c => c.id === state.courseId) || COURSES[0];
+      const lesson = course.lessons.find(l => l.id === state.lessonId) || course.lessons[0];
+      const lp = getLP(stuCode, lesson.id);
+      const cs = getCS(stuCode, course.id);
+      const coursePct = getCoursePct(stuCode, course);
+      const watchOk = coursePct >= course.reqPct;
+      const wmText = `${stu.name} | ${stu.code} | ${stu.email} | ${new Date().toISOString().slice(0,10)}`;
+
+      return `
+        <div class="container" style="padding-top:22px;padding-bottom:48px;">
+          <div class="flex-between" style="margin-bottom:14px;">
+            <button id="backDash" class="btn btn-secondary btn-sm">← 返回課程總覽</button>
+            <div class="flex-gap">
+              <button data-rtab="learn" class="btn btn-sm ${state.roomTab==='learn'?'btn-primary':'btn-secondary'}">▶ 影片上課與講義</button>
+              <button data-rtab="assignment" class="btn btn-sm ${state.roomTab==='assignment'?'btn-primary':'btn-secondary'}">📝 繳交課程作業</button>
+            </div>
+          </div>
+
+          <div style="margin-bottom:16px;">
+            <div class="flex-gap" style="margin-bottom:6px;">
+              <span class="badge badge-navy mono">${course.code}</span>
+              <span class="badge badge-gold">${course.credits} 學分</span>
+              ${cs.awarded ? '<span class="badge badge-emerald">✓ 已自動核發學分</span>' : ''}
+            </div>
+            <h1 class="serif" style="font-size:24px;color:var(--navy);">${pick(course)}</h1>
+          </div>
+
+          ${cs.awarded ? `<div class="notice-emerald" style="margin-bottom:16px;">✨ 恭喜！影片觀看已達標且作業批改通過，系統已自動核發 ${course.credits} 學分並計入成績單。</div>` : ''}
+
+          <div class="classroom-grid">
+            <aside style="display:flex;flex-direction:column;gap:14px;">
+              <div class="card card-pad" style="padding:16px;">
+                <h3 style="font-size:15px;color:var(--navy);margin-bottom:10px;">學分取得即時檢核</h3>
+                <div style="font-size:13px;margin-bottom:10px;">
+                  <div class="flex-between" style="margin-bottom:4px;">
+                    <span>${watchOk?'✅':'⏳'} 影片觀看門檻</span>
+                    <strong class="mono" id="coursePctBadge">${coursePct}% / ${course.reqPct}%</strong>
+                  </div>
+                  <div class="progress-track"><div id="coursePctBar" class="progress-fill ${watchOk?'emerald':''}" style="width:${coursePct}%"></div></div>
+                </div>
+                <div class="flex-between" style="font-size:13px;padding-top:8px;border-top:1px solid var(--border);">
+                  <span>${cs.status==='APPROVED'?'✅':'⏳'} 作業狀態</span>
+                  <span class="badge ${cs.status==='APPROVED'?'badge-emerald':cs.status==='SUBMITTED'?'badge-gold':'badge-neutral'}">${t(cs.status)}</span>
+                </div>
+              </div>
+
+              <div class="card" style="padding:12px;">
+                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);padding:0 6px 8px;">課程單元 (${course.lessons.length})</div>
+                ${course.lessons.map((l, i) => {
+                  const p = getLP(stuCode, l.id);
+                  const pct = Math.min(100, Math.round((p.unique / l.dur) * 100));
+                  return `
+                    <button data-sel-lesson="${l.id}" class="lesson-btn ${l.id===lesson.id?'active':''}">
+                      <div class="flex-between" style="font-size:11.5px;color:var(--ink-muted);">
+                        <span>0${i+1}</span>
+                        <span class="mono" style="color:${pct>=course.reqPct?'var(--emerald)':'inherit'}">${pct}%</span>
+                      </div>
+                      <div style="font-weight:600;font-size:13.5px;margin-top:2px;">${l.title}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </aside>
+
+            <main>
+              ${state.roomTab === 'learn' ? `
+                <div class="card" style="overflow:hidden;" oncontextmenu="return false;">
+                  <div class="video-stage" id="videoStage">
+                    <video id="lmsVideo" src="${lesson.src}" controls controlsList="nodownload noremoteplayback" disablePictureInPicture playsinline></video>
+                    <div id="liveWatermark" class="dynamic-watermark" style="top:16%;left:12%;">${wmText}</div>
+                    <div class="video-bar">
+                      <span>🔒 加密防下載串流・動態浮水印保護</span>
+                      <div class="flex-gap">
+                        <span id="lessonPctEl" class="mono" style="color:#f5d08a;font-weight:700;">${Math.min(100, Math.round((lp.unique/lesson.dur)*100))}% / ${course.reqPct}%</span>
+                        <button id="fsBtn" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;">⛶ 浮水印全螢幕</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div style="padding:12px 16px;background:var(--bg-inset);border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-secondary);">
+                    <div class="flex-between">
+                      <span>${t('antiSkipNotice')}</span>
+                      <span class="mono" id="maxReachedEl">Max: ${Math.floor(lp.max)}s</span>
+                    </div>
+                    <div id="antiSkipWarn" class="notice-crimson" style="display:none;margin-top:8px;">⚠️ ${t('antiSkipBlocked')}</div>
+                  </div>
+                </div>
+
+                <div class="card card-pad" style="margin-top:16px;">
+                  <div class="flex-between" style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;">
+                    <h3 style="font-size:16px;color:var(--navy);">📖 課程精讀教材（自動記錄閱讀時數）</h3>
+                    <span class="badge badge-emerald mono">● 閱讀累計：<span id="readingClockEl">${Math.floor(lp.read/60)}m ${lp.read%60}s</span></span>
+                  </div>
+                  <p style="font-size:14.5px;line-height:1.8;">${lesson.reading}</p>
+                </div>
+              ` : `
+                <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px;">
+                  <div class="flex-between">
+                    <h3 class="serif" style="font-size:20px;color:var(--navy);">課程作業繳交</h3>
+                    <span class="badge badge-neutral mono">截止（${stu.tz}）：${fmtTz(course.dueUtc, stu.tz)}</span>
+                  </div>
+                  <div style="padding:12px 14px;background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;font-size:14px;">${course.prompt}</div>
+                  ${cs.status === 'APPROVED' ? `
+                    <div class="notice-emerald">✅ 已批改通過 · 評分：${cs.score} / 100 ｜ 評語：${cs.feedback}</div>
+                  ` : `
+                    <textarea id="assignText" class="textarea" placeholder="請輸入您的課程作業與實踐反思報告...">${cs.answer || ''}</textarea>
+                    <div class="flex-between">
+                      <span style="font-size:13px;color:var(--ink-muted);">目前狀態：<strong>${t(cs.status)}</strong></span>
+                      <button id="submitAssignBtn" class="btn btn-primary">提交作業</button>
+                    </div>
+                  `}
+                </div>
+              `}
+            </main>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStudentDashboard() {
+      const stu = state.students.find(s => s.code === state.actor);
+      const lv = getLevel(stu.levelId);
+      const reg = getRegion(stu.country);
+      const earned = getEarned(stu.code);
+      const lvPct = Math.min(100, Math.round((earned / lv.req) * 100));
+
+      return `
+        <div class="container" style="padding-top:24px;padding-bottom:56px;">
+          <section class="card card-pad" style="margin-bottom:20px;">
+            <div class="flex-between" style="gap:16px;">
+              <div>
+                <div class="flex-gap" style="margin-bottom:6px;">
+                  <span class="badge badge-navy">${lv.code} · ${pick(lv)}</span>
+                  <span class="badge badge-neutral">${reg.flag} ${pick(reg)} (${stu.tz})</span>
+                  <span class="badge badge-emerald">在學中</span>
+                </div>
+                <h1 class="serif" style="font-size:24px;color:var(--navy);">${stu.name} <span class="mono" style="font-size:14px;color:var(--ink-muted);font-weight:500;">${stu.code}</span></h1>
+              </div>
+              <div style="min-width:250px;">
+                <div class="flex-between" style="font-size:13px;margin-bottom:5px;">
+                  <span>已取得學分</span>
+                  <strong class="mono">${earned} / ${lv.req} 學分 (${lvPct}%)</strong>
+                </div>
+                <div class="progress-track" style="height:10px;"><div class="progress-fill gold" style="width:${lvPct}%"></div></div>
+              </div>
+            </div>
+          </section>
+
+          <div class="tab-bar">
+            <button data-sview="dashboard" class="tab-btn ${state.view==='dashboard'?'active':''}">📚 ${t('courses')}</button>
+            <button data-sview="transcript" class="tab-btn ${state.view==='transcript'?'active':''}">🎓 ${t('transcript')}</button>
+          </div>
+
+          ${state.view === 'transcript' ? `
+            <div class="card card-pad table-wrap">
+              <table>
+                <thead><tr><th>課程代碼</th><th>課程名稱</th><th>影片觀看 %</th><th>作業狀態</th><th>核發學分</th></tr></thead>
+                <tbody>
+                  ${COURSES.map(c => {
+                    const pct = getCoursePct(stu.code, c);
+                    const cs = getCS(stu.code, c.id);
+                    return `<tr>
+                      <td class="mono"><strong>${c.code}</strong></td>
+                      <td>${pick(c)}</td>
+                      <td class="mono">${pct}% / ${c.reqPct}%</td>
+                      <td><span class="badge ${cs.status==='APPROVED'?'badge-emerald':cs.status==='SUBMITTED'?'badge-gold':'badge-neutral'}">${t(cs.status)}</span></td>
+                      <td class="mono">${cs.awarded ? `<span class="badge badge-emerald">+${c.credits}</span>` : `0 / ${c.credits}`}</td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : `
+            <div class="notice-gold" style="margin-bottom:18px;">${t('watchRule')}</div>
+            <div class="course-grid">
+              ${COURSES.map(c => {
+                const pct = getCoursePct(stu.code, c);
+                const cs = getCS(stu.code, c.id);
+                return `
+                  <article class="course-card">
+                    <div class="course-cover">
+                      <img src="${c.cover}" alt="${pick(c)}" />
+                      <div class="course-cover-top">
+                        <span class="badge mono" style="background:rgba(16,34,59,0.88);color:#f3dfb8;">${c.code}</span>
+                        <span class="badge ${cs.awarded?'badge-emerald':'badge-gold'}">${cs.awarded ? '✓ 已核發學分' : c.credits + ' 學分'}</span>
+                      </div>
+                    </div>
+                    <div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;flex:1;">
+                      <h3 class="serif" style="font-size:17px;line-height:1.35;">${pick(c)}</h3>
+                      <div style="font-size:12.5px;color:var(--ink-muted);">${c.instructor} · ${c.lessons.length} 個單元</div>
+                      <div style="margin-top:auto;padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+                        <div class="flex-between" style="font-size:12.5px;"><span>影片進度</span><strong class="mono">${pct}%</strong></div>
+                        <div class="progress-track"><div class="progress-fill ${pct>=c.reqPct?'emerald':''}" style="width:${pct}%"></div></div>
+                        <div class="flex-between" style="font-size:12.5px;"><span>作業狀態</span><span class="badge ${cs.status==='APPROVED'?'badge-emerald':cs.status==='SUBMITTED'?'badge-gold':'badge-neutral'}">${t(cs.status)}</span></div>
+                        <button data-open-course="${c.id}" class="btn btn-primary" style="width:100%;margin-top:4px;">▶ ${t('enterClass')}</button>
+                      </div>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderAdmin() {
+      const subs = [];
+      for (const s of state.students) {
+        for (const c of COURSES) {
+          const cs = getCS(s.code, c.id);
+          if (cs.status !== 'NOT_SUBMITTED') subs.push({ s, c, cs, pct: getCoursePct(s.code, c) });
+        }
+      }
+      const pending = subs.filter(x => x.cs.status === 'SUBMITTED').length;
+      const totalCredits = state.students.reduce((sum, s) => sum + getEarned(s.code), 0);
+
+      return `
+        <div class="container" style="padding-top:24px;padding-bottom:56px;">
+          <div style="margin-bottom:18px;">
+            <h1 class="serif" style="font-size:25px;color:var(--navy);">教務管理後台（NMBC 職場聖經學院）</h1>
+            <p style="font-size:14px;color:var(--ink-secondary);margin-top:4px;">統一學籍與學級開通、Google Drive 加密 HLS 影片管理、作業批改自動核發學分</p>
+          </div>
+
+          <div class="tab-bar">
+            <button data-atab="overview" class="tab-btn ${state.adminTab==='overview'?'active':''}">📊 教務總覽</button>
+            <button data-atab="students" class="tab-btn ${state.adminTab==='students'?'active':''}">👥 學生學籍與學級</button>
+            <button data-atab="courses" class="tab-btn ${state.adminTab==='courses'?'active':''}">🎬 課程與 Drive 影片</button>
+            <button data-atab="grading" class="tab-btn ${state.adminTab==='grading'?'active':''}">📝 作業批改中心 (${pending})</button>
+            <button data-atab="guide" class="tab-btn ${state.adminTab==='guide'?'active':''}">🌐 中國與全球架構</button>
+          </div>
+
+          ${state.adminTab === 'overview' ? `
+            <div class="kpi-grid" style="margin-bottom:20px;">
+              <div class="kpi-card"><div class="kpi-label">全球在學學員</div><div class="kpi-val">${state.students.length}</div></div>
+              <div class="kpi-card"><div class="kpi-label">待批改作業</div><div class="kpi-val" style="color:var(--gold);">${pending}</div></div>
+              <div class="kpi-card"><div class="kpi-label">累計核發學分</div><div class="kpi-val" style="color:var(--emerald);">${totalCredits}</div></div>
+              <div class="kpi-card"><div class="kpi-label">加密課程單元</div><div class="kpi-val">AES-128</div></div>
+            </div>
+            <div class="card card-pad">
+              <h3 style="font-size:16px;margin-bottom:12px;">全球學員地區與時區分佈</h3>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                ${REGIONS.map(r => {
+                  const n = state.students.filter(s => s.country === r.code).length;
+                  return `<div style="padding:10px 14px;background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;" class="flex-between">
+                    <span>${r.flag} ${pick(r)}</span><strong class="mono">${n} 位</strong>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${state.adminTab === 'students' ? `
+            <div class="card card-pad" style="margin-bottom:16px;">
+              <h3 style="font-size:15px;margin-bottom:10px;">➕ 新增學生學籍（由教務處統一建置，不開放自行註冊）</h3>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+                <input id="nName" class="input" placeholder="學生姓名（如：陳雅雯）" />
+                <select id="nCountry" class="select">${REGIONS.map(r => `<option value="${r.code}">${r.flag} ${r.tw} (${r.tz})</option>`).join('')}</select>
+                <select id="nLevel" class="select">${LEVELS.map(l => `<option value="${l.id}">${l.code} · ${l.tw}</option>`).join('')}</select>
+                <button id="addStuBtn" class="btn btn-primary">建立學籍</button>
+              </div>
+            </div>
+            <div class="card table-wrap">
+              <table>
+                <thead><tr><th>學號 / 姓名</th><th>地區與時區</th><th>學級（可直接調整）</th><th>學分進度</th></tr></thead>
+                <tbody>
+                  ${state.students.map(s => {
+                    const r = getRegion(s.country); const lv = getLevel(s.levelId);
+                    return `<tr>
+                      <td><strong>${s.name}</strong><div class="mono" style="font-size:12px;color:var(--ink-muted);">${s.code} · ${s.email}</div></td>
+                      <td>${r.flag} ${r.tw} <span class="mono" style="font-size:12px;color:var(--ink-muted);">(${s.tz})</span></td>
+                      <td><select data-prom="${s.code}" class="select" style="width:auto;padding:4px 8px;">${LEVELS.map(l => `<option value="${l.id}" ${l.id===s.levelId?'selected':''}>${l.code} · ${l.tw}</option>`).join('')}</select></td>
+                      <td class="mono"><span class="badge badge-gold">${getEarned(s.code)} / ${lv.req}</span></td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+
+          ${state.adminTab === 'courses' ? `
+            <div class="card card-pad" style="margin-bottom:16px;">
+              <h3 style="font-size:15px;margin-bottom:8px;">🔗 Google Drive 私人連結解析測試</h3>
+              <div class="flex-gap">
+                <input id="driveUrlIn" class="input mono" style="flex:1;min-width:260px;" value="${state.driveTestUrl}" />
+                <button id="parseDriveBtn" class="btn btn-primary btn-sm">解析 File ID</button>
+              </div>
+              ${state.parsedDriveId ? `<div class="notice-emerald" style="margin-top:10px;">✅ 解析成功 File ID：<span class="mono">${state.parsedDriveId}</span>（正式伺服器支援一鍵 FFmpeg 轉 AES-128 加密 HLS 分片）</div>` : ''}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              ${COURSES.map(c => `
+                <div class="card card-pad">
+                  <div class="flex-between">
+                    <div>
+                      <div class="flex-gap" style="margin-bottom:4px;">
+                        <span class="badge badge-navy mono">${c.code}</span>
+                        <span class="badge badge-emerald">🔒 AES-128 HLS 已保護</span>
+                        <span class="badge badge-gold">${c.credits} 學分</span>
+                      </div>
+                      <h4 class="serif" style="font-size:18px;color:var(--navy);">${pick(c)}</h4>
+                    </div>
+                    <button data-open-course="${c.id}" class="btn btn-emerald btn-sm">▶ 試看播放影片</button>
+                  </div>
+                  <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+                    ${c.lessons.map((l,i) => `<div style="padding:8px 12px;background:var(--bg-inset);border-radius:6px;font-size:13px;" class="flex-between"><span>${i+1}. ${l.title}</span><span class="badge badge-emerald mono">AES-128 HLS Ready</span></div>`).join('')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${state.adminTab === 'grading' ? `
+            <div class="card table-wrap">
+              <table>
+                <thead><tr><th>學生 / 課程</th><th>影片觀看檢核</th><th>作業內容</th><th>批改與自動核發學分</th></tr></thead>
+                <tbody>
+                  ${subs.map(x => `<tr>
+                    <td><strong>${x.s.name}</strong> (${x.s.code})<div style="font-size:12px;color:var(--ink-muted);">${x.c.code} · ${pick(x.c)}</div></td>
+                    <td><span class="badge mono ${x.pct>=x.c.reqPct?'badge-emerald':'badge-gold'}">${x.pct}% / ${x.c.reqPct}%</span></td>
+                    <td style="max-width:300px;">${x.cs.answer}</td>
+                    <td>
+                      ${x.cs.status === 'APPROVED' ? `<span class="badge badge-emerald">✓ 已通過 (${x.cs.score}分)</span>` : `
+                        <div class="flex-gap">
+                          <button data-approve="${x.s.code}:${x.c.id}" class="btn btn-emerald btn-sm">評定通過並檢核學分</button>
+                          <button data-revise="${x.s.code}:${x.c.id}" class="btn btn-danger btn-sm">退回修改</button>
+                        </div>
+                      `}
+                    </td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+
+          ${state.adminTab === 'guide' ? `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
+              <div class="card card-pad"><span class="badge badge-navy" style="margin-bottom:8px;">\$0 免費防下載架構</span><h4 style="margin-bottom:6px;">Google Drive 私人 + FFmpeg AES-128 HLS</h4><p style="font-size:13.5px;color:var(--ink-secondary);">Drive 檔案設為完全受限制（僅授權 Service Account），後端用免費 FFmpeg 轉碼成 AES-128 加密分片並快取，學生端走短效 Token 取金鑰＋動態學號浮水印＋單一裝置登入。</p></div>
+              <div class="card card-pad"><span class="badge badge-gold" style="margin-bottom:8px;">未來中國大陸學生</span><h4 style="margin-bottom:6px;">香港 CN2 GIA 節點 / 阿里雲 VOD</h4><p style="font-size:13.5px;color:var(--ink-secondary);">前端零 Google Fonts 依賴，後端轉碼快取部署於香港節點即可讓中國學生不翻牆觀看；未來學員破百可平滑升級阿里雲 VOD（中國）＋ Cloudflare R2（海外）Geo-DNS 分流。</p></div>
+              <div class="card card-pad"><span class="badge badge-emerald" style="margin-bottom:8px;">一鍵部署正式版</span><h4 style="margin-bottom:6px;">Docker / Render / Railway</h4><p style="font-size:13.5px;color:var(--ink-secondary);">本 GitHub 專案根目錄已內建 <code>Dockerfile</code> 與 <code>render.yaml</code>（含 Node 22 + FFmpeg + SQLite），直接連上 Render 或 VPS 即可啟動完整後端正式版。</p></div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function bindVideoEvents() {
+      const v = document.getElementById('lmsVideo');
+      if (!v) return;
+      const stuCode = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
+      const course = COURSES.find(c => c.id === state.courseId);
+      const lesson = course.lessons.find(l => l.id === state.lessonId);
+      const lp = getLP(stuCode, lesson.id);
+      let snapping = false;
+
+      const updateHud = () => {
+        const lPct = Math.min(100, Math.round((lp.unique / lesson.dur) * 100));
+        const cPct = getCoursePct(stuCode, course);
+        const lEl = document.getElementById('lessonPctEl');
+        const mEl = document.getElementById('maxReachedEl');
+        const cEl = document.getElementById('coursePctBadge');
+        const cBar = document.getElementById('coursePctBar');
+        if (lEl) lEl.textContent = `${lPct}% / ${course.reqPct}%`;
+        if (mEl) mEl.textContent = `Max: ${Math.floor(lp.max)}s`;
+        if (cEl) cEl.textContent = `${cPct}% / ${course.reqPct}%`;
+        if (cBar) { cBar.style.width = cPct + '%'; if (cPct >= course.reqPct) cBar.classList.add('emerald'); }
+      };
+
+      v.addEventListener('ratechange', () => { if (v.playbackRate > 1.5) v.playbackRate = 1.5; });
+      v.addEventListener('seeking', () => {
+        if (snapping) return;
+        const alreadyDone = (lp.unique / lesson.dur) * 100 >= course.reqPct;
+        if (!alreadyDone && v.currentTime > lp.max + 1.8) {
+          snapping = true;
+          v.currentTime = lp.max;
+          const warn = document.getElementById('antiSkipWarn');
+          if (warn) warn.style.display = 'block';
+          setTimeout(() => { snapping = false; }, 220);
+        }
+      });
+      v.addEventListener('timeupdate', () => {
+        if (snapping) return;
+        const cur = v.currentTime;
+        const alreadyDone = (lp.unique / lesson.dur) * 100 >= course.reqPct;
+        if (!alreadyDone && cur > lp.max + 2.2) {
+          snapping = true;
+          v.currentTime = lp.max;
+          const warn = document.getElementById('antiSkipWarn');
+          if (warn) warn.style.display = 'block';
+          setTimeout(() => { snapping = false; }, 220);
+          return;
+        }
+        if (cur > lp.max) lp.max = cur;
+        if (cur > lp.unique) lp.unique = cur;
+        if (evaluateCredit(stuCode, course.id)) {
+          showToast(`🎉 影片達標且作業已通過，系統已自動核發 ${course.credits} 學分！`);
+        }
+        updateHud();
+      });
+
+      document.getElementById('fsBtn')?.addEventListener('click', () => {
+        const st = document.getElementById('videoStage');
+        if (!document.fullscreenElement) st?.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+    }
+
+    function render() {
+      const root = document.getElementById('root');
+      root.innerHTML = `
+        ${renderNavbar()}
+        ${state.toast ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${state.toast}</div></div>` : ''}
+        ${state.view === 'classroom' ? renderClassroom() : state.actor === 'ADMIN' ? renderAdmin() : renderStudentDashboard()}
+      `;
+
+      document.getElementById('brandHome')?.addEventListener('click', () => { state.view = 'dashboard'; render(); });
+      document.getElementById('actorSel')?.addEventListener('change', (e) => { state.actor = e.target.value; state.view = 'dashboard'; render(); });
+      document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
+      document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.sview; render(); }));
+      document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
+      document.querySelectorAll('[data-open-course]').forEach(b => b.addEventListener('click', () => {
+        state.courseId = Number(b.dataset.openCourse);
+        const c = COURSES.find(x => x.id === state.courseId);
+        state.lessonId = c.lessons[0].id;
+        state.roomTab = 'learn';
+        state.view = 'classroom';
+        render();
+      }));
+      document.getElementById('backDash')?.addEventListener('click', () => { state.view = 'dashboard'; render(); });
+      document.querySelectorAll('[data-rtab]').forEach(b => b.addEventListener('click', () => { state.roomTab = b.dataset.rtab; render(); }));
+      document.querySelectorAll('[data-sel-lesson]').forEach(b => b.addEventListener('click', () => { state.lessonId = Number(b.dataset.selLesson); state.roomTab = 'learn'; render(); }));
+
+      document.getElementById('submitAssignBtn')?.addEventListener('click', () => {
+        const txt = document.getElementById('assignText')?.value?.trim();
+        if (!txt) return showToast('請先輸入作業內容');
+        const stu = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
+        const cs = getCS(stu, state.courseId);
+        cs.answer = txt; cs.status = 'SUBMITTED';
+        showToast('✅ 作業已繳交！可切換右上角「教務管理後台 → 作業批改中心」進行批改測試。');
+      });
+
+      document.getElementById('addStuBtn')?.addEventListener('click', () => {
+        const name = document.getElementById('nName')?.value?.trim();
+        if (!name) return;
+        const country = document.getElementById('nCountry').value;
+        const levelId = Number(document.getElementById('nLevel').value);
+        const r = getRegion(country);
+        const code = `STD-2026-${String(state.students.length + 1).padStart(3, '0')}`;
+        state.students.unshift({ code, name, email: `${code.toLowerCase()}@student.edu`, levelId, country, tz: r.tz });
+        showToast(`✅ 已建置學生學籍：${name} (${code})`);
+      });
+
+      document.querySelectorAll('[data-prom]').forEach(sel => sel.addEventListener('change', (e) => {
+        const stu = state.students.find(x => x.code === sel.dataset.prom);
+        if (stu) { stu.levelId = Number(e.target.value); showToast(`已將 ${stu.name} 學級異動為 ${getLevel(stu.levelId).tw}`); }
+      }));
+
+      document.getElementById('parseDriveBtn')?.addEventListener('click', () => {
+        const raw = document.getElementById('driveUrlIn')?.value || '';
+        state.driveTestUrl = raw;
+        const m = raw.match(/\/d\/([a-zA-Z0-9_-]{10,})/) || raw.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+        state.parsedDriveId = m ? m[1] : (raw.trim().length >= 15 ? raw.trim() : '');
+        render();
+      });
+
+      document.querySelectorAll('[data-approve]').forEach(b => b.addEventListener('click', () => {
+        const [stu, cid] = b.dataset.approve.split(':');
+        const cs = getCS(stu, Number(cid));
+        cs.status = 'APPROVED'; cs.score = 95; cs.feedback = '論述清楚並能結合實務，核准通過！';
+        const awarded = evaluateCredit(stu, Number(cid));
+        showToast(awarded ? '🎉 作業批改通過且影片達標，系統已自動核發學分！' : '✅ 作業已評定通過，待學生觀看達 80% 即自動核發學分。');
+      }));
+
+      document.querySelectorAll('[data-revise]').forEach(b => b.addEventListener('click', () => {
+        const [stu, cid] = b.dataset.revise.split(':');
+        const cs = getCS(stu, Number(cid));
+        cs.status = 'NEEDS_REVISION'; cs.feedback = '請補充實務反思後重新提交。';
+        showToast('已退回作業，通知學生補交。');
+      }));
+
+      if (state.view === 'classroom' && state.roomTab === 'learn') {
+        bindVideoEvents();
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>

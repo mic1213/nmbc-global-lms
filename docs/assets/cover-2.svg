@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#1D4439"/>
+  <rect width="800" height="450" fill="url(#g2)"/>
+  <defs>
+    <linearGradient id="g2" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#224E42"/>
+      <stop offset="100%" stop-color="#132E27"/>
+    </linearGradient>
+  </defs>
+  <!-- Open manuscript & scholarly lines -->
+  <rect x="110" y="96" width="235" height="275" rx="4" fill="#F7F3EA" fill-opacity="0.08" stroke="#E0C99E" stroke-opacity="0.35" stroke-width="1.5"/>
+  <rect x="345" y="96" width="235" height="275" rx="4" fill="#F7F3EA" fill-opacity="0.05" stroke="#E0C99E" stroke-opacity="0.35" stroke-width="1.5"/>
+  <line x1="150" y1="150" x2="305" y2="150" stroke="#E0C99E" stroke-opacity="0.55" stroke-width="2"/>
+  <line x1="150" y1="184" x2="285" y2="184" stroke="#E0C99E" stroke-opacity="0.32" stroke-width="1.5"/>
+  <line x1="150" y1="210" x2="300" y2="210" stroke="#E0C99E" stroke-opacity="0.32" stroke-width="1.5"/>
+  <line x1="150" y1="236" x2="265" y2="236" stroke="#E0C99E" stroke-opacity="0.32" stroke-width="1.5"/>
+  <line x1="150" y1="274" x2="295" y2="274" stroke="#E0C99E" stroke-opacity="0.22" stroke-width="1.5"/>
+  <line x1="150" y1="300" x2="275" y2="300" stroke="#E0C99E" stroke-opacity="0.22" stroke-width="1.5"/>
+  <!-- Analytical diagram on right page -->
+  <circle cx="462" cy="215" r="56" stroke="#E6C27A" stroke-opacity="0.6" stroke-width="1.5"/>
+  <circle cx="496" cy="242" r="44" stroke="#9AD0BC" stroke-opacity="0.5" stroke-width="1.5"/>
+  <circle cx="432" cy="248" r="38" stroke="#F7F3EA" stroke-opacity="0.35" stroke-width="1.5"/>
+  <!-- Brass compass arc -->
+  <path d="M620 70 A170 170 0 0 1 680 390" stroke="#E6C27A" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <circle cx="670" cy="180" r="8" fill="#E6C27A" fill-opacity="0.8"/>
+</svg>

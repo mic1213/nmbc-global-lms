@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: nmbc-global-lms
+    runtime: docker
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PLAYBACK_SECRET
+        generateValue: true

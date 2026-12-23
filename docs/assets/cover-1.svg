@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#183153"/>
+  <rect x="0" y="0" width="800" height="450" fill="url(#g1)"/>
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3C66"/>
+      <stop offset="100%" stop-color="#10223B"/>
+    </linearGradient>
+  </defs>
+  <!-- Architectural arches -->
+  <path d="M90 450V220C90 148 148 90 220 90C292 90 350 148 350 220V450" stroke="#D9B982" stroke-opacity="0.28" stroke-width="2"/>
+  <path d="M135 450V228C135 181 173 143 220 143C267 143 305 181 305 228V450" stroke="#D9B982" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Global meridian sphere -->
+  <circle cx="560" cy="225" r="140" stroke="#E5C896" stroke-opacity="0.4" stroke-width="1.5"/>
+  <ellipse cx="560" cy="225" rx="76" ry="140" stroke="#E5C896" stroke-opacity="0.3" stroke-width="1.2"/>
+  <ellipse cx="560" cy="225" rx="140" ry="52" stroke="#E5C896" stroke-opacity="0.3" stroke-width="1.2"/>
+  <line x1="420" y1="225" x2="700" y2="225" stroke="#E5C896" stroke-opacity="0.25" stroke-width="1"/>
+  <line x1="560" y1="85" x2="560" y2="365" stroke="#E5C896" stroke-opacity="0.25" stroke-width="1"/>
+  <!-- Accent nodes representing global cities -->
+  <circle cx="496" cy="186" r="5" fill="#E5B96F"/>
+  <circle cx="560" cy="173" r="4" fill="#F5E6C8"/>
+  <circle cx="628" cy="202" r="6" fill="#E5B96F"/>
+  <circle cx="602" cy="264" r="4.5" fill="#F5E6C8"/>
+  <circle cx="518" cy="252" r="4" fill="#E5B96F"/>
+  <path d="M496 186 Q560 140 628 202" stroke="#E5B96F" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <path d="M518 252 Q565 215 602 264" stroke="#F5E6C8" stroke-opacity="0.5" stroke-width="1.2"/>
+  <!-- Warm sunlight beam -->
+  <polygon points="0,0 260,0 140,450 0,450" fill="#F4E4C1" fill-opacity="0.05"/>
+</svg>
