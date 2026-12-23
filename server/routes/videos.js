@@ -58,6 +58,15 @@ router.post('/lesson/:lessonId/playback-token', requireAuth, (req, res) => {
   const lesson = db.prepare('SELECT * FROM lessons WHERE id = ?').get(lessonId);
   if (!lesson) return res.status(404).json({ error: 'Lesson not found' });
 
+  if (req.user.role === 'student') {
+    const enroll = db
+      .prepare("SELECT status FROM course_enrollments WHERE course_id = ? AND user_id = ?")
+      .get(lesson.course_id, req.user.id);
+    if (!enroll || enroll.status !== 'ENROLLED') {
+      return res.status(403).json({ error: '您尚未取得此課程修課權限，請先於「課程大廳」申請選課並待教務核准。' });
+    }
+  }
+
   const hls = getHlsStatus(lessonId);
   const playbackToken = signPlaybackToken(req.user, lessonId);
   const today = new Date().toISOString().slice(0, 10);

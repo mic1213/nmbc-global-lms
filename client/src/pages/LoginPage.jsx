@@ -5,10 +5,10 @@ import { apiFetch, setStoredToken } from '../utils/api.js';
 
 const DEMO_ACCOUNTS = [
   { label: '教務管理員 (Admin)', id: 'admin@meridian-lms.edu', pass: 'admin123', tag: '後台管理' },
-  { label: '🇹🇼 林佳穎 (台北・初級學程)', id: 'STD-2026-001', pass: 'student123', tag: 'UTC+8' },
-  { label: '🇺🇸 Emily Chen (紐約・待批改)', id: 'STD-2026-002', pass: 'student123', tag: 'EST' },
-  { label: '🇦🇪 Layla Al-Mansoor (杜拜)', id: 'STD-2026-004', pass: 'student123', tag: 'UTC+4' },
-  { label: '🇨🇳 张明远 (上海・简体预科)', id: 'STD-2026-007', pass: 'student123', tag: 'UTC+8' },
+  { label: '🇹🇼 林佳穎 (台北・學士生)', id: 'STD-2026-001', pass: 'student123', tag: '學士生' },
+  { label: '🇺🇸 Emily Chen (紐約・碩士生)', id: 'STD-2026-002', pass: 'student123', tag: '碩士生' },
+  { label: '🇦🇪 Layla Al-Mansoor (杜拜・碩士生)', id: 'STD-2026-004', pass: 'student123', tag: '碩士生' },
+  { label: '🇨🇳 张明远 (上海・旁聽生)', id: 'STD-2026-007', pass: 'student123', tag: '旁聽生' },
 ];
 
 export default function LoginPage({ onLoginSuccess, sessionNotice = '' }) {

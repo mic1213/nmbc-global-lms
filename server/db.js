@@ -23,7 +23,12 @@ export function initDatabase() {
       name_zh_cn TEXT NOT NULL,
       name_en TEXT NOT NULL,
       sort_order INTEGER NOT NULL DEFAULT 1,
-      required_credits REAL NOT NULL DEFAULT 12,
+      required_credits REAL NOT NULL DEFAULT 36,
+      min_completed_courses INTEGER NOT NULL DEFAULT 0,
+      min_study_hours REAL NOT NULL DEFAULT 0,
+      require_assignment_pass INTEGER NOT NULL DEFAULT 1,
+      allow_credit_award INTEGER NOT NULL DEFAULT 1,
+      graduation_note TEXT NOT NULL DEFAULT '',
       description TEXT DEFAULT ''
     );
 
@@ -40,6 +45,7 @@ export function initDatabase() {
       preferred_lang TEXT NOT NULL DEFAULT 'zh-TW',
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'on_leave', 'graduated', 'suspended')),
       notes TEXT DEFAULT '',
+      active_session_id TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -64,8 +70,11 @@ export function initDatabase() {
       description_zh_cn TEXT DEFAULT '',
       description_en TEXT DEFAULT '',
       instructor_name TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '聖經研究',
       credits REAL NOT NULL DEFAULT 2.0,
       target_level_id INTEGER REFERENCES academic_levels(id),
+      allowed_level_codes TEXT NOT NULL DEFAULT '["BACH","MAST","AUD"]',
+      allow_self_apply INTEGER NOT NULL DEFAULT 1,
       cover_image TEXT DEFAULT '/covers/cover-1.svg',
       required_watch_percent INTEGER NOT NULL DEFAULT 80,
       assignment_required INTEGER NOT NULL DEFAULT 1,
@@ -74,6 +83,20 @@ export function initDatabase() {
       assignment_due_at TEXT DEFAULT '',
       is_published INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS course_enrollments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING', 'ENROLLED', 'REJECTED', 'REVOKED')),
+      source TEXT NOT NULL DEFAULT 'student_apply' CHECK(source IN ('admin_assigned', 'student_apply')),
+      apply_reason TEXT DEFAULT '',
+      review_note TEXT DEFAULT '',
+      reviewed_by INTEGER REFERENCES users(id),
+      requested_at TEXT NOT NULL DEFAULT (datetime('now')),
+      reviewed_at TEXT DEFAULT '',
+      UNIQUE(course_id, user_id)
     );
 
     CREATE TABLE IF NOT EXISTS lessons (
@@ -90,6 +113,8 @@ export function initDatabase() {
       duration_seconds INTEGER NOT NULL DEFAULT 45,
       reading_content TEXT DEFAULT '',
       required_reading_seconds INTEGER NOT NULL DEFAULT 30,
+      hls_status TEXT NOT NULL DEFAULT 'none',
+      hls_error TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -159,9 +184,23 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_study_logs_user ON study_logs(user_id, recorded_at);
     CREATE INDEX IF NOT EXISTS idx_submissions_course_user ON assignment_submissions(course_id, user_id);
     CREATE INDEX IF NOT EXISTS idx_credits_user ON course_credits(user_id);
+    CREATE INDEX IF NOT EXISTS idx_enrollments_user ON course_enrollments(user_id, status);
+    CREATE INDEX IF NOT EXISTS idx_enrollments_course ON course_enrollments(course_id, status);
   `);
 
-  // Safe non-destructive schema migrations for existing SQLite databases
+  runSafeMigrations();
+
+  const countUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
+  if (countUsers === 0) {
+    seedInitialData();
+  }
+
+  ensureThreeDegreeTracks();
+  ensureNmbcCorinthiansCourse();
+  ensureInitialEnrollments();
+}
+
+function runSafeMigrations() {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('active_session_id')) {
     db.exec("ALTER TABLE users ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''");
@@ -175,12 +214,142 @@ export function initDatabase() {
     db.exec("ALTER TABLE lessons ADD COLUMN hls_error TEXT NOT NULL DEFAULT ''");
   }
 
-  const countLevels = db.prepare('SELECT COUNT(*) AS cnt FROM academic_levels').get().cnt;
-  if (countLevels === 0) {
-    seedInitialData();
+  const levelCols = db.prepare('PRAGMA table_info(academic_levels)').all().map((c) => c.name);
+  if (!levelCols.includes('min_completed_courses')) {
+    db.exec('ALTER TABLE academic_levels ADD COLUMN min_completed_courses INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!levelCols.includes('min_study_hours')) {
+    db.exec('ALTER TABLE academic_levels ADD COLUMN min_study_hours REAL NOT NULL DEFAULT 0');
+  }
+  if (!levelCols.includes('require_assignment_pass')) {
+    db.exec('ALTER TABLE academic_levels ADD COLUMN require_assignment_pass INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!levelCols.includes('allow_credit_award')) {
+    db.exec('ALTER TABLE academic_levels ADD COLUMN allow_credit_award INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!levelCols.includes('graduation_note')) {
+    db.exec("ALTER TABLE academic_levels ADD COLUMN graduation_note TEXT NOT NULL DEFAULT ''");
   }
 
-  ensureNmbcCorinthiansCourse();
+  const courseCols = db.prepare('PRAGMA table_info(courses)').all().map((c) => c.name);
+  if (!courseCols.includes('allowed_level_codes')) {
+    db.exec(`ALTER TABLE courses ADD COLUMN allowed_level_codes TEXT NOT NULL DEFAULT '["BACH","MAST","AUD"]'`);
+  }
+  if (!courseCols.includes('allow_self_apply')) {
+    db.exec('ALTER TABLE courses ADD COLUMN allow_self_apply INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!courseCols.includes('category')) {
+    db.exec("ALTER TABLE courses ADD COLUMN category TEXT NOT NULL DEFAULT '聖經研究'");
+  }
+}
+
+/**
+ * Ensures the 3 canonical NMBC student tracks exist (學士生 BACH / 碩士生 MAST / 旁聽生 AUD)
+ * and migrates any legacy L1-L5 rows seamlessly without losing user or history data.
+ */
+function ensureThreeDegreeTracks() {
+  const hasBach = db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get();
+  if (!hasBach) {
+    const upsertTrack = db.prepare(`
+      INSERT INTO academic_levels (
+        code, name_zh_tw, name_zh_cn, name_en, sort_order,
+        required_credits, min_completed_courses, min_study_hours,
+        require_assignment_pass, allow_credit_award, graduation_note, description
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    upsertTrack.run(
+      'BACH', '學士生', '学士生', 'Bachelor Student', 1,
+      36, 12, 20, 1, 1,
+      '須修滿 36 學分、完成至少 12 門課程並通過每門課作業評核。',
+      '正式學士學位修業學籍，完整修課並通過考核取得學分。'
+    );
+    upsertTrack.run(
+      'MAST', '碩士生', '硕士生', 'Master Student', 2,
+      48, 16, 40, 1, 1,
+      '須修滿 48 學分、完成至少 16 門進階課程、累計 40 小時以上修業時數並通過碩士專題報告。',
+      '正式碩士學位修業學籍，可修讀高階研究與治理課程。'
+    );
+    upsertTrack.run(
+      'AUD', '旁聽生', '旁听生', 'Audit Student', 3,
+      0, 0, 10, 0, 0,
+      '旁聽修業記錄觀看與閱讀時數（累計達 10 小時可核發研習證明），預設不計正式學位學分，後台可調整。',
+      '開放職場與海外弟兄姊妹旁聽裝備，系統仍紀錄上課時數。'
+    );
+
+    const bachId = db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get().id;
+    const mastId = db.prepare("SELECT id FROM academic_levels WHERE code = 'MAST'").get().id;
+    const audId = db.prepare("SELECT id FROM academic_levels WHERE code = 'AUD'").get().id;
+
+    // Map any legacy L1-L5 students cleanly onto BACH / MAST / AUD
+    const students = db.prepare("SELECT id, student_code, academic_level_id FROM users WHERE role = 'student'").all();
+    for (const s of students) {
+      let targetId = bachId;
+      if (s.student_code === 'STD-2026-002' || s.student_code === 'STD-2026-004') targetId = mastId;
+      else if (s.student_code === 'STD-2026-005' || s.student_code === 'STD-2026-007') targetId = audId;
+      db.prepare('UPDATE users SET academic_level_id = ? WHERE id = ?').run(targetId, s.id);
+    }
+
+    // Clear target_level_id references to legacy L1-L5 before removing unused legacy rows
+    db.prepare("UPDATE courses SET target_level_id = NULL WHERE target_level_id NOT IN (?, ?, ?)").run(bachId, mastId, audId);
+    db.prepare("UPDATE academic_level_history SET from_level_id = ? WHERE from_level_id IS NOT NULL AND from_level_id NOT IN (?, ?, ?)").run(bachId, bachId, mastId, audId);
+    db.prepare("UPDATE academic_level_history SET to_level_id = ? WHERE to_level_id IS NOT NULL AND to_level_id NOT IN (?, ?, ?)").run(mastId, bachId, mastId, audId);
+    db.prepare("DELETE FROM academic_levels WHERE code NOT IN ('BACH', 'MAST', 'AUD')").run();
+  }
+
+  // Ensure realistic course access categories & restrictions
+  db.prepare(`UPDATE courses SET category = '聖經研究', allowed_level_codes = '["BACH","MAST","AUD"]', allow_self_apply = 1 WHERE code = 'COR-101'`).run();
+  db.prepare(`UPDATE courses SET category = '職場領導', allowed_level_codes = '["BACH","MAST","AUD"]', allow_self_apply = 1 WHERE code = 'GLB-101'`).run();
+  db.prepare(`UPDATE courses SET category = '碩士研究', allowed_level_codes = '["MAST"]', allow_self_apply = 1 WHERE code = 'RES-202'`).run();
+  db.prepare(`UPDATE courses SET category = '數位協作', allowed_level_codes = '["BACH","MAST","AUD"]', allow_self_apply = 1 WHERE code = 'DIG-305'`).run();
+}
+
+function ensureInitialEnrollments() {
+  const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM course_enrollments').get().cnt;
+  if (cnt > 0) return;
+
+  const getUserId = (code) => db.prepare('SELECT id FROM users WHERE student_code = ?').get(code)?.id;
+  const getCourseId = (code) => db.prepare('SELECT id FROM courses WHERE code = ?').get(code)?.id;
+
+  const insert = db.prepare(`
+    INSERT OR IGNORE INTO course_enrollments (
+      course_id, user_id, status, source, apply_reason, review_note, reviewed_by, reviewed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const nowIso = new Date().toISOString();
+  const pairs = [
+    // 林佳穎 (BACH 學士生): enrolled in COR-101 & GLB-101; can apply for DIG-305 in Course Hall; RES-202 is MAST-only!
+    ['COR-101', 'STD-2026-001', 'ENROLLED', 'admin_assigned', '', '教務處開學統一配課', 1, nowIso],
+    ['GLB-101', 'STD-2026-001', 'ENROLLED', 'admin_assigned', '', '學士班核心必修', 1, nowIso],
+    // Emily Chen (MAST 碩士生): enrolled in COR-101, GLB-101, RES-202; pending application for DIG-305!
+    ['COR-101', 'STD-2026-002', 'ENROLLED', 'admin_assigned', '', '碩士班必修配課', 1, nowIso],
+    ['GLB-101', 'STD-2026-002', 'ENROLLED', 'admin_assigned', '', '教務處配課', 1, nowIso],
+    ['RES-202', 'STD-2026-002', 'ENROLLED', 'admin_assigned', '', '碩士研究必修', 1, nowIso],
+    ['DIG-305', 'STD-2026-002', 'PENDING', 'student_apply', '希望學習跨時區數位協作，協助紐約教會與亞洲團隊連線服事。', '', null, ''],
+    // Marcus Wu (BACH 學士生): enrolled in COR-101; pending application for GLB-101!
+    ['COR-101', 'STD-2026-003', 'ENROLLED', 'admin_assigned', '', '溫哥華遠距班配課', 1, nowIso],
+    ['GLB-101', 'STD-2026-003', 'PENDING', 'student_apply', '目前在北美職場帶領跨國專案，希望能選修跨文化領導力課程。', '', null, ''],
+    // Layla (MAST 碩士生)
+    ['COR-101', 'STD-2026-004', 'ENROLLED', 'admin_assigned', '', '杜拜分部碩士配課', 1, nowIso],
+    ['GLB-101', 'STD-2026-004', 'ENROLLED', 'admin_assigned', '', '杜拜分部碩士配課', 1, nowIso],
+    ['DIG-305', 'STD-2026-004', 'ENROLLED', 'admin_assigned', '', '杜拜分部碩士配課', 1, nowIso],
+    // Oliver (AUD 旁聽生)
+    ['COR-101', 'STD-2026-005', 'ENROLLED', 'admin_assigned', '', '倫敦旁聽學員配課', 1, nowIso],
+    // 佐藤健太 (BACH 學士生)
+    ['GLB-101', 'STD-2026-006', 'ENROLLED', 'admin_assigned', '', '東京學士學員配課', 1, nowIso],
+    ['COR-101', 'STD-2026-006', 'PENDING', 'student_apply', '希望能透過哥林多前書學習教會建造與同工配搭。', '', null, ''],
+    // 张明远 (AUD 旁聽生)
+    ['COR-101', 'STD-2026-007', 'ENROLLED', 'admin_assigned', '', '上海旁聽學員配課', 1, nowIso],
+    ['DIG-305', 'STD-2026-007', 'ENROLLED', 'admin_assigned', '', '上海旁聽學員配課', 1, nowIso],
+  ];
+
+  for (const [cCode, uCode, status, source, reason, note, reviewer, revAt] of pairs) {
+    const cid = getCourseId(cCode);
+    const uid = getUserId(uCode);
+    if (cid && uid) {
+      insert.run(cid, uid, status, source, reason, note, reviewer, revAt);
+    }
+  }
 }
 
 function ensureNmbcCorinthiansCourse() {
@@ -192,10 +361,10 @@ function ensureNmbcCorinthiansCourse() {
       INSERT INTO courses (
         code, title_zh_tw, title_zh_cn, title_en,
         description_zh_tw, description_zh_cn, description_en,
-        instructor_name, credits, target_level_id, cover_image,
+        instructor_name, category, credits, target_level_id, allowed_level_codes, allow_self_apply, cover_image,
         required_watch_percent, assignment_required, assignment_title,
         assignment_prompt, assignment_due_at, is_published
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
     `)
     .run(
       'COR-101',
@@ -204,10 +373,13 @@ function ensureNmbcCorinthiansCourse() {
       '2025_09 1 Corinthians (Part 1): Church Operations from 1 Corinthians',
       'NMBC 職場聖經學院核心課程：從哥林多前書探討教會建造、屬靈恩賜配搭與職場門徒治理。本課程已啟用「AES-128 加密 HLS 分片防下載 ＋ 動態學號浮水印 ＋ 防快轉時數追蹤」。',
       'NMBC 职场圣经学院核心课程：从哥林多前书探讨教会建造、属灵恩赐配搭与职场门徒治理。本课程已启用「AES-128 加密 HLS 分片防下载 ＋ 动态学号水印 ＋ 防快进时数追踪」。',
-      'NMBC Marketplace Bible College Core Course: Exploring church governance, spiritual gifts, and marketplace leadership through 1 Corinthians. Protected with AES-128 Encrypted HLS streaming, dynamic student watermarking, and anti-skip credit tracking.',
+      'NMBC Marketplace Bible College Core Course: Exploring church governance, spiritual gifts, and marketplace leadership through 1 Corinthians.',
       'NMBC 職場聖經學院 講師團',
+      '聖經研究',
       3.0,
       null,
+      '["BACH","MAST","AUD"]',
+      1,
       '/covers/cover-1.svg',
       80,
       1,
@@ -232,7 +404,7 @@ function ensureNmbcCorinthiansCourse() {
       titleCn: '从哥林多前书看教会运作 (一) 1.mp4',
       titleEn: 'Church Operations from 1 Corinthians (1) - Part 1',
       url: '/api/videos/demo/corinthians-1-part1.mp4',
-      reading: `### 單元一精讀講義：哥林多教會的背景與合一基礎\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 1.mp4\`。\n\n#### 重點整理\n- **教會的核心身分**：蒙召作聖徒的群體，跨越地域、語言與文化隔閡（如同今日分散在台灣、北美、歐洲、杜拜、日本與中國大陸的全球學員）。\n- **防下載與學分保護說明**：本影片已透過伺服器 **FFmpeg AES-128 加密分片（HLS）** 串流播放，搭配畫面動態學號浮水印與防快轉保護。\n\n> **提示**：待您將共用雲端硬碟 \`2025_09_哥林多前書1\` 授權或貼上 3 支真實 Drive 檔案連結至後台後，按「一鍵轉碼加密 HLS」即可無縫替換為真實課程影片！`,
+      reading: `### 單元一精讀講義：哥林多教會的背景與合一基礎\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 1.mp4\`。\n\n#### 重點整理\n- **教會的核心身分**：蒙召作聖徒的群體，跨越地域、語言與文化隔閡。\n- **防下載與學分保護**：本影片透過伺服器 **FFmpeg AES-128 加密分片（HLS）** 串流播放，搭配畫面動態學號浮水印與防快轉保護。`,
     },
     {
       num: 2,
@@ -240,7 +412,7 @@ function ensureNmbcCorinthiansCourse() {
       titleCn: '从哥林多前书看教会运作 (一) 2.mp4',
       titleEn: 'Church Operations from 1 Corinthians (1) - Part 2',
       url: '/api/videos/demo/corinthians-1-part2.mp4',
-      reading: `### 單元二精讀講義：權柄、秩序與同工配搭\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 2.mp4\`。\n\n#### 思考問題\n1. 保羅如何處理哥林多教會中的分黨與領袖認同危機？\n2. 「栽種的算不得什麼，澆灌的也算不得什麼，只在乎那叫他生長的神」如何應用在今日的跨區域團隊治理中？`,
+      reading: `### 單元二精讀講義：權柄、秩序與同工配搭\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 2.mp4\`。\n\n#### 思考問題\n1. 保羅如何處理哥林多教會中的分黨與領袖認同危機？\n2. 團隊治理中如何建立彼此成全的屬靈秩序？`,
     },
     {
       num: 3,
@@ -248,7 +420,7 @@ function ensureNmbcCorinthiansCourse() {
       titleCn: '从哥林多前书看教会运作 (一) 3.mp4',
       titleEn: 'Church Operations from 1 Corinthians (1) - Part 3',
       url: '/api/videos/demo/corinthians-1-part3.mp4',
-      reading: `### 單元三精讀講義：恩賜運作與職場見證\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 3.mp4\`。\n\n#### 課後實踐\n- 盤點自己在教會與職場中的核心恩賜，並於本課程「繳交課程作業」分頁提交反思報告。\n- 完成三堂課影片觀看（合計 ≥ 80%）且作業批改通過，系統即自動核發 **3.0 學分**。`,
+      reading: `### 單元三精讀講義：恩賜運作與職場見證\n\n本單元對應 Google Drive 檔案：\`從哥林多前書看教會運作 (一) 3.mp4\`。\n\n#### 課後實踐\n- 盤點自己在教會與職場中的核心恩賜，並於本課程「繳交課程作業」分頁提交反思報告。`,
     },
   ];
 
@@ -258,16 +430,10 @@ function ensureNmbcCorinthiansCourse() {
 }
 
 function seedInitialData() {
-  const insertLevel = db.prepare(`
-    INSERT INTO academic_levels (code, name_zh_tw, name_zh_cn, name_en, sort_order, required_credits, description)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  insertLevel.run('L1', '預科學級', '预科学级', 'Foundation Level', 1, 6, '基礎通識與跨文化學習方法入門');
-  insertLevel.run('L2', '初級學程', '初级学程', 'Junior Level', 2, 12, '核心理論與實務案例分析');
-  insertLevel.run('L3', '中級學程', '中级学程', 'Intermediate Level', 3, 24, '專題研究、區域比較與進階實作');
-  insertLevel.run('L4', '高級學程', '高级学程', 'Senior Level', 4, 36, '高階研討與獨立專題論文');
-  insertLevel.run('L5', '研究學級', '研究学级', 'Fellowship Level', 5, 48, '跨國學術發表與研究指導');
+  ensureThreeDegreeTracks();
+  const bachId = db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get().id;
+  const mastId = db.prepare("SELECT id FROM academic_levels WHERE code = 'MAST'").get().id;
+  const audId = db.prepare("SELECT id FROM academic_levels WHERE code = 'AUD'").get().id;
 
   const adminHash = bcrypt.hashSync('admin123', 10);
   const studentHash = bcrypt.hashSync('student123', 10);
@@ -280,13 +446,13 @@ function seedInitialData() {
   insertUser.run('ADM-0001', 'admin@meridian-lms.edu', adminHash, '陳教務長 (Academic Admin)', 'admin', null, 'TW', 'Asia/Taipei', 'zh-TW', 'active', '教務系統最高管理員');
 
   const students = [
-    ['STD-2026-001', 'jiaying.lin@student.edu', '林佳穎', 2, 'TW', 'Asia/Taipei', 'zh-TW', 'active', '台北分部春季入學'],
-    ['STD-2026-002', 'emily.chen@student.edu', 'Emily Chen', 2, 'US', 'America/New_York', 'en', 'active', 'New York cohort'],
-    ['STD-2026-003', 'marcus.wu@student.edu', '吳致遠 (Marcus Wu)', 1, 'CA', 'America/Vancouver', 'zh-TW', 'active', '溫哥華遠距班'],
-    ['STD-2026-004', 'layla.mansoor@student.edu', 'Layla Al-Mansoor', 3, 'AE', 'Asia/Dubai', 'en', 'active', 'Dubai executive cohort'],
-    ['STD-2026-005', 'oliver.bennett@student.edu', 'Oliver Bennett', 3, 'GB', 'Europe/London', 'en', 'active', 'London cohort'],
-    ['STD-2026-006', 'kenta.sato@student.edu', '佐藤健太', 2, 'JP', 'Asia/Tokyo', 'zh-TW', 'active', '東京研修生'],
-    ['STD-2026-007', 'mingyuan.zhang@student.edu', '张明远', 1, 'CN', 'Asia/Shanghai', 'zh-CN', 'active', '上海预科生（待接入中国加速节点）'],
+    ['STD-2026-001', 'jiaying.lin@student.edu', '林佳穎', bachId, 'TW', 'Asia/Taipei', 'zh-TW', 'active', '台北分部學士班'],
+    ['STD-2026-002', 'emily.chen@student.edu', 'Emily Chen', mastId, 'US', 'America/New_York', 'en', 'active', 'New York Master cohort'],
+    ['STD-2026-003', 'marcus.wu@student.edu', '吳致遠 (Marcus Wu)', bachId, 'CA', 'America/Vancouver', 'zh-TW', 'active', '溫哥華遠距學士班'],
+    ['STD-2026-004', 'layla.mansoor@student.edu', 'Layla Al-Mansoor', mastId, 'AE', 'Asia/Dubai', 'en', 'active', 'Dubai Master cohort'],
+    ['STD-2026-005', 'oliver.bennett@student.edu', 'Oliver Bennett', audId, 'GB', 'Europe/London', 'en', 'active', 'London Audit cohort'],
+    ['STD-2026-006', 'kenta.sato@student.edu', '佐藤健太', bachId, 'JP', 'Asia/Tokyo', 'zh-TW', 'active', '東京學士班'],
+    ['STD-2026-007', 'mingyuan.zhang@student.edu', '张明远', audId, 'CN', 'Asia/Shanghai', 'zh-CN', 'active', '上海旁听学员'],
   ];
 
   for (const s of students) {
@@ -297,9 +463,9 @@ function seedInitialData() {
     INSERT INTO courses (
       code, title_zh_tw, title_zh_cn, title_en,
       description_zh_tw, description_zh_cn, description_en,
-      instructor_name, credits, target_level_id, cover_image,
+      instructor_name, category, credits, target_level_id, allowed_level_codes, allow_self_apply, cover_image,
       required_watch_percent, assignment_required, assignment_title, assignment_prompt, assignment_due_at, is_published
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
   `);
 
   insertCourse.run(
@@ -307,37 +473,23 @@ function seedInitialData() {
     '全球跨文化領導力與治理',
     '全球跨文化领导力与治理',
     'Global Cross-Cultural Leadership & Governance',
-    '深入探討亞太、歐美與中東地區的跨文化溝通框架、國際組織協作與遠距團隊治理策略。完成影片觀看 80% 以上並通過作業評核即可自動取得 3 學分。',
-    '深入探讨亚太、欧美与中东地区的跨文化沟通框架、国际组织协作与远程团队治理策略。完成视频观看 80% 以上并通过作业评核即可自动取得 3 学分。',
-    'Explore cross-cultural communication frameworks, international collaboration, and distributed governance across Asia-Pacific, Europe, North America, and the Middle East. Watch ≥80% of lectures and pass the course assignment to earn 3 credits automatically.',
-    'Prof. Wen-Hao Chang',
-    3.0,
-    null,
-    '/covers/cover-1.svg',
-    80,
-    1,
-    '跨文化組織案例分析報告 / Cross-Cultural Case Study',
-    '請挑選一組您熟悉或曾參與的跨國合作案例（例如台灣、北美、歐洲、中東或日本團隊），結合本課程的「高／低語境溝通模型」，撰寫 500 字以上的分析與改善建議，並可附上 PDF 簡報或參考文件。',
-    '2026-12-20T15:59:00.000Z'
+    '深入探討亞太、歐美與中東地區的跨文化溝通框架、國際組織協作與遠距團隊治理策略。',
+    '深入探讨亚太、欧美与中东地区的跨文化沟通框架、国际组织协作与远程团队治理策略。',
+    'Explore cross-cultural communication frameworks and distributed governance across global regions.',
+    'Prof. Wen-Hao Chang', '職場領導', 3.0, null, '["BACH","MAST","AUD"]', 1, '/covers/cover-2.svg',
+    80, 1, '跨文化組織案例分析報告', '結合高／低語境溝通模型撰寫跨國團隊案例分析。', '2026-12-20T15:59:00.000Z'
   );
 
   insertCourse.run(
     'RES-202',
-    '現代研究方法與文獻評析',
-    '现代研究方法与文献评析',
-    'Modern Research Methodology & Critical Reading',
-    '系統性訓練質化與量化研究設計、學術文獻閱讀策略與論文結構撰寫。本課程包含影音講授與精讀教材，系統將同步累計觀看與閱讀時數。',
-    '系统性训练质化与量化研究设计、学术文献阅读策略与论文结构撰写。本课程包含影音讲授与精读教材，系统将同步累计观看与阅读时数。',
-    'Systematic training in qualitative and quantitative research design, critical literature synthesis, and academic writing. Both video watch time and reading time are logged continuously toward credit verification.',
-    'Dr. Eleanor Vance',
-    2.5,
-    2,
-    '/covers/cover-2.svg',
-    80,
-    1,
-    '研究提案摘要與文獻綜述 / Research Proposal & Literature Review',
-    '請針對您所屬學級的研究興趣，擬定一個具體研究問題、研究方法設計（質化／量化／混合）及至少三篇文獻評述摘要。',
-    '2026-12-28T23:59:00.000Z'
+    '現代研究方法與文獻評析（碩士班專題）',
+    '现代研究方法与文献评析（硕士班专题）',
+    'Modern Research Methodology (Master Seminar)',
+    '碩士學籍限定課程：系統性訓練質化與量化研究設計、學術文獻評述與論文架構撰寫。',
+    '硕士学籍限定课程：系统性训练质化与量化研究设计、学术文献评述与论文架构撰写。',
+    'Master-level seminar on qualitative and quantitative research design and academic writing.',
+    'Dr. Eleanor Vance', '碩士研究', 2.5, mastId, '["MAST"]', 1, '/covers/cover-2.svg',
+    80, 1, '研究提案摘要與文獻綜述', '擬定具體研究問題、研究方法設計與三篇文獻評述摘要。', '2026-12-28T23:59:00.000Z'
   );
 
   insertCourse.run(
@@ -345,18 +497,11 @@ function seedInitialData() {
     '數位時代的國際知識系統與協作',
     '数字时代的国际知识系统与协作',
     'Global Knowledge Systems & Digital Collaboration',
-    '涵蓋分散式知識管理、多時區非同步工作流與全球數位基礎建設架構。適合所有學級選修，完成觀看與實務作業即可獲得 2 學分。',
-    '涵盖分布式知识管理、多时区异步工作流与全球数字基础设施架构。适合所有学级选修，完成观看与实务作业即可获得 2 学分。',
-    'Covers distributed knowledge management, asynchronous multi-timezone workflows, and global digital infrastructure architecture. Open to all academic levels.',
-    'Prof. Kenji Takahashi',
-    2.0,
-    null,
-    '/covers/cover-3.svg',
-    80,
-    1,
-    '多時區團隊非同步協作藍圖 / Multi-Timezone Async Workflow Blueprint',
-    '假設您的專案成員分佈於台北、杜拜、倫敦與紐約，請設計一套完整的非同步會議、文件協作與進度追蹤制度。',
-    '2027-01-10T12:00:00.000Z'
+    '涵蓋分散式知識管理、多時區非同步工作流與全球數位宣教協作架構。全學籍開放申請選修。',
+    '涵盖分布式知识管理、多时区异步工作流与全球数字协作架构。全学籍开放申请选修。',
+    'Covers distributed knowledge management and asynchronous multi-timezone workflows.',
+    'Prof. Kenji Takahashi', '數位協作', 2.0, null, '["BACH","MAST","AUD"]', 1, '/covers/cover-3.svg',
+    80, 1, '多時區團隊非同步協作藍圖', '設計橫跨台北、杜拜、倫敦與紐約的非同步協作制度。', '2027-01-10T12:00:00.000Z'
   );
 
   const insertLesson = db.prepare(`
@@ -366,157 +511,13 @@ function seedInitialData() {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  // Course 1 Lessons
-  insertLesson.run(
-    1, 1,
-    '第一講：跨文化語境與全球視野導論',
-    '第一讲：跨文化语境与全球视野导论',
-    'Lecture 1: Cross-Cultural Contexts & Global Perspective',
-    'demo_local', '', '/api/videos/demo/lecture-1.mp4', 30,
-    `### 核心閱讀教材：高語境與低語境文化光譜\n\n在跨國組織與國際課堂中，來自台灣、日本、中國大陸、中東（如杜拜）與歐美（美國、加拿大、英國）的成員，往往在溝通假設與決策節奏上存在顯著差異。\n\n#### 1. 溝通清晰度與隱含脈絡\n- **高語境文化（High-Context）**：日本、台灣、中國、阿拉伯世界往往重視言外之意、人際信任基礎與長期關係維持。\n- **低語境文化（Low-Context）**：美國、加拿大、英國則傾向直接、結構化、書面化的明確表達與可驗證里程碑。\n\n#### 2. 多時區非同步共識建立\n當團隊橫跨 UTC-8（溫哥華）至 UTC+9（東京），同步會議不應成為唯一協作手段。高品質的文字紀要、錄製講授與明確的截止時間（自動換算為各地當地時間），是全球學習社群得以高效運轉的基石。\n\n> **閱讀時數說明**：您停留於本頁並保持視窗焦點閱讀教材時，系統每 10 秒會自動將閱讀時數回傳至教務紀錄資料庫。`,
-    20
-  );
+  insertLesson.run(1, 1, '第一講：跨文化語境與全球視野導論', '第一讲：跨文化语境与全球视野导论', 'Lecture 1: Cross-Cultural Contexts', 'demo_local', '', '/api/videos/demo/lecture-1.mp4', 30, '### 核心閱讀教材\n高語境與低語境溝通模型。', 20);
+  insertLesson.run(1, 2, '第二講：多時區領導力與信任建立實務', '第二讲：多时区领导力与信任建立实务', 'Lecture 2: Multi-Timezone Leadership', 'demo_local', '', '/api/videos/demo/lecture-2.mp4', 30, '### 核心閱讀教材\n跨時區非同步團隊信任建立。', 20);
+  insertLesson.run(2, 1, '第一講：提出具國際價值的研究問題', '第一讲：提出具国际价值的研究问题', 'Lecture 1: Framing Research Questions', 'demo_local', '', '/api/videos/demo/lecture-1.mp4', 30, '### 核心閱讀教材\nFINER 研究問題檢核法。', 20);
+  insertLesson.run(3, 1, '第一講：全球內容分發與跨區域學習系統', '第一讲：全球内容分发与跨区域学习系统', 'Lecture 1: Global Content Delivery', 'demo_local', '', '/api/videos/demo/lecture-2.mp4', 30, '### 核心閱讀教材\n面向全球與中國地區的平台架構思考。', 20);
 
-  insertLesson.run(
-    1, 2,
-    '第二講：多時區領導力與信任建立實務',
-    '第二讲：多时区领导力与信任建立实务',
-    'Lecture 2: Multi-Timezone Leadership & Trust Building',
-    'demo_local', '', '/api/videos/demo/lecture-2.mp4', 30,
-    `### 核心閱讀教材：非同步組織的信任迴路\n\n遠距學習與跨國治理最常面臨的挑戰並非工具不足，而是「可見度落差（Visibility Gap）」。\n\n#### 關鍵實踐原則\n1. **透明的進度標準**：明確規範課程修業門檻（例如影片需實際觀看達 80% 且不得快轉略過，搭配實作作業審查）。\n2. **定期回饋節奏**：老師與助教在 48 小時內回覆作業評語，能大幅提升跨國學生的歸屬感與完課率。\n3. **文化敏銳度**：尊重各地區節假日（如農曆新年、齋戒月、感恩節、黃金週）並以學生所在時區顯示繳交期限。`,
-    20
-  );
-
-  // Course 2 Lessons
-  insertLesson.run(
-    2, 1,
-    '第一講：如何提出具國際價值的研究問題',
-    '第一讲：如何提出具国际价值的研究问题',
-    'Lecture 1: Framing Globally Relevant Research Questions',
-    'demo_local', '', '/api/videos/demo/lecture-1.mp4', 30,
-    `### 核心閱讀教材：從現象觀察到研究命題\n\n優秀的研究始於清晰且可驗證的問題界定。\n\n#### 三步驟檢核法（FINER）\n- **Feasible（可行性）**：在現有資料與時間範圍內可完成蒐集與驗證。\n- **Interesting & Novel（新穎性）**：能填補現有文獻或跨區域實務中的缺口。\n- **Relevant（影響力）**：對學術社群或實務現場具備清楚的應用啟發。\n\n請在閱讀完畢後，結合影片中介紹的文獻矩陣工具，開始構思本課程的作業提案。`,
-    20
-  );
-
-  insertLesson.run(
-    2, 2,
-    '第二講：質化訪談與跨語系資料整理',
-    '第二讲：质化访谈与跨语系资料整理',
-    'Lecture 2: Qualitative Interviews & Multilingual Coding',
-    'demo_local', '', '/api/videos/demo/lecture-2.mp4', 30,
-    `### 核心閱讀教材：跨語系研究資料的信度與效度\n\n當研究對象涵蓋中文、英文、日文與阿拉伯文受訪者時，逐字稿編碼需要特別注意術語對等性與語意脈絡保留。\n\n建議採用「雙向回譯檢核（Back-Translation Check）」與「研究日誌備忘錄（Reflexive Memo）」來確保分析客觀性。`,
-    20
-  );
-
-  // Course 3 Lessons
-  insertLesson.run(
-    3, 1,
-    '第一講：全球內容分發與跨區域學習系統設計',
-    '第一讲：全球内容分发与跨区域学习系统设计',
-    'Lecture 1: Global Content Delivery & Cross-Region Learning Systems',
-    'demo_local', '', '/api/videos/demo/lecture-2.mp4', 30,
-    `### 核心閱讀教材：面向全球與中國地區的平台架構思考\n\n為全球學生提供一致的影音上課體驗，必須同時考量網路延遲、區域連線政策與播放進度追蹤精準度。\n\n- **初期階段**：可利用 Google Drive 作為影音資產庫，透過後端 API 串流代理實現精準秒數追蹤與防快轉驗證。\n- **全球擴展階段（含中國大陸）**：需消除所有 Google 網域前端依賴（如 Google Fonts），並透過全球 Geo-DNS 將中國大陸學生自動導向阿里雲 VOD／騰訊雲點播，海外學生導向 Cloudflare R2／國際 CDN。`,
-    20
-  );
-
-  // Seed realistic sample progress & assignments for demo visibility
-  const insertProgress = db.prepare(`
-    INSERT INTO lesson_progress (
-      user_id, lesson_id, watched_segments, unique_watched_seconds, total_watch_seconds,
-      max_reached_position, last_position, reading_seconds, is_completed, last_heartbeat_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', ?))
-  `);
-
-  // Student 1 (林佳穎, Taiwan) - Completed GLB-101 lessons & assignment approved -> 3.0 credits awarded!
-  insertProgress.run(2, 1, '[[0,30]]', 30, 1860, 30, 30, 620, 1, '-2 days');
-  insertProgress.run(2, 2, '[[0,28]]', 28, 1740, 28, 28, 540, 1, '-1 days');
-  // Student 1 - Partial progress in RES-202 (submitted assignment, waiting for grading)
-  insertProgress.run(2, 3, '[[0,27]]', 27, 1520, 27, 27, 480, 1, '-5 hours');
-  insertProgress.run(2, 4, '[[0,25]]', 25, 1380, 25, 25, 300, 1, '-3 hours');
-
-  // Student 2 (Emily Chen, USA) - Completed GLB-101 videos, submitted assignment awaiting review!
-  insertProgress.run(3, 1, '[[0,29]]', 29, 1920, 29, 29, 710, 1, '-1 days');
-  insertProgress.run(3, 2, '[[0,26]]', 26, 1680, 26, 26, 490, 1, '-6 hours');
-
-  // Student 4 (Layla Al-Mansoor, Dubai) - Completed GLB-101 & DIG-305 (5.0 credits!)
-  insertProgress.run(5, 1, '[[0,30]]', 30, 2100, 30, 30, 800, 1, '-5 days');
-  insertProgress.run(5, 2, '[[0,30]]', 30, 2040, 30, 30, 650, 1, '-4 days');
-  insertProgress.run(5, 5, '[[0,28]]', 28, 1950, 28, 28, 720, 1, '-2 days');
-
-  // Student 6 (佐藤健太, Japan) - In progress on GLB-101
-  insertProgress.run(7, 1, '[[0,26]]', 26, 1440, 26, 26, 420, 1, '-8 hours');
-  insertProgress.run(7, 2, '[[0,12]]', 12, 680, 12, 12, 180, 0, '-2 hours');
-
-  // Student 7 (张明远, China) - Started DIG-305
-  insertProgress.run(8, 5, '[[0,15]]', 15, 920, 15, 15, 360, 0, '-4 hours');
-
-  const insertSub = db.prepare(`
-    INSERT INTO assignment_submissions (
-      course_id, user_id, version, content_text, file_name, file_path, file_size,
-      status, score, feedback, graded_by, submitted_at, graded_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', ?), ?)
-  `);
-
-  // 林佳穎 GLB-101 approved
-  insertSub.run(
-    1, 2, 1,
-    '本報告以台北研發團隊與倫敦產品部門的跨國協作為例，分析雙方在需求確認階段因高／低語境差異造成的時程誤差，並提出標準化非同步 RFC 模板與雙週跨區同步原則，成功將溝通延遲縮短 40%。',
-    '', '', 0, 'APPROVED', 94, '案例結構嚴謹，能精準結合課程模型並提出具可操作性的治理機制，表現優異！', 1, '-2 days',
-    new Date(Date.now() - 86400000).toISOString()
-  );
-
-  // 林佳穎 RES-202 submitted (pending review by admin -> great for testing instant credit approval!)
-  insertSub.run(
-    2, 2, 1,
-    '研究主題：跨時區遠距高等教育的學習持續性與非同步互動設計。\n研究方法：採用混合研究法（量化觀看行為日誌分析 + 12 位跨國學生深度訪談），涵蓋台灣、北美與中東地區學習者。',
-    '', '', 0, 'SUBMITTED', null, '', null, '-2 hours', ''
-  );
-
-  // Emily Chen GLB-101 submitted (pending review -> she already watched >80%, so approving grants 3 credits instantly!)
-  insertSub.run(
-    1, 3, 1,
-    'Case Study: Coordinating product launches between New York, Taipei, and Dubai offices. Using Hall’s high/low-context spectrum, I documented how explicit written decision logs paired with scheduled relationship check-ins resolved alignment bottlenecks across 12-hour timezone offsets.',
-    '', '', 0, 'SUBMITTED', null, '', null, '-4 hours', ''
-  );
-
-  // Layla GLB-101 & DIG-305 approved
-  insertSub.run(
-    1, 5, 1,
-    'Executive reflection on cross-border governance in MENA and European financial partnerships, emphasizing cultural intelligence and structured decision authority.',
-    '', '', 0, 'APPROVED', 96, 'Outstanding synthesis with rich regional perspective from Dubai.', 1, '-4 days',
-    new Date(Date.now() - 3 * 86400000).toISOString()
-  );
-
-  insertSub.run(
-    3, 5, 1,
-    'Multi-Timezone Async Workflow Blueprint covering Taipei (UTC+8), Dubai (UTC+4), London (UTC+0), and New York (UTC-5) with clear handoff windows and SLA tiers.',
-    '', '', 0, 'APPROVED', 92, 'Very practical handoff architecture and SLA definitions.', 1, '-2 days',
-    new Date(Date.now() - 86400000).toISOString()
-  );
-
-  // Seed awarded credits for already-completed courses
-  const insertCredit = db.prepare(`
-    INSERT INTO course_credits (user_id, course_id, credits_earned, watch_percent_snapshot, total_study_seconds_snapshot, status, awarded_at)
-    VALUES (?, ?, ?, ?, ?, 'AWARDED', datetime('now', ?))
-  `);
-
-  insertCredit.run(2, 1, 3.0, 96.7, 4760, '-1 days');
-  insertCredit.run(5, 1, 3.0, 100.0, 5590, '-3 days');
-  insertCredit.run(5, 3, 2.0, 93.3, 2670, '-1 days');
-
-  // Seed initial level history
-  const insertHistory = db.prepare(`
-    INSERT INTO academic_level_history (user_id, from_level_id, to_level_id, reason, changed_by, changed_at)
-    VALUES (?, ?, ?, ?, ?, datetime('now', ?))
-  `);
-  insertHistory.run(2, 1, 2, '完成預科考核，晉升初級學程', 1, '-30 days');
-  insertHistory.run(5, 2, 3, '海外資深學員學分抵免與晉級審查通過', 1, '-45 days');
-
-  // Seed default system settings
   const insertSetting = db.prepare(`INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)`);
-  insertSetting.run('institution_name_zh_tw', '經緯國際線上學院');
-  insertSetting.run('institution_name_zh_cn', '经纬国际在线学院');
-  insertSetting.run('institution_name_en', 'Meridian Global Academy');
-  insertSetting.run('gdrive_api_mode', 'auto');
-  insertSetting.run('max_playback_rate', '1.5');
+  insertSetting.run('institution_name_zh_tw', 'NMBC 職場聖經學院');
+  insertSetting.run('institution_name_zh_cn', 'NMBC 职场圣经学院');
+  insertSetting.run('institution_name_en', 'NMBC Marketplace Bible College');
 }

@@ -40,7 +40,12 @@ export function getPublicUser(userId) {
       u.status, u.notes, u.active_session_id, u.created_at, u.updated_at,
       al.code AS level_code, al.name_zh_tw AS level_name_zh_tw,
       al.name_zh_cn AS level_name_zh_cn, al.name_en AS level_name_en,
-      al.required_credits AS level_required_credits
+      al.required_credits AS level_required_credits,
+      al.min_completed_courses AS level_min_completed_courses,
+      al.min_study_hours AS level_min_study_hours,
+      al.require_assignment_pass AS level_require_assignment_pass,
+      al.allow_credit_award AS level_allow_credit_award,
+      al.graduation_note AS level_graduation_note
     FROM users u
     LEFT JOIN academic_levels al ON u.academic_level_id = al.id
     WHERE u.id = ?

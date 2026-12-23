@@ -1,13 +1,19 @@
 import express from 'express';
 import { db } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth.js';
-import { evaluateCourseCredit } from '../creditEngine.js';
+import { evaluateCourseCredit, safeParseJson } from '../creditEngine.js';
 import { buildDriveEmbedUrl, extractGoogleDriveFileId, fetchDriveFileMetadata } from '../gdrive.js';
 import { getHlsStatus } from '../hlsEngine.js';
 
 const router = express.Router();
 
-// GET /api/courses — list courses with per-student live progress & credit state
+function parseAllowedCodes(raw) {
+  if (Array.isArray(raw)) return raw.map((c) => String(c).toUpperCase());
+  const parsed = safeParseJson(raw, ['BACH', 'MAST', 'AUD']);
+  return Array.isArray(parsed) ? parsed : ['BACH', 'MAST', 'AUD'];
+}
+
+// GET /api/courses — Course Hall & Student Courses with enrollment status & level eligibility
 router.get('/', requireAuth, (req, res) => {
   const isAdmin = req.user.role === 'admin';
   const rows = db
@@ -17,7 +23,9 @@ router.get('/', requireAuth, (req, res) => {
         al.name_zh_tw AS target_level_name_zh_tw,
         al.name_zh_cn AS target_level_name_zh_cn,
         al.name_en AS target_level_name_en,
-        (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) AS lesson_count
+        (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) AS lesson_count,
+        (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'ENROLLED') AS enrolled_count,
+        (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'PENDING') AS pending_count
       FROM courses c
       LEFT JOIN academic_levels al ON c.target_level_id = al.id
       ${isAdmin ? '' : 'WHERE c.is_published = 1'}
@@ -25,12 +33,41 @@ router.get('/', requireAuth, (req, res) => {
     `)
     .all();
 
+  const enrollmentMap = new Map();
+  if (req.user.role === 'student') {
+    const enrollRows = db.prepare('SELECT * FROM course_enrollments WHERE user_id = ?').all(req.user.id);
+    for (const e of enrollRows) enrollmentMap.set(e.course_id, e);
+  }
+
   const enriched = rows.map((course) => {
-    const progress = req.user.role === 'student' ? evaluateCourseCredit(req.user.id, course.id) : null;
+    const allowedCodes = parseAllowedCodes(course.allowed_level_codes);
+    const enrollmentRow = enrollmentMap.get(course.id);
+    const enrollment = enrollmentRow
+      ? {
+          id: enrollmentRow.id,
+          status: enrollmentRow.status,
+          source: enrollmentRow.source,
+          apply_reason: enrollmentRow.apply_reason || '',
+          review_note: enrollmentRow.review_note || '',
+          requested_at: enrollmentRow.requested_at,
+          reviewed_at: enrollmentRow.reviewed_at,
+        }
+      : { status: 'NOT_ENROLLED', source: '', apply_reason: '', review_note: '' };
+
+    const eligibleByLevel =
+      isAdmin || !req.user.level_code || allowedCodes.includes(String(req.user.level_code).toUpperCase());
+    const canEnter = isAdmin || enrollment.status === 'ENROLLED';
+    const progress = req.user.role === 'student' && canEnter ? evaluateCourseCredit(req.user.id, course.id) : null;
+
     return {
       ...course,
+      allowed_level_codes: allowedCodes,
+      allow_self_apply: Boolean(course.allow_self_apply),
       assignment_required: Boolean(course.assignment_required),
       is_published: Boolean(course.is_published),
+      enrollment,
+      eligible_by_level: eligibleByLevel,
+      can_enter: canEnter,
       progress,
     };
   });
@@ -38,7 +75,7 @@ router.get('/', requireAuth, (req, res) => {
   res.json({ courses: enriched });
 });
 
-// GET /api/courses/:id — full course detail + lessons + student progress + latest submissions
+// GET /api/courses/:id — course detail; enforces ENROLLED status for students
 router.get('/:id', requireAuth, (req, res) => {
   const courseId = Number(req.params.id);
   const course = db
@@ -58,9 +95,40 @@ router.get('/:id', requireAuth, (req, res) => {
     return res.status(404).json({ error: 'Course not found' });
   }
 
+  const allowedCodes = parseAllowedCodes(course.allowed_level_codes);
+  const enrollmentRow =
+    req.user.role === 'student'
+      ? db.prepare('SELECT * FROM course_enrollments WHERE course_id = ? AND user_id = ?').get(courseId, req.user.id)
+      : null;
+
+  const isEnrolled = req.user.role === 'admin' || enrollmentRow?.status === 'ENROLLED';
   const lessons = db
     .prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC')
     .all(courseId);
+
+  if (!isEnrolled) {
+    return res.json({
+      course: {
+        ...course,
+        allowed_level_codes: allowedCodes,
+        allow_self_apply: Boolean(course.allow_self_apply),
+        assignment_required: Boolean(course.assignment_required),
+        is_published: Boolean(course.is_published),
+      },
+      accessDenied: true,
+      enrollment: enrollmentRow || { status: 'NOT_ENROLLED' },
+      lessons: lessons.map((l) => ({
+        id: l.id,
+        sort_order: l.sort_order,
+        title_zh_tw: l.title_zh_tw,
+        title_zh_cn: l.title_zh_cn,
+        title_en: l.title_en,
+        duration_seconds: l.duration_seconds,
+      })),
+      progress: null,
+      submissions: [],
+    });
+  }
 
   const progress = evaluateCourseCredit(req.user.id, courseId);
   const progressByLesson = new Map((progress?.lessons || []).map((l) => [l.lessonId, l]));
@@ -112,31 +180,95 @@ router.get('/:id', requireAuth, (req, res) => {
   res.json({
     course: {
       ...course,
+      allowed_level_codes: allowedCodes,
+      allow_self_apply: Boolean(course.allow_self_apply),
       assignment_required: Boolean(course.assignment_required),
       is_published: Boolean(course.is_published),
     },
+    accessDenied: false,
+    enrollment: enrollmentRow || { status: 'ENROLLED' },
     lessons: enrichedLessons,
     progress,
     submissions,
   });
 });
 
-// POST /api/courses — admin create course
+// POST /api/courses/:id/apply — student requests enrollment from Course Hall
+router.post('/:id/apply', requireAuth, (req, res) => {
+  if (req.user.role !== 'student') {
+    return res.status(400).json({ error: 'Only student accounts can submit course applications.' });
+  }
+  const courseId = Number(req.params.id);
+  const course = db.prepare('SELECT * FROM courses WHERE id = ? AND is_published = 1').get(courseId);
+  if (!course) return res.status(404).json({ error: 'Course not found' });
+
+  if (!course.allow_self_apply) {
+    return res.status(403).json({ error: '本課程目前僅限教務處直接指派修課，未開放線上申請選課。' });
+  }
+
+  const allowedCodes = parseAllowedCodes(course.allowed_level_codes);
+  if (req.user.level_code && !allowedCodes.includes(String(req.user.level_code).toUpperCase())) {
+    return res.status(403).json({
+      error: `您的學籍（${req.user.level_name_zh_tw || req.user.level_code}）不在此課程開放對象內，如需特批選修請聯繫教務處。`,
+    });
+  }
+
+  const existing = db
+    .prepare('SELECT * FROM course_enrollments WHERE course_id = ? AND user_id = ?')
+    .get(courseId, req.user.id);
+
+  if (existing && existing.status === 'ENROLLED') {
+    return res.status(400).json({ error: '您已具備本課程修課資格。' });
+  }
+
+  const reason = String(req.body?.apply_reason || '').trim();
+  if (existing) {
+    db.prepare(`
+      UPDATE course_enrollments
+      SET status = 'PENDING', source = 'student_apply', apply_reason = ?, review_note = '',
+          requested_at = datetime('now'), reviewed_at = ''
+      WHERE id = ?
+    `).run(reason, existing.id);
+  } else {
+    db.prepare(`
+      INSERT INTO course_enrollments (course_id, user_id, status, source, apply_reason)
+      VALUES (?, ?, 'PENDING', 'student_apply', ?)
+    `).run(courseId, req.user.id, reason);
+  }
+
+  const updated = db
+    .prepare('SELECT * FROM course_enrollments WHERE course_id = ? AND user_id = ?')
+    .get(courseId, req.user.id);
+  res.status(201).json({ enrollment: updated });
+});
+
+// DELETE /api/courses/:id/apply — student withdraws PENDING application
+router.delete('/:id/apply', requireAuth, (req, res) => {
+  const courseId = Number(req.params.id);
+  db.prepare("DELETE FROM course_enrollments WHERE course_id = ? AND user_id = ? AND status = 'PENDING'").run(
+    courseId,
+    req.user.id
+  );
+  res.json({ ok: true });
+});
+
+// POST /api/courses — admin create course with access control settings
 router.post('/', requireAuth, requireAdmin, (req, res) => {
   const b = req.body || {};
   if (!b.code || !b.title_zh_tw) {
     return res.status(400).json({ error: 'Course code and title are required.' });
   }
+  const allowedCodes = parseAllowedCodes(b.allowed_level_codes);
   try {
     const info = db
       .prepare(`
         INSERT INTO courses (
           code, title_zh_tw, title_zh_cn, title_en,
           description_zh_tw, description_zh_cn, description_en,
-          instructor_name, credits, target_level_id, cover_image,
+          instructor_name, category, credits, target_level_id, allowed_level_codes, allow_self_apply, cover_image,
           required_watch_percent, assignment_required, assignment_title,
           assignment_prompt, assignment_due_at, is_published
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         String(b.code).trim().toUpperCase(),
@@ -146,9 +278,12 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
         String(b.description_zh_tw || '').trim(),
         String(b.description_zh_cn || b.description_zh_tw || '').trim(),
         String(b.description_en || b.description_zh_tw || '').trim(),
-        String(b.instructor_name || 'Faculty').trim(),
+        String(b.instructor_name || 'NMBC 講師團').trim(),
+        String(b.category || '聖經研究').trim(),
         Number(b.credits) || 2.0,
         b.target_level_id ? Number(b.target_level_id) : null,
+        JSON.stringify(allowedCodes),
+        b.allow_self_apply === false ? 0 : 1,
         b.cover_image || '/covers/cover-1.svg',
         Math.max(10, Math.min(100, Number(b.required_watch_percent) || 80)),
         b.assignment_required === false ? 0 : 1,
@@ -158,24 +293,30 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
         b.is_published === false ? 0 : 1
       );
     const created = db.prepare('SELECT * FROM courses WHERE id = ?').get(info.lastInsertRowid);
-    res.status(201).json({ course: created });
+    res.status(201).json({ course: { ...created, allowed_level_codes: allowedCodes } });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-// PATCH /api/courses/:id — admin update course
+// PATCH /api/courses/:id — admin update course & access controls
 router.patch('/:id', requireAuth, requireAdmin, (req, res) => {
   const courseId = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
   if (!existing) return res.status(404).json({ error: 'Course not found' });
 
   const b = req.body || {};
+  const nextAllowed =
+    b.allowed_level_codes !== undefined
+      ? JSON.stringify(parseAllowedCodes(b.allowed_level_codes))
+      : existing.allowed_level_codes;
+
   db.prepare(`
     UPDATE courses SET
       code = ?, title_zh_tw = ?, title_zh_cn = ?, title_en = ?,
       description_zh_tw = ?, description_zh_cn = ?, description_en = ?,
-      instructor_name = ?, credits = ?, target_level_id = ?, cover_image = ?,
+      instructor_name = ?, category = ?, credits = ?, target_level_id = ?,
+      allowed_level_codes = ?, allow_self_apply = ?, cover_image = ?,
       required_watch_percent = ?, assignment_required = ?, assignment_title = ?,
       assignment_prompt = ?, assignment_due_at = ?, is_published = ?
     WHERE id = ?
@@ -188,8 +329,11 @@ router.patch('/:id', requireAuth, requireAdmin, (req, res) => {
     b.description_zh_cn ?? existing.description_zh_cn,
     b.description_en ?? existing.description_en,
     b.instructor_name ?? existing.instructor_name,
+    b.category ?? existing.category,
     b.credits !== undefined ? Number(b.credits) : existing.credits,
     b.target_level_id !== undefined ? (b.target_level_id ? Number(b.target_level_id) : null) : existing.target_level_id,
+    nextAllowed,
+    b.allow_self_apply !== undefined ? (b.allow_self_apply ? 1 : 0) : existing.allow_self_apply,
     b.cover_image ?? existing.cover_image,
     b.required_watch_percent !== undefined ? Number(b.required_watch_percent) : existing.required_watch_percent,
     b.assignment_required !== undefined ? (b.assignment_required ? 1 : 0) : existing.assignment_required,
@@ -201,10 +345,10 @@ router.patch('/:id', requireAuth, requireAdmin, (req, res) => {
   );
 
   const updated = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
-  res.json({ course: updated });
+  res.json({ course: { ...updated, allowed_level_codes: parseAllowedCodes(updated.allowed_level_codes) } });
 });
 
-// POST /api/courses/:id/lessons — admin add lesson (auto-parses Google Drive link!)
+// POST /api/courses/:id/lessons — admin add lesson
 router.post('/:id/lessons', requireAuth, requireAdmin, (req, res) => {
   const courseId = Number(req.params.id);
   const course = db.prepare('SELECT id FROM courses WHERE id = ?').get(courseId);
@@ -216,7 +360,6 @@ router.post('/:id/lessons', requireAuth, requireAdmin, (req, res) => {
   const sourceType = b.video_source_type || 'gdrive_embed';
   const rawDrive = b.gdrive_file_id || b.gdrive_url || '';
   const extractedId = extractGoogleDriveFileId(rawDrive);
-
   const maxSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM lessons WHERE course_id = ?').get(courseId).m;
 
   const info = db
@@ -245,7 +388,7 @@ router.post('/:id/lessons', requireAuth, requireAdmin, (req, res) => {
   res.status(201).json({ lesson });
 });
 
-// PATCH /api/courses/:courseId/lessons/:lessonId — admin update lesson video source or Google Drive link
+// PATCH /api/courses/:courseId/lessons/:lessonId — admin update lesson video source or Drive link
 router.patch('/:courseId/lessons/:lessonId', requireAuth, requireAdmin, (req, res) => {
   const courseId = Number(req.params.courseId);
   const lessonId = Number(req.params.lessonId);
@@ -278,13 +421,13 @@ router.patch('/:courseId/lessons/:lessonId', requireAuth, requireAdmin, (req, re
   res.json({ lesson: updated });
 });
 
-// DELETE /api/courses/:courseId/lessons/:lessonId — admin delete lesson
+// DELETE /api/courses/:courseId/lessons/:lessonId
 router.delete('/:courseId/lessons/:lessonId', requireAuth, requireAdmin, (req, res) => {
   db.prepare('DELETE FROM lessons WHERE id = ? AND course_id = ?').run(Number(req.params.lessonId), Number(req.params.courseId));
   res.json({ ok: true });
 });
 
-// POST /api/courses/parse-gdrive — helper for admin to paste any Drive link and inspect file ID & metadata
+// POST /api/courses/parse-gdrive
 router.post('/parse-gdrive', requireAuth, requireAdmin, async (req, res) => {
   const { urlOrId } = req.body || {};
   const fileId = extractGoogleDriveFileId(urlOrId || '');

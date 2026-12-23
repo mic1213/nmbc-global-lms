@@ -1,7 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../auth.js';
-import { evaluateCourseCredit, mergeSegments, safeParseJson, sumSegments } from '../creditEngine.js';
+import { evaluateCourseCredit, evaluateGraduationStatus, mergeSegments, safeParseJson, sumSegments } from '../creditEngine.js';
 
 const router = express.Router();
 
@@ -172,25 +172,32 @@ router.post('/reading-heartbeat', requireAuth, (req, res) => {
   });
 });
 
-// GET /api/progress/transcript — logged-in student's full academic transcript
+// GET /api/progress/transcript — logged-in student's full academic transcript + graduation progress
 router.get('/transcript', requireAuth, (req, res) => {
   const courses = db.prepare('SELECT * FROM courses WHERE is_published = 1 ORDER BY id ASC').all();
-  const records = courses.map((c) => {
-    const evalRes = evaluateCourseCredit(req.user.id, c.id);
-    return {
-      courseId: c.id,
-      code: c.code,
-      title_zh_tw: c.title_zh_tw,
-      title_zh_cn: c.title_zh_cn,
-      title_en: c.title_en,
-      credits: Number(c.credits),
-      ...evalRes,
-    };
-  });
+  const enrollMap = new Map(
+    db.prepare('SELECT course_id, status FROM course_enrollments WHERE user_id = ?').all(req.user.id).map((e) => [e.course_id, e.status])
+  );
+  const records = courses
+    .filter((c) => enrollMap.get(c.id) === 'ENROLLED' || evaluateCourseCredit(req.user.id, c.id)?.totalStudySeconds > 0)
+    .map((c) => {
+      const evalRes = evaluateCourseCredit(req.user.id, c.id);
+      return {
+        courseId: c.id,
+        code: c.code,
+        title_zh_tw: c.title_zh_tw,
+        title_zh_cn: c.title_zh_cn,
+        title_en: c.title_en,
+        credits: Number(c.credits),
+        enrollmentStatus: enrollMap.get(c.id) || 'NOT_ENROLLED',
+        ...evalRes,
+      };
+    });
 
   const totalEarnedCredits = records.reduce((sum, r) => sum + (r.creditAwarded ? r.creditsEarned : 0), 0);
   const totalWatchSeconds = records.reduce((sum, r) => sum + r.totalWatchSeconds, 0);
   const totalReadingSeconds = records.reduce((sum, r) => sum + r.totalReadingSeconds, 0);
+  const graduation = evaluateGraduationStatus(req.user.id);
 
   const levelHistory = db
     .prepare(`
@@ -207,13 +214,14 @@ router.get('/transcript', requireAuth, (req, res) => {
   res.json({
     summary: {
       totalEarnedCredits: Number(totalEarnedCredits.toFixed(1)),
-      requiredLevelCredits: Number(req.user.level_required_credits || 12),
+      requiredLevelCredits: graduation.requiredCredits,
       totalWatchSeconds: Math.round(totalWatchSeconds),
       totalReadingSeconds: Math.round(totalReadingSeconds),
       totalStudySeconds: Math.round(totalWatchSeconds + totalReadingSeconds),
       completedCourses: records.filter((r) => r.creditAwarded).length,
       totalCourses: records.length,
     },
+    graduation,
     records,
     levelHistory,
   });

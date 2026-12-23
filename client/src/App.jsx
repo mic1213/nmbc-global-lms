@@ -4,6 +4,7 @@ import { apiFetch, getStoredToken, setStoredToken } from './utils/api.js';
 import Navbar from './components/Navbar.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import StudentDashboard from './pages/StudentDashboard.jsx';
+import CourseHall from './pages/CourseHall.jsx';
 import CourseRoom from './pages/CourseRoom.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 
@@ -99,6 +100,14 @@ function AppShell() {
             setView('course');
           }}
         />
+      ) : view === 'hall' ? (
+        <CourseHall
+          user={user}
+          onOpenCourse={(cid) => {
+            setSelectedCourseId(cid);
+            setView('course');
+          }}
+        />
       ) : (
         <StudentDashboard
           user={user}
@@ -107,6 +116,7 @@ function AppShell() {
             setSelectedCourseId(cid);
             setView('course');
           }}
+          onOpenHall={() => setView('hall')}
         />
       )}
     </div>

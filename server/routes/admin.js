@@ -1,13 +1,13 @@
 import express from 'express';
 import { db } from '../db.js';
 import { hashPassword, requireAdmin, requireAuth } from '../auth.js';
-import { evaluateCourseCredit } from '../creditEngine.js';
+import { evaluateCourseCredit, evaluateGraduationStatus } from '../creditEngine.js';
 import { getDriveStatus } from '../gdrive.js';
 
 const router = express.Router();
 router.use(requireAuth, requireAdmin);
 
-// GET /api/admin/overview — Global KPIs, country distribution, recent activity
+// GET /api/admin/overview — Global KPIs including pending enrollments
 router.get('/overview', async (_req, res) => {
   const studentStats = db
     .prepare(`
@@ -29,7 +29,7 @@ router.get('/overview', async (_req, res) => {
 
   const byLevel = db
     .prepare(`
-      SELECT al.id, al.code, al.name_zh_tw, al.name_zh_cn, al.name_en, COUNT(u.id) AS student_count
+      SELECT al.id, al.code, al.name_zh_tw, al.name_zh_cn, al.name_en, al.required_credits, COUNT(u.id) AS student_count
       FROM academic_levels al
       LEFT JOIN users u ON u.academic_level_id = al.id AND u.role = 'student'
       GROUP BY al.id
@@ -59,6 +59,10 @@ router.get('/overview', async (_req, res) => {
     .prepare("SELECT COUNT(*) AS cnt FROM assignment_submissions WHERE status = 'SUBMITTED'")
     .get().cnt;
 
+  const pendingEnrollments = db
+    .prepare("SELECT COUNT(*) AS cnt FROM course_enrollments WHERE status = 'PENDING'")
+    .get().cnt;
+
   const recentCredits = db
     .prepare(`
       SELECT cc.*, u.full_name AS student_name, u.student_code, u.country_code,
@@ -82,6 +86,7 @@ router.get('/overview', async (_req, res) => {
       totalWatchHours: Number(((studyTotals.total_watch_seconds || 0) / 3600).toFixed(1)),
       totalReadingHours: Number(((studyTotals.total_reading_seconds || 0) / 3600).toFixed(1)),
       pendingAssignments: Number(pendingAssignments || 0),
+      pendingEnrollments: Number(pendingEnrollments || 0),
       totalCreditsAwarded: Number(creditTotals.total_credits_awarded || 0),
       awardedCourseCount: Number(creditTotals.awarded_count || 0),
     },
@@ -92,9 +97,21 @@ router.get('/overview', async (_req, res) => {
   });
 });
 
-// GET /api/admin/levels — list academic levels
+// GET /api/admin/levels — list degree tracks / academic levels with graduation rules
 router.get('/levels', (_req, res) => {
-  const levels = db.prepare('SELECT * FROM academic_levels ORDER BY sort_order ASC, id ASC').all();
+  const levels = db
+    .prepare(`
+      SELECT al.*,
+        (SELECT COUNT(*) FROM users u WHERE u.academic_level_id = al.id AND u.role = 'student') AS student_count
+      FROM academic_levels al
+      ORDER BY al.sort_order ASC, al.id ASC
+    `)
+    .all()
+    .map((l) => ({
+      ...l,
+      require_assignment_pass: Boolean(l.require_assignment_pass),
+      allow_credit_award: Boolean(l.allow_credit_award),
+    }));
   res.json({ levels });
 });
 
@@ -108,8 +125,11 @@ router.post('/levels', (req, res) => {
     const maxSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM academic_levels').get().m;
     const info = db
       .prepare(`
-        INSERT INTO academic_levels (code, name_zh_tw, name_zh_cn, name_en, sort_order, required_credits, description)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO academic_levels (
+          code, name_zh_tw, name_zh_cn, name_en, sort_order,
+          required_credits, min_completed_courses, min_study_hours,
+          require_assignment_pass, allow_credit_award, graduation_note, description
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         String(b.code).trim().toUpperCase(),
@@ -117,7 +137,12 @@ router.post('/levels', (req, res) => {
         String(b.name_zh_cn || b.name_zh_tw).trim(),
         String(b.name_en || b.name_zh_tw).trim(),
         Number(b.sort_order) || maxSort + 1,
-        Number(b.required_credits) || 12,
+        Math.max(0, Number(b.required_credits) || 0),
+        Math.max(0, Number(b.min_completed_courses) || 0),
+        Math.max(0, Number(b.min_study_hours) || 0),
+        b.require_assignment_pass === false ? 0 : 1,
+        b.allow_credit_award === false ? 0 : 1,
+        String(b.graduation_note || '').trim(),
         String(b.description || '').trim()
       );
     const level = db.prepare('SELECT * FROM academic_levels WHERE id = ?').get(info.lastInsertRowid);
@@ -127,9 +152,151 @@ router.post('/levels', (req, res) => {
   }
 });
 
-// GET /api/admin/students — list all students with aggregated study time, credits & assignment summary
+// PATCH /api/admin/levels/:id — Admin edits graduation credits & graduation conditions!
+router.patch('/levels/:id', (req, res) => {
+  const levelId = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM academic_levels WHERE id = ?').get(levelId);
+  if (!existing) return res.status(404).json({ error: 'Academic level not found' });
+
+  const b = req.body || {};
+  db.prepare(`
+    UPDATE academic_levels
+    SET name_zh_tw = ?,
+        name_zh_cn = ?,
+        name_en = ?,
+        required_credits = ?,
+        min_completed_courses = ?,
+        min_study_hours = ?,
+        require_assignment_pass = ?,
+        allow_credit_award = ?,
+        graduation_note = ?,
+        description = ?
+    WHERE id = ?
+  `).run(
+    b.name_zh_tw ?? existing.name_zh_tw,
+    b.name_zh_cn ?? existing.name_zh_cn,
+    b.name_en ?? existing.name_en,
+    b.required_credits !== undefined ? Math.max(0, Number(b.required_credits) || 0) : existing.required_credits,
+    b.min_completed_courses !== undefined ? Math.max(0, Number(b.min_completed_courses) || 0) : existing.min_completed_courses,
+    b.min_study_hours !== undefined ? Math.max(0, Number(b.min_study_hours) || 0) : existing.min_study_hours,
+    b.require_assignment_pass !== undefined ? (b.require_assignment_pass ? 1 : 0) : existing.require_assignment_pass,
+    b.allow_credit_award !== undefined ? (b.allow_credit_award ? 1 : 0) : existing.allow_credit_award,
+    b.graduation_note ?? existing.graduation_note,
+    b.description ?? existing.description,
+    levelId
+  );
+
+  const updated = db.prepare('SELECT * FROM academic_levels WHERE id = ?').get(levelId);
+  res.json({
+    level: {
+      ...updated,
+      require_assignment_pass: Boolean(updated.require_assignment_pass),
+      allow_credit_award: Boolean(updated.allow_credit_award),
+    },
+  });
+});
+
+// GET /api/admin/enrollments — list all course enrollments & student applications
+router.get('/enrollments', (req, res) => {
+  const statusFilter = req.query.status ? String(req.query.status) : '';
+  const courseFilter = req.query.courseId ? Number(req.query.courseId) : 0;
+
+  let where = 'WHERE 1=1';
+  const params = [];
+  if (statusFilter && ['PENDING', 'ENROLLED', 'REJECTED', 'REVOKED'].includes(statusFilter)) {
+    where += ' AND e.status = ?';
+    params.push(statusFilter);
+  }
+  if (courseFilter > 0) {
+    where += ' AND e.course_id = ?';
+    params.push(courseFilter);
+  }
+
+  const enrollments = db
+    .prepare(`
+      SELECT e.*,
+        u.student_code, u.full_name AS student_name, u.email AS student_email, u.country_code,
+        al.code AS level_code, al.name_zh_tw AS level_name_zh_tw, al.name_en AS level_name_en,
+        c.code AS course_code, c.title_zh_tw AS course_title_zh_tw, c.title_en AS course_title_en, c.credits AS course_credits,
+        r.full_name AS reviewer_name
+      FROM course_enrollments e
+      JOIN users u ON e.user_id = u.id
+      LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+      JOIN courses c ON e.course_id = c.id
+      LEFT JOIN users r ON e.reviewed_by = r.id
+      ${where}
+      ORDER BY
+        CASE e.status WHEN 'PENDING' THEN 0 WHEN 'ENROLLED' THEN 1 WHEN 'REJECTED' THEN 2 ELSE 3 END,
+        e.requested_at DESC
+    `)
+    .all(...params);
+
+  res.json({ enrollments });
+});
+
+// POST /api/admin/enrollments/assign — Admin directly enrolls a student OR batch-enrolls a whole academic level!
+router.post('/enrollments/assign', (req, res) => {
+  const { courseId, userId, levelId, review_note = '教務處直接指派修課' } = req.body || {};
+  const cid = Number(courseId);
+  if (!cid) return res.status(400).json({ error: 'courseId is required' });
+
+  let targetUsers = [];
+  if (userId) {
+    const u = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'student'").get(Number(userId));
+    if (!u) return res.status(404).json({ error: 'Student not found' });
+    targetUsers = [u.id];
+  } else if (levelId) {
+    targetUsers = db
+      .prepare("SELECT id FROM users WHERE academic_level_id = ? AND role = 'student' AND status = 'active'")
+      .all(Number(levelId))
+      .map((r) => r.id);
+  } else {
+    return res.status(400).json({ error: 'Specify userId or levelId to assign' });
+  }
+
+  const nowIso = new Date().toISOString();
+  const upsert = db.prepare(`
+    INSERT INTO course_enrollments (course_id, user_id, status, source, review_note, reviewed_by, reviewed_at)
+    VALUES (?, ?, 'ENROLLED', 'admin_assigned', ?, ?, ?)
+    ON CONFLICT(course_id, user_id) DO UPDATE SET
+      status = 'ENROLLED',
+      source = 'admin_assigned',
+      review_note = excluded.review_note,
+      reviewed_by = excluded.reviewed_by,
+      reviewed_at = excluded.reviewed_at
+  `);
+
+  for (const uid of targetUsers) {
+    upsert.run(cid, uid, String(review_note || '').trim(), req.user.id, nowIso);
+  }
+
+  res.status(201).json({ ok: true, assignedCount: targetUsers.length });
+});
+
+// PATCH /api/admin/enrollments/:id — Admin approves, rejects, or revokes a course enrollment
+router.patch('/enrollments/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM course_enrollments WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Enrollment not found' });
+
+  const { status, review_note = '' } = req.body || {};
+  if (!['ENROLLED', 'REJECTED', 'REVOKED', 'PENDING'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid enrollment status' });
+  }
+
+  db.prepare(`
+    UPDATE course_enrollments
+    SET status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ?
+    WHERE id = ?
+  `).run(status, String(review_note || '').trim(), req.user.id, new Date().toISOString(), id);
+
+  const updated = db.prepare('SELECT * FROM course_enrollments WHERE id = ?').get(id);
+  res.json({ enrollment: updated });
+});
+
+// GET /api/admin/students — list all students with graduation evaluation
 router.get('/students', (_req, res) => {
-  const students = db
+  const rows = db
     .prepare(`
       SELECT
         u.id, u.student_code, u.email, u.full_name, u.academic_level_id,
@@ -137,11 +304,13 @@ router.get('/students', (_req, res) => {
         al.code AS level_code, al.name_zh_tw AS level_name_zh_tw,
         al.name_zh_cn AS level_name_zh_cn, al.name_en AS level_name_en,
         al.required_credits AS level_required_credits,
+        al.allow_credit_award AS level_allow_credit_award,
         COALESCE((SELECT SUM(credits_earned) FROM course_credits cc WHERE cc.user_id = u.id AND cc.status = 'AWARDED'), 0) AS earned_credits,
         COALESCE((SELECT SUM(total_watch_seconds) FROM lesson_progress lp WHERE lp.user_id = u.id), 0) AS total_watch_seconds,
         COALESCE((SELECT SUM(reading_seconds) FROM lesson_progress lp WHERE lp.user_id = u.id), 0) AS total_reading_seconds,
         (SELECT COUNT(*) FROM assignment_submissions s WHERE s.user_id = u.id AND s.status = 'APPROVED') AS approved_assignments,
-        (SELECT COUNT(*) FROM assignment_submissions s WHERE s.user_id = u.id AND s.status = 'SUBMITTED') AS pending_assignments
+        (SELECT COUNT(*) FROM assignment_submissions s WHERE s.user_id = u.id AND s.status = 'SUBMITTED') AS pending_assignments,
+        (SELECT COUNT(*) FROM course_enrollments e WHERE e.user_id = u.id AND e.status = 'ENROLLED') AS enrolled_courses
       FROM users u
       LEFT JOIN academic_levels al ON u.academic_level_id = al.id
       WHERE u.role = 'student'
@@ -149,10 +318,15 @@ router.get('/students', (_req, res) => {
     `)
     .all();
 
+  const students = rows.map((st) => ({
+    ...st,
+    graduation: evaluateGraduationStatus(st.id),
+  }));
+
   res.json({ students });
 });
 
-// POST /api/admin/students — Admin provisions a new student account & academic level
+// POST /api/admin/students — Admin provisions a new student account & academic track
 router.post('/students', (req, res) => {
   const b = req.body || {};
   if (!b.full_name || !b.email || !b.password) {
@@ -164,6 +338,8 @@ router.post('/students', (req, res) => {
     const count = db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'student'").get().cnt;
     studentCode = `STD-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
   }
+
+  const defaultLevel = db.prepare("SELECT id FROM academic_levels ORDER BY sort_order ASC LIMIT 1").get()?.id || 1;
 
   try {
     const info = db
@@ -178,7 +354,7 @@ router.post('/students', (req, res) => {
         String(b.email).trim().toLowerCase(),
         hashPassword(String(b.password)),
         String(b.full_name).trim(),
-        b.academic_level_id ? Number(b.academic_level_id) : 1,
+        b.academic_level_id ? Number(b.academic_level_id) : defaultLevel,
         String(b.country_code || 'TW').toUpperCase(),
         String(b.timezone || 'Asia/Taipei'),
         ['zh-TW', 'zh-CN', 'en'].includes(b.preferred_lang) ? b.preferred_lang : 'zh-TW',
@@ -186,14 +362,16 @@ router.post('/students', (req, res) => {
         String(b.notes || '').trim()
       );
 
-    const created = db.prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes FROM users WHERE id = ?').get(info.lastInsertRowid);
+    const created = db
+      .prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes FROM users WHERE id = ?')
+      .get(info.lastInsertRowid);
     res.status(201).json({ student: created });
   } catch (err) {
     res.status(400).json({ error: err.message.includes('UNIQUE') ? '學號或 Email 已被使用 / Student ID or email already exists.' : err.message });
   }
 });
 
-// PATCH /api/admin/students/:id — update student profile, academic level (logs history!), or reset password
+// PATCH /api/admin/students/:id
 router.patch('/students/:id', (req, res) => {
   const studentId = Number(req.params.id);
   const existing = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
@@ -228,19 +406,20 @@ router.patch('/students/:id', (req, res) => {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(String(b.new_password).trim()), studentId);
   }
 
-  // Audit log if academic level changed
   if (nextLevelId !== existing.academic_level_id) {
     db.prepare(`
       INSERT INTO academic_level_history (user_id, from_level_id, to_level_id, reason, changed_by)
       VALUES (?, ?, ?, ?, ?)
-    `).run(studentId, existing.academic_level_id, nextLevelId, String(b.level_change_reason || '教務學級調整').trim(), req.user.id);
+    `).run(studentId, existing.academic_level_id, nextLevelId, String(b.level_change_reason || '教務學籍調整').trim(), req.user.id);
   }
 
-  const updated = db.prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes FROM users WHERE id = ?').get(studentId);
+  const updated = db
+    .prepare('SELECT id, student_code, email, full_name, academic_level_id, country_code, timezone, preferred_lang, status, notes FROM users WHERE id = ?')
+    .get(studentId);
   res.json({ student: updated });
 });
 
-// GET /api/admin/students/:id/transcript — full student academic & study transcript
+// GET /api/admin/students/:id/transcript
 router.get('/students/:id/transcript', (req, res) => {
   const studentId = Number(req.params.id);
   const student = db
@@ -258,12 +437,14 @@ router.get('/students/:id/transcript', (req, res) => {
   const courses = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
   const records = courses.map((c) => {
     const evalRes = evaluateCourseCredit(studentId, c.id);
+    const enroll = db.prepare('SELECT status FROM course_enrollments WHERE course_id = ? AND user_id = ?').get(c.id, studentId);
     return {
       courseId: c.id,
       code: c.code,
       title_zh_tw: c.title_zh_tw,
       title_en: c.title_en,
       credits: Number(c.credits),
+      enrollmentStatus: enroll?.status || 'NOT_ENROLLED',
       ...evalRes,
     };
   });
@@ -280,16 +461,18 @@ router.get('/students/:id/transcript', (req, res) => {
     `)
     .all(studentId);
 
-  res.json({ student, records, levelHistory });
+  const graduation = evaluateGraduationStatus(studentId);
+
+  res.json({ student, graduation, records, levelHistory });
 });
 
-// GET /api/admin/students/export-csv — download academic registry & credits report as UTF-8 BOM CSV
+// GET /api/admin/students/export-csv
 router.get('/students/export-csv', (_req, res) => {
   const rows = db
     .prepare(`
       SELECT
         u.student_code, u.full_name, u.email, al.code AS level_code, al.name_zh_tw AS level_name,
-        u.country_code, u.timezone, u.status,
+        al.required_credits, u.country_code, u.timezone, u.status,
         COALESCE((SELECT SUM(credits_earned) FROM course_credits cc WHERE cc.user_id = u.id AND cc.status = 'AWARDED'), 0) AS earned_credits,
         COALESCE((SELECT SUM(total_watch_seconds) FROM lesson_progress lp WHERE lp.user_id = u.id), 0) AS watch_sec,
         COALESCE((SELECT SUM(reading_seconds) FROM lesson_progress lp WHERE lp.user_id = u.id), 0) AS read_sec
@@ -300,10 +483,10 @@ router.get('/students/export-csv', (_req, res) => {
     `)
     .all();
 
-  const header = ['Student ID', 'Name', 'Email', 'Level Code', 'Academic Level', 'Country', 'Timezone', 'Status', 'Earned Credits', 'Video Watch (min)', 'Reading (min)'];
+  const header = ['Student ID', 'Name', 'Email', 'Track Code', 'Student Track', 'Country', 'Timezone', 'Status', 'Earned Credits', 'Graduation Credits', 'Video Watch (min)', 'Reading (min)'];
   const csvLines = [header.join(',')];
   for (const r of rows) {
-    const line = [
+    csvLines.push([
       r.student_code,
       `"${String(r.full_name).replace(/"/g, '""')}"`,
       r.email,
@@ -313,18 +496,18 @@ router.get('/students/export-csv', (_req, res) => {
       r.timezone,
       r.status,
       r.earned_credits,
+      r.required_credits,
       Math.round((r.watch_sec || 0) / 60),
       Math.round((r.read_sec || 0) / 60),
-    ];
-    csvLines.push(line.join(','));
+    ].join(','));
   }
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="global-lms-academic-registry.csv"');
+  res.setHeader('Content-Disposition', 'attachment; filename="nmbc-lms-academic-registry.csv"');
   res.send('\uFEFF' + csvLines.join('\n'));
 });
 
-// POST /api/admin/settings/gdrive — save optional Google Drive Service Account JSON for backend API streaming
+// POST /api/admin/settings/gdrive
 router.post('/settings/gdrive', async (req, res) => {
   const { serviceAccountJson } = req.body || {};
   if (serviceAccountJson === '') {

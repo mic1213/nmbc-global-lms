@@ -17,6 +17,9 @@ import {
   Server,
   ShieldCheck,
   AlertTriangle,
+  UserCheck,
+  GraduationCap,
+  Lock,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch, withAuthQuery } from '../utils/api.js';
@@ -28,6 +31,8 @@ import {
   getCountryName,
 } from '../utils/timezone.js';
 
+const TRACK_LABELS = { BACH: '學士生', MAST: '碩士生', AUD: '旁聽生' };
+
 export default function AdminDashboard({ user, onPreviewCourse }) {
   const { lang, t, pickField } = useI18n();
   const [activeTab, setActiveTab] = useState('overview');
@@ -37,42 +42,47 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
   const [levels, setLevels] = useState([]);
   const [courses, setCourses] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [enrollments, setEnrollments] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
+  const [enrollFilter, setEnrollFilter] = useState('');
   const [toast, setToast] = useState('');
 
   // Modals state
-  const [studentModal, setStudentModal] = useState(null); // null | { mode: 'create' | 'edit', data }
+  const [studentModal, setStudentModal] = useState(null);
   const [transcriptModal, setTranscriptModal] = useState(null);
-  const [levelModal, setLevelModal] = useState(false);
+  const [editLevelModal, setEditLevelModal] = useState(null); // edit graduation conditions!
   const [courseModal, setCourseModal] = useState(false);
-  const [lessonModal, setLessonModal] = useState(null); // course object
+  const [accessModal, setAccessModal] = useState(null); // edit who can take a course!
+  const [lessonModal, setLessonModal] = useState(null);
   const [courseDetailMap, setCourseDetailMap] = useState({});
   const [gradingTarget, setGradingTarget] = useState(null);
   const [transcodingId, setTranscodingId] = useState(null);
-  const [bindDriveModal, setBindDriveModal] = useState(null); // { courseId, lesson, driveUrl }
+  const [bindDriveModal, setBindDriveModal] = useState(null);
 
-  // Forms
-  const [newLevel, setNewLevel] = useState({ code: '', name_zh_tw: '', name_zh_cn: '', name_en: '', required_credits: 12, description: '' });
+  // Direct assign form
+  const [assignForm, setAssignForm] = useState({ courseId: '', mode: 'student', userId: '', levelId: '' });
+
+  // New Course & Lesson Forms
   const [newCourse, setNewCourse] = useState({
     code: '',
     title_zh_tw: '',
-    title_zh_cn: '',
     title_en: '',
     description_zh_tw: '',
-    instructor_name: '',
-    credits: 2.0,
-    target_level_id: '',
+    instructor_name: 'NMBC 職場聖經學院 講師團',
+    category: '聖經研究',
+    credits: 3.0,
+    allowed_level_codes: ['BACH', 'MAST', 'AUD'],
+    allow_self_apply: true,
     required_watch_percent: 80,
     assignment_required: true,
-    assignment_title: '',
     assignment_prompt: '',
-    assignment_due_at: '2026-12-31T15:59:00.000Z',
+    assignment_due_at: '2027-02-28T15:59:00.000Z',
     cover_image: '/covers/cover-1.svg',
   });
   const [newLesson, setNewLesson] = useState({
     title_zh_tw: '',
     title_en: '',
-    video_source_type: 'gdrive_embed',
+    video_source_type: 'gdrive_api',
     gdrive_url: '',
     gdrive_file_id: '',
     video_url: '',
@@ -88,34 +98,44 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     setTimeout(() => setToast(''), 5500);
   };
 
-  const refreshOverview = async () => {
-    const res = await apiFetch('/api/admin/overview');
-    setOverview(res);
-  };
-
-  const refreshStudentsAndLevels = async () => {
-    const [sRes, lRes] = await Promise.all([apiFetch('/api/admin/students'), apiFetch('/api/admin/levels')]);
-    setStudents(sRes.students || []);
-    setLevels(lRes.levels || []);
-  };
-
-  const refreshCourses = async () => {
-    const res = await apiFetch('/api/courses');
-    setCourses(res.courses || []);
-  };
-
-  const refreshSubmissions = async (filter = statusFilter) => {
-    const q = filter ? `?status=${encodeURIComponent(filter)}` : '';
-    const res = await apiFetch(`/api/assignments/admin/list${q}`);
-    setSubmissions(res.submissions || []);
+  const refreshAll = async () => {
+    const [ov, st, lv, cr, sub, enr] = await Promise.all([
+      apiFetch('/api/admin/overview'),
+      apiFetch('/api/admin/students'),
+      apiFetch('/api/admin/levels'),
+      apiFetch('/api/courses'),
+      apiFetch(`/api/assignments/admin/list${statusFilter ? `?status=${statusFilter}` : ''}`),
+      apiFetch(`/api/admin/enrollments${enrollFilter ? `?status=${enrollFilter}` : ''}`),
+    ]);
+    setOverview(ov);
+    setStudents(st.students || []);
+    setLevels(lv.levels || []);
+    setCourses(cr.courses || []);
+    setSubmissions(sub.submissions || []);
+    setEnrollments(enr.enrollments || []);
+    if (!assignForm.courseId && cr.courses?.length) {
+      setAssignForm((prev) => ({
+        ...prev,
+        courseId: String(cr.courses[0].id),
+        userId: st.students?.[0]?.id ? String(st.students[0].id) : '',
+        levelId: lv.levels?.[0]?.id ? String(lv.levels[0].id) : '',
+      }));
+    }
   };
 
   useEffect(() => {
-    refreshOverview();
-    refreshStudentsAndLevels();
-    refreshCourses();
-    refreshSubmissions('');
+    refreshAll();
   }, []);
+
+  const refreshSubmissions = async (filter = statusFilter) => {
+    const res = await apiFetch(`/api/assignments/admin/list${filter ? `?status=${filter}` : ''}`);
+    setSubmissions(res.submissions || []);
+  };
+
+  const refreshEnrollments = async (filter = enrollFilter) => {
+    const res = await apiFetch(`/api/admin/enrollments${filter ? `?status=${filter}` : ''}`);
+    setEnrollments(res.enrollments || []);
+  };
 
   const loadCourseLessons = async (courseId) => {
     const res = await apiFetch(`/api/courses/${courseId}`);
@@ -127,7 +147,88 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     setTranscriptModal(res);
   };
 
-  // Student create / update
+  // Save Graduation Rules for 學士生 / 碩士生 / 旁聽生
+  const handleSaveLevelGrad = async (e) => {
+    e.preventDefault();
+    if (!editLevelModal) return;
+    try {
+      await apiFetch(`/api/admin/levels/${editLevelModal.id}`, {
+        method: 'PATCH',
+        body: editLevelModal,
+      });
+      setEditLevelModal(null);
+      await refreshAll();
+      showToast(`已更新「${editLevelModal.name_zh_tw}」的畢業學分與畢業條件！學生端已即時同步。`);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  // Save Course Access Controls (who can take / apply)
+  const handleSaveAccess = async (e) => {
+    e.preventDefault();
+    if (!accessModal) return;
+    try {
+      await apiFetch(`/api/courses/${accessModal.id}`, {
+        method: 'PATCH',
+        body: {
+          allowed_level_codes: accessModal.allowed_level_codes,
+          allow_self_apply: accessModal.allow_self_apply,
+          category: accessModal.category,
+        },
+      });
+      setAccessModal(null);
+      await refreshAll();
+      showToast(`已更新「${accessModal.code}」的修課對象與選課申請權限！`);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  // Direct Admin Enrollment Assignment (individual or whole degree track!)
+  const handleAssignEnrollment = async (e) => {
+    e.preventDefault();
+    try {
+      const payload =
+        assignForm.mode === 'student'
+          ? { courseId: Number(assignForm.courseId), userId: Number(assignForm.userId) }
+          : { courseId: Number(assignForm.courseId), levelId: Number(assignForm.levelId) };
+      const res = await apiFetch('/api/admin/enrollments/assign', { method: 'POST', body: payload });
+      await refreshAll();
+      showToast(`✅ 已成功指派 ${res.assignedCount} 位學員開通修課權限！`);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleReviewEnrollment = async (enrollId, nextStatus) => {
+    let review_note = '';
+    if (nextStatus === 'REJECTED') {
+      review_note = prompt('請輸入婉拒選課原因（學生將於課程大廳看到此回覆）：', '本學期修課額滿或尚須先修基礎課程') || '';
+    } else if (nextStatus === 'REVOKED') {
+      if (!confirm('確定撤銷該生此課程的修課權限？（撤銷後學生將無法進入教室看影片）')) return;
+      review_note = '教務處調整停權／退選';
+    } else {
+      review_note = '教務處核准修課';
+    }
+    try {
+      await apiFetch(`/api/admin/enrollments/${enrollId}`, {
+        method: 'PATCH',
+        body: { status: nextStatus, review_note },
+      });
+      await refreshAll();
+      showToast(
+        nextStatus === 'ENROLLED'
+          ? '✅ 已核准選課！該學員現在已可進入教室觀看加密影片與繳交作業。'
+          : nextStatus === 'REJECTED'
+          ? '已婉拒此選課申請並通知學生。'
+          : '已撤銷該學員的修課權限。'
+      );
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   const handleSaveStudent = async (e) => {
     e.preventDefault();
     const { mode, data } = studentModal;
@@ -137,25 +238,10 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         showToast(`已成功建立學生學籍：${data.full_name}`);
       } else {
         await apiFetch(`/api/admin/students/${data.id}`, { method: 'PATCH', body: data });
-        showToast(`已更新學生學籍與學級資料：${data.full_name}`);
+        showToast(`已更新學生學籍資料：${data.full_name}`);
       }
       setStudentModal(null);
-      refreshStudentsAndLevels();
-      refreshOverview();
-    } catch (err) {
-      alert(err.message);
-    }
-  };
-
-  const handleSaveLevel = async (e) => {
-    e.preventDefault();
-    try {
-      await apiFetch('/api/admin/levels', { method: 'POST', body: newLevel });
-      setLevelModal(false);
-      setNewLevel({ code: '', name_zh_tw: '', name_zh_cn: '', name_en: '', required_credits: 12, description: '' });
-      refreshStudentsAndLevels();
-      refreshOverview();
-      showToast('已新增學級制度');
+      await refreshAll();
     } catch (err) {
       alert(err.message);
     }
@@ -166,7 +252,7 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     try {
       await apiFetch('/api/courses', { method: 'POST', body: newCourse });
       setCourseModal(false);
-      refreshCourses();
+      await refreshAll();
       showToast(`已建立新課程：${newCourse.code}`);
     } catch (err) {
       alert(err.message);
@@ -195,24 +281,11 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     e.preventDefault();
     if (!lessonModal) return;
     try {
-      await apiFetch(`/api/courses/${lessonModal.id}/lessons`, {
-        method: 'POST',
-        body: newLesson,
-      });
+      await apiFetch(`/api/courses/${lessonModal.id}/lessons`, { method: 'POST', body: newLesson });
       await loadCourseLessons(lessonModal.id);
-      refreshCourses();
+      await refreshAll();
       setLessonModal(null);
       setDriveParseResult(null);
-      setNewLesson({
-        title_zh_tw: '',
-        title_en: '',
-        video_source_type: 'gdrive_embed',
-        gdrive_url: '',
-        gdrive_file_id: '',
-        video_url: '',
-        duration_seconds: 600,
-        reading_content: '',
-      });
       showToast('已新增課程單元與影片來源');
     } catch (err) {
       alert(err.message);
@@ -223,7 +296,7 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     if (!confirm('確定刪除此課程單元？')) return;
     await apiFetch(`/api/courses/${courseId}/lessons/${lessonId}`, { method: 'DELETE' });
     loadCourseLessons(courseId);
-    refreshCourses();
+    refreshAll();
   };
 
   const handleTranscodeHls = async (courseId, lessonId) => {
@@ -231,7 +304,7 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     try {
       const res = await apiFetch(`/api/videos/lesson/${lessonId}/transcode-hls`, { method: 'POST' });
       await loadCourseLessons(courseId);
-      showToast(`✅ 轉碼加密完成！已產生 ${res.hls.segmentCount} 段 AES-128 加密 HLS 分片（防下載＋中國可看）`);
+      showToast(`✅ 轉碼加密完成！已產生 ${res.hls.segmentCount} 段 AES-128 加密 HLS 分片`);
     } catch (err) {
       alert(err.message);
     } finally {
@@ -245,13 +318,10 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     try {
       await apiFetch(`/api/courses/${bindDriveModal.courseId}/lessons/${bindDriveModal.lesson.id}`, {
         method: 'PATCH',
-        body: {
-          video_source_type: 'gdrive_api',
-          gdrive_url: bindDriveModal.driveUrl,
-        },
+        body: { video_source_type: 'gdrive_api', gdrive_url: bindDriveModal.driveUrl },
       });
       await loadCourseLessons(bindDriveModal.courseId);
-      showToast('已更新 Google Drive 檔案連結！現在可點擊「轉碼加密 HLS」產生防下載加密分片。');
+      showToast('已更新 Google Drive 檔案連結！');
       setBindDriveModal(null);
     } catch (err) {
       alert(err.message);
@@ -263,26 +333,16 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
     try {
       const res = await apiFetch(`/api/assignments/${gradingTarget.id}/grade`, {
         method: 'POST',
-        body: {
-          status: decision,
-          score: gradeForm.score,
-          feedback: gradeForm.feedback,
-        },
+        body: { status: decision, score: gradeForm.score, feedback: gradeForm.feedback },
       });
       setGradingTarget(null);
-      refreshSubmissions();
-      refreshOverview();
-      refreshStudentsAndLevels();
+      await refreshAll();
       if (res.creditResult?.justAwarded) {
-        showToast(
-          `批改通過！該生影片觀看已達 ${res.creditResult.courseWatchPercent}%，系統已自動核發 ${res.creditResult.creditsEarned} 學分！`
-        );
+        showToast(`🎉 批改通過！該生影片亦達標，系統已自動核發 ${res.creditResult.creditsEarned} 學分！`);
       } else if (decision === 'APPROVED') {
-        showToast(
-          `作業已評定通過（影片觀看目前 ${res.creditResult?.courseWatchPercent || 0}%，待觀看達標後將自動核發學分）。`
-        );
+        showToast('作業已評定通過。');
       } else {
-        showToast('已退回作業並通知學生修改補交。');
+        showToast('已退回作業，通知學生補交。');
       }
     } catch (err) {
       alert(err.message);
@@ -297,12 +357,15 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         body: { serviceAccountJson: saJsonInput },
       });
       setSaJsonInput('');
-      refreshOverview();
+      await refreshAll();
       showToast('Google Drive API Service Account 設定已更新！');
     } catch (err) {
       alert(err.message);
     }
   };
+
+  const toggleAllowedCode = (codes, code) =>
+    codes.includes(code) ? codes.filter((c) => c !== code) : [...codes, code];
 
   return (
     <div className="container main-content">
@@ -310,7 +373,7 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         <div>
           <h1 className="section-title">{t('adminPortal')}</h1>
           <p className="section-subtitle">
-            全球學員學籍管理、學級異動、Google Drive 課程影片串接與作業學分自動審核中心
+            學士生／碩士生／旁聽生學籍與畢業條件控管、修課權限與選課審核、Google Drive 加密 HLS 課程管理
           </p>
         </div>
         <div className="flex-gap">
@@ -358,8 +421,13 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
       <div className="tab-bar">
         {[
           { id: 'overview', label: t('tabOverview'), icon: BarChart3 },
-          { id: 'students', label: t('tabStudents'), icon: Users },
-          { id: 'courses', label: t('tabCourses'), icon: BookOpen },
+          { id: 'students', label: '學籍與畢業條件', icon: GraduationCap },
+          {
+            id: 'enrollments',
+            label: `選課審核與名單${overview?.kpis?.pendingEnrollments ? ` (${overview.kpis.pendingEnrollments})` : ''}`,
+            icon: UserCheck,
+          },
+          { id: 'courses', label: '課程權限與 Drive 影片', icon: BookOpen },
           {
             id: 'grading',
             label: `${t('tabGrading')}${overview?.kpis?.pendingAssignments ? ` (${overview.kpis.pendingAssignments})` : ''}`,
@@ -389,73 +457,44 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
             <div className="kpi-card">
               <div className="kpi-label">{t('kpiActiveStudents')}</div>
               <div className="kpi-value">{overview.kpis.activeStudents}</div>
-              <div className="kpi-sub">總註冊學籍：{overview.kpis.totalStudents} 位</div>
+              <div className="kpi-sub">學士／碩士／旁聽共 {overview.kpis.totalStudents} 位</div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">{t('kpiStudyHours')}</div>
-              <div className="kpi-value">{overview.kpis.totalStudyHours}h</div>
-              <div className="kpi-sub">
-                影片 {overview.kpis.totalWatchHours}h · 閱讀 {overview.kpis.totalReadingHours}h
+              <div className="kpi-label">待審核選課申請</div>
+              <div className="kpi-value" style={{ color: overview.kpis.pendingEnrollments > 0 ? 'var(--gold)' : 'var(--emerald)' }}>
+                {overview.kpis.pendingEnrollments}
               </div>
+              <div className="kpi-sub">點「選課審核與名單」核准開課</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">{t('kpiPendingGrading')}</div>
               <div className="kpi-value" style={{ color: overview.kpis.pendingAssignments > 0 ? 'var(--gold)' : 'var(--emerald)' }}>
                 {overview.kpis.pendingAssignments}
               </div>
-              <div className="kpi-sub">點擊「作業批改中心」立即審核</div>
+              <div className="kpi-sub">點「作業批改中心」自動核發學分</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">{t('kpiCreditsAwarded')}</div>
               <div className="kpi-value" style={{ color: 'var(--emerald)' }}>
                 {overview.kpis.totalCreditsAwarded}
               </div>
-              <div className="kpi-sub">共核發 {overview.kpis.awardedCourseCount} 門完課學分</div>
+              <div className="kpi-sub">累計學習 {overview.kpis.totalStudyHours} 小時</div>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20, marginBottom: 24 }}>
-            {/* Global Region Breakdown */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
             <div className="card card-pad">
-              <h3 style={{ fontSize: 16, marginBottom: 14 }}>{t('globalDistribution')}</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-                {overview.byCountry.map((item) => {
-                  const meta = getCountryMeta(item.country_code);
-                  const pct = Math.round((item.count / Math.max(1, overview.kpis.totalStudents)) * 100);
-                  return (
-                    <div key={item.country_code}>
-                      <div className="flex-between" style={{ fontSize: 13.5, marginBottom: 4 }}>
-                        <span>
-                          {meta.flag} {getCountryName(item.country_code, lang)}
-                        </span>
-                        <span className="mono" style={{ fontWeight: 600 }}>
-                          {item.count} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="progress-track">
-                        <div className="progress-fill" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Academic Level Breakdown */}
-            <div className="card card-pad">
-              <h3 style={{ fontSize: 16, marginBottom: 14 }}>{t('levelDistribution')}</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+              <h3 style={{ fontSize: 16, marginBottom: 14 }}>各學籍人數與畢業門檻</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {overview.byLevel.map((lv) => {
                   const pct = Math.round((lv.student_count / Math.max(1, overview.kpis.totalStudents)) * 100);
                   return (
                     <div key={lv.id}>
                       <div className="flex-between" style={{ fontSize: 13.5, marginBottom: 4 }}>
                         <span>
-                          <strong className="mono">{lv.code}</strong> · {pickField(lv, 'name')}
+                          <strong className="mono">{lv.code}</strong> · {pickField(lv, 'name')}（畢業門檻 {lv.required_credits} 學分）
                         </span>
-                        <span className="mono" style={{ fontWeight: 600 }}>
-                          {lv.student_count} 位
-                        </span>
+                        <span className="mono" style={{ fontWeight: 600 }}>{lv.student_count} 位</span>
                       </div>
                       <div className="progress-track">
                         <div className="progress-fill gold" style={{ width: `${pct}%` }} />
@@ -465,90 +504,77 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                 })}
               </div>
             </div>
-          </div>
 
-          {/* Recent Automatic Credit Awards */}
-          <div className="card card-pad">
-            <h3 style={{ fontSize: 16, marginBottom: 14 }}>{t('recentCreditAwards')}</h3>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>學號 / 學生</th>
-                    <th>地區</th>
-                    <th>課程</th>
-                    <th>影片觀看覆蓋率</th>
-                    <th>核發學分</th>
-                    <th>核發時間</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {overview.recentCredits.map((c) => {
-                    const meta = getCountryMeta(c.country_code);
-                    return (
-                      <tr key={c.id}>
-                        <td>
-                          <strong>{c.student_name}</strong>{' '}
-                          <span className="mono text-muted" style={{ fontSize: 12 }}>
-                            {c.student_code}
-                          </span>
-                        </td>
-                        <td>
-                          {meta.flag} {getCountryName(c.country_code, lang)}
-                        </td>
-                        <td>
-                          <span className="mono">{c.course_code}</span> · {c.title_zh_tw}
-                        </td>
-                        <td className="mono">{c.watch_percent_snapshot}%</td>
-                        <td>
-                          <span className="badge badge-emerald mono">
-                            <Award size={12} /> +{c.credits_earned}
-                          </span>
-                        </td>
-                        <td className="mono text-muted" style={{ fontSize: 12.5 }}>
-                          {formatDateTimeInTz(c.awarded_at, user?.timezone, lang)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="card card-pad">
+              <h3 style={{ fontSize: 16, marginBottom: 14 }}>{t('globalDistribution')}</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {overview.byCountry.map((item) => {
+                  const meta = getCountryMeta(item.country_code);
+                  const pct = Math.round((item.count / Math.max(1, overview.kpis.totalStudents)) * 100);
+                  return (
+                    <div key={item.country_code}>
+                      <div className="flex-between" style={{ fontSize: 13.5, marginBottom: 4 }}>
+                        <span>{meta.flag} {getCountryName(item.country_code, lang)}</span>
+                        <span className="mono" style={{ fontWeight: 600 }}>{item.count} ({pct}%)</span>
+                      </div>
+                      <div className="progress-track"><div className="progress-fill" style={{ width: `${pct}%` }} /></div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: STUDENTS & ACADEMIC LEVELS */}
+      {/* TAB 2: STUDENT TRACKS, GRADUATION CONDITIONS & REGISTRY */}
       {activeTab === 'students' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Academic Levels Strip */}
+          {/* Editable Graduation Conditions Panel for 學士生 / 碩士生 / 旁聽生 */}
           <div className="card card-pad">
             <div className="flex-between" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
-              <h3 style={{ fontSize: 16 }}>學級制度管理（Academic Levels）</h3>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLevelModal(true)}>
-                <Plus size={14} />
-                {t('addLevelBtn')}
-              </button>
+              <div>
+                <h3 style={{ fontSize: 17 }}>學籍與畢業條件控管（學士生 / 碩士生 / 旁聽生）</h3>
+                <p className="text-secondary" style={{ fontSize: 13 }}>
+                  後台可隨時調整各學籍的畢業學分門檻、最少完課數、最低時數、是否核發正式學分與畢業規定說明
+                </p>
+              </div>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
               {levels.map((lv) => (
                 <div
                   key={lv.id}
                   style={{
-                    padding: '10px 14px',
-                    borderRadius: 8,
+                    padding: 16,
+                    borderRadius: 10,
                     border: '1px solid var(--border-hairline)',
                     background: 'var(--bg-inset)',
-                    minWidth: 170,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
                   }}
                 >
-                  <div className="flex-between" style={{ marginBottom: 3 }}>
-                    <span className="badge badge-navy mono">{lv.code}</span>
-                    <span className="mono text-muted" style={{ fontSize: 12 }}>
-                      {lv.required_credits} 學分
+                  <div className="flex-between">
+                    <span className="badge badge-navy mono">{lv.code} · {lv.name_zh_tw}</span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setEditLevelModal({ ...lv })}
+                    >
+                      <Edit3 size={13} /> 編輯畢業條件
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
+                    <span className="badge badge-gold mono">畢業學分：{lv.required_credits}</span>
+                    <span className="badge badge-neutral mono">最少門數：{lv.min_completed_courses}</span>
+                    <span className="badge badge-neutral mono">最低時數：{lv.min_study_hours}h</span>
+                    <span className={`badge ${lv.allow_credit_award ? 'badge-emerald' : 'badge-neutral'}`}>
+                      {lv.allow_credit_award ? '核發正式學分' : '旁聽不計學分'}
                     </span>
                   </div>
-                  <div style={{ fontWeight: 600, fontSize: 14 }}>{pickField(lv, 'name')}</div>
+                  <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
+                    {lv.graduation_note || lv.description}
+                  </p>
                 </div>
               ))}
             </div>
@@ -556,97 +582,63 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
 
           {/* Student Registry Table */}
           <div className="card">
-            <div className="card-pad" style={{ paddingBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <h3 style={{ fontSize: 16 }}>全球學生學籍與修業進度總表 ({students.length})</h3>
-              <span className="text-muted" style={{ fontSize: 13 }}>
-                帳號皆由教務處統一建置與維護學級異動
-              </span>
+            <div className="card-pad" style={{ paddingBottom: 12 }}>
+              <h3 style={{ fontSize: 16 }}>全球學生學籍與畢業進度總表 ({students.length})</h3>
             </div>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
                     <th>學號 / 姓名</th>
-                    <th>學級</th>
+                    <th>學籍身分</th>
                     <th>地區與時區</th>
-                    <th>累計時數（影/讀）</th>
-                    <th>學分進度</th>
-                    <th>作業</th>
-                    <th>狀態</th>
+                    <th>已修課程</th>
+                    <th>畢業學分進度</th>
+                    <th>累計時數</th>
                     <th>操作</th>
                   </tr>
                 </thead>
                 <tbody>
                   {students.map((st) => {
                     const meta = getCountryMeta(st.country_code);
+                    const g = st.graduation || {};
                     return (
                       <tr key={st.id}>
                         <td>
                           <div style={{ fontWeight: 600 }}>{st.full_name}</div>
-                          <div className="mono text-muted" style={{ fontSize: 12 }}>
-                            {st.student_code} · {st.email}
-                          </div>
+                          <div className="mono text-muted" style={{ fontSize: 12 }}>{st.student_code} · {st.email}</div>
                         </td>
                         <td>
-                          <span className="badge badge-navy">
-                            {st.level_code} · {pickField(st, 'level_name')}
+                          <span className={`badge ${st.level_code === 'MAST' ? 'badge-gold' : st.level_code === 'AUD' ? 'badge-neutral' : 'badge-navy'}`}>
+                            {st.level_name_zh_tw}
                           </span>
                         </td>
                         <td>
-                          <div>
-                            {meta.flag} {getCountryName(st.country_code, lang)}
-                          </div>
-                          <div className="mono text-muted" style={{ fontSize: 11.5 }}>
-                            {st.timezone}
-                          </div>
+                          <div>{meta.flag} {getCountryName(st.country_code, lang)}</div>
+                          <div className="mono text-muted" style={{ fontSize: 11.5 }}>{st.timezone}</div>
                         </td>
-                        <td className="mono" style={{ fontSize: 12.5 }}>
-                          <div>{formatDuration((st.total_watch_seconds || 0) + (st.total_reading_seconds || 0))}</div>
-                          <div className="text-muted">
-                            影 {formatDuration(st.total_watch_seconds)} / 讀 {formatDuration(st.total_reading_seconds)}
-                          </div>
-                        </td>
+                        <td className="mono">{st.enrolled_courses || 0} 門</td>
                         <td>
-                          <span className="badge badge-gold mono">
-                            {st.earned_credits} / {st.level_required_credits || 12}
-                          </span>
-                        </td>
-                        <td className="mono" style={{ fontSize: 12.5 }}>
-                          通過 {st.approved_assignments}
-                          {st.pending_assignments > 0 && (
-                            <span style={{ color: 'var(--gold)', marginLeft: 6 }}>待審 {st.pending_assignments}</span>
+                          {g.allowCreditAward === false ? (
+                            <span className="badge badge-neutral">旁聽 ({g.totalStudyHours}h / {g.minStudyHours}h)</span>
+                          ) : (
+                            <span className={`badge mono ${g.eligible ? 'badge-emerald' : 'badge-gold'}`}>
+                              {g.earnedCredits} / {g.requiredCredits} 學分 {g.eligible ? '✓ 達畢業' : ''}
+                            </span>
                           )}
                         </td>
-                        <td>
-                          <span className={`badge ${st.status === 'active' ? 'badge-emerald' : 'badge-neutral'}`}>
-                            {t(`status_${st.status}`)}
-                          </span>
+                        <td className="mono" style={{ fontSize: 12.5 }}>
+                          {formatDuration((st.total_watch_seconds || 0) + (st.total_reading_seconds || 0))}
                         </td>
                         <td>
                           <div className="flex-gap">
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => openStudentTranscript(st.id)}
-                              title="檢視完整修業紀錄"
-                            >
-                              <Eye size={14} />
-                              修業表
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => openStudentTranscript(st.id)}>
+                              <Eye size={14} /> 修業表
                             </button>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              onClick={() =>
-                                setStudentModal({
-                                  mode: 'edit',
-                                  data: {
-                                    ...st,
-                                    new_password: '',
-                                    level_change_reason: '',
-                                  },
-                                })
-                              }
-                              title="編輯學籍與異動學級"
+                              onClick={() => setStudentModal({ mode: 'edit', data: { ...st, new_password: '', level_change_reason: '' } })}
                             >
                               <Edit3 size={14} />
                             </button>
@@ -662,19 +654,181 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         </div>
       )}
 
-      {/* TAB 3: COURSES & GOOGLE DRIVE VIDEOS */}
+      {/* TAB 3 (NEW): ENROLLMENT APPROVAL & ACCESS ASSIGNMENT */}
+      {activeTab === 'enrollments' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Direct Assign Bar */}
+          <form className="card card-pad" onSubmit={handleAssignEnrollment}>
+            <h3 style={{ fontSize: 16, marginBottom: 12 }}>➕ 後台直接指派修課權限（支援單一學生或整批學籍配課）</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, alignItems: 'end' }}>
+              <div className="form-field">
+                <label className="form-label">選擇課程</label>
+                <select className="select" value={assignForm.courseId} onChange={(e) => setAssignForm({ ...assignForm, courseId: e.target.value })}>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>{c.code} · {c.title_zh_tw}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-field">
+                <label className="form-label">指派方式</label>
+                <select className="select" value={assignForm.mode} onChange={(e) => setAssignForm({ ...assignForm, mode: e.target.value })}>
+                  <option value="student">指定個別學生</option>
+                  <option value="level">整批指派給特定學籍</option>
+                </select>
+              </div>
+              {assignForm.mode === 'student' ? (
+                <div className="form-field">
+                  <label className="form-label">選擇學生</label>
+                  <select className="select" value={assignForm.userId} onChange={(e) => setAssignForm({ ...assignForm, userId: e.target.value })}>
+                    {students.map((s) => (
+                      <option key={s.id} value={s.id}>{s.full_name} ({s.student_code} · {s.level_name_zh_tw})</option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="form-field">
+                  <label className="form-label">選擇整批學籍</label>
+                  <select className="select" value={assignForm.levelId} onChange={(e) => setAssignForm({ ...assignForm, levelId: e.target.value })}>
+                    {levels.map((lv) => (
+                      <option key={lv.id} value={lv.id}>全體 {lv.name_zh_tw} ({lv.code})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <button type="submit" className="btn btn-primary">
+                <UserCheck size={15} /> 立即核准開通修課
+              </button>
+            </div>
+          </form>
+
+          {/* Enrollment Applications & Roster Table */}
+          <div className="card">
+            <div className="card-pad flex-between" style={{ borderBottom: '1px solid var(--border-hairline)', flexWrap: 'wrap', gap: 10 }}>
+              <h3 style={{ fontSize: 16 }}>選課申請審核與課程修讀名單 ({enrollments.length})</h3>
+              <div className="flex-gap">
+                {[
+                  { val: '', label: '全部' },
+                  { val: 'PENDING', label: '待審核申請' },
+                  { val: 'ENROLLED', label: '已核准修課' },
+                  { val: 'REJECTED', label: '已婉拒' },
+                  { val: 'REVOKED', label: '已撤銷' },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    className={`btn btn-sm ${enrollFilter === opt.val ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => {
+                      setEnrollFilter(opt.val);
+                      refreshEnrollments(opt.val);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>學生 / 學籍</th>
+                    <th>申請／修讀課程</th>
+                    <th>來源與申請動機</th>
+                    <th>狀態</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enrollments.map((en) => (
+                    <tr key={en.id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{en.student_name}</div>
+                        <div className="mono text-muted" style={{ fontSize: 12 }}>
+                          {en.student_code} · <strong>{en.level_name_zh_tw}</strong>
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{en.course_code}</div>
+                        <div className="text-muted" style={{ fontSize: 12 }}>{en.course_title_zh_tw}</div>
+                      </td>
+                      <td style={{ maxWidth: 280, fontSize: 13 }}>
+                        <span className="badge badge-neutral" style={{ marginBottom: 4 }}>
+                          {en.source === 'student_apply' ? '學生課程大廳申請' : '後台直接指派'}
+                        </span>
+                        {en.apply_reason && <div style={{ color: 'var(--ink-primary)' }}>{en.apply_reason}</div>}
+                        {en.review_note && <div className="text-muted" style={{ fontSize: 12 }}>教務備註：{en.review_note}</div>}
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            en.status === 'ENROLLED'
+                              ? 'badge-emerald'
+                              : en.status === 'PENDING'
+                              ? 'badge-gold'
+                              : 'badge-crimson'
+                          }`}
+                        >
+                          {en.status === 'ENROLLED'
+                            ? '已核准修課'
+                            : en.status === 'PENDING'
+                            ? '待審核申請'
+                            : en.status === 'REJECTED'
+                            ? '已婉拒'
+                            : '已撤銷停權'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="flex-gap">
+                          {en.status !== 'ENROLLED' && (
+                            <button
+                              type="button"
+                              className="btn btn-emerald btn-sm"
+                              onClick={() => handleReviewEnrollment(en.id, 'ENROLLED')}
+                            >
+                              核准修課
+                            </button>
+                          )}
+                          {en.status === 'PENDING' && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => handleReviewEnrollment(en.id, 'REJECTED')}
+                            >
+                              婉拒
+                            </button>
+                          )}
+                          {en.status === 'ENROLLED' && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => handleReviewEnrollment(en.id, 'REVOKED')}
+                            >
+                              撤銷修課權限
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: COURSES, ACCESS CONTROL & GOOGLE DRIVE HLS */}
       {activeTab === 'courses' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="flex-between" style={{ flexWrap: 'wrap' }}>
             <div>
-              <h3 style={{ fontSize: 17 }}>課程與 Google Drive 影片管理</h3>
+              <h3 style={{ fontSize: 17 }}>課程權限控管與 Google Drive 加密影片</h3>
               <p className="text-secondary" style={{ fontSize: 13.5 }}>
-                每個單元可直接貼上 Google Drive 分享連結，選擇「Drive API 串流（防快轉精準追蹤）」或「Drive 嵌入（零設定）」或「外部 CDN/MP4」
+                每門課皆可設定開放哪些學籍（學士生／碩士生／旁聽生）修讀、是否開放學生大廳申請，並支援一鍵轉碼 AES-128 加密 HLS
               </p>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setCourseModal(true)}>
-              <Plus size={15} />
-              {t('addCourseBtn')}
+              <Plus size={15} /> {t('addCourseBtn')}
             </button>
           </div>
 
@@ -684,36 +838,48 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
               <div key={course.id} className="card card-pad">
                 <div className="flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
                   <div>
-                    <div className="flex-gap" style={{ marginBottom: 6 }}>
+                    <div className="flex-gap" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
                       <span className="badge badge-navy mono">{course.code}</span>
                       <span className="badge badge-gold">{course.credits} 學分</span>
-                      <span className="badge badge-neutral">觀看門檻 ≥ {course.required_watch_percent}%</span>
-                      {course.assignment_required && <span className="badge badge-emerald">需作業通過</span>}
+                      {(course.allowed_level_codes || []).map((c) => (
+                        <span key={c} className="badge badge-neutral">{TRACK_LABELS[c] || c}</span>
+                      ))}
+                      <span className={`badge ${course.allow_self_apply ? 'badge-emerald' : 'badge-crimson'}`}>
+                        {course.allow_self_apply ? '開放大廳申請選課' : '僅限後台指派'}
+                      </span>
                     </div>
                     <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: 19, color: 'var(--navy)' }}>
                       {pickField(course, 'title')}
                     </h4>
                     <div className="text-muted" style={{ fontSize: 13, marginTop: 3 }}>
-                      授課教師：{course.instructor_name} · 共 {course.lesson_count} 個單元
+                      授課教師：{course.instructor_name} · {course.lesson_count} 單元 · 已修課 {course.enrolled_count || 0} 人
+                      {course.pending_count > 0 ? ` · 待審核 ${course.pending_count} 人` : ''}
                     </div>
                   </div>
 
-                  <div className="flex-gap">
-                    {onPreviewCourse && (
-                      <button
-                        type="button"
-                        className="btn btn-emerald btn-sm"
-                        onClick={() => onPreviewCourse(course.id)}
-                      >
-                        <Eye size={14} />
-                        試看播放影片
-                      </button>
-                    )}
+                  <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => loadCourseLessons(course.id)}
+                      onClick={() =>
+                        setAccessModal({
+                          id: course.id,
+                          code: course.code,
+                          title_zh_tw: course.title_zh_tw,
+                          allowed_level_codes: course.allowed_level_codes || ['BACH', 'MAST', 'AUD'],
+                          allow_self_apply: Boolean(course.allow_self_apply),
+                          category: course.category || '聖經研究',
+                        })
+                      }
                     >
+                      <Lock size={14} /> 控制修課對象
+                    </button>
+                    {onPreviewCourse && (
+                      <button type="button" className="btn btn-emerald btn-sm" onClick={() => onPreviewCourse(course.id)}>
+                        <Eye size={14} /> 試看播放影片
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => loadCourseLessons(course.id)}>
                       {lessons ? '重新整理單元' : '展開課程單元'}
                     </button>
                     <button
@@ -724,8 +890,7 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                         setDriveParseResult(null);
                       }}
                     >
-                      <Link2 size={14} />
-                      {t('addLessonBtn')}
+                      <Link2 size={14} /> {t('addLessonBtn')}
                     </button>
                   </div>
                 </div>
@@ -748,39 +913,27 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                       >
                         <div>
                           <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 600, fontSize: 14 }}>
-                              {idx + 1}. {pickField(l, 'title')}
-                            </span>
+                            <span style={{ fontWeight: 600, fontSize: 14 }}>{idx + 1}. {pickField(l, 'title')}</span>
                             {l.hls?.ready ? (
                               <span className="badge badge-emerald mono" style={{ fontSize: 11.5 }}>
                                 🔒 AES-128 HLS 已加密 ({l.hls.segmentCount} 段)
                               </span>
                             ) : (
-                              <span className="badge badge-neutral" style={{ fontSize: 11.5 }}>
-                                尚未轉碼 HLS
-                              </span>
+                              <span className="badge badge-neutral" style={{ fontSize: 11.5 }}>尚未轉碼 HLS</span>
                             )}
                           </div>
                           <div className="mono text-muted" style={{ fontSize: 12, marginTop: 3 }}>
                             模式: <strong>{l.video_source_type}</strong> · 片長: {formatDuration(l.duration_seconds)}
                             {l.gdrive_file_id ? ` · Drive ID: ${l.gdrive_file_id}` : ''}
-                            {l.video_url ? ` · URL: ${l.video_url}` : ''}
                           </div>
                         </div>
                         <div className="flex-gap">
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
-                            onClick={() =>
-                              setBindDriveModal({
-                                courseId: course.id,
-                                lesson: l,
-                                driveUrl: l.gdrive_file_id || '',
-                              })
-                            }
+                            onClick={() => setBindDriveModal({ courseId: course.id, lesson: l, driveUrl: l.gdrive_file_id || '' })}
                           >
-                            <Link2 size={13} />
-                            綁定 Drive
+                            <Link2 size={13} /> 綁定 Drive
                           </button>
                           <button
                             type="button"
@@ -789,13 +942,9 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                             onClick={() => handleTranscodeHls(course.id, l.id)}
                           >
                             <ShieldCheck size={13} />
-                            {transcodingId === l.id ? '轉碼加密中…' : l.hls?.ready ? '重新轉碼 HLS' : '轉碼加密 HLS'}
+                            {transcodingId === l.id ? '轉碼中…' : l.hls?.ready ? '重新轉碼 HLS' : '轉碼加密 HLS'}
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => handleDeleteLesson(course.id, l.id)}
-                          >
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeleteLesson(course.id, l.id)}>
                             <Trash2 size={13} />
                           </button>
                         </div>
@@ -809,14 +958,14 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         </div>
       )}
 
-      {/* TAB 4: ASSIGNMENT GRADING CENTER */}
+      {/* TAB 5: GRADING */}
       {activeTab === 'grading' && (
         <div className="card">
           <div className="card-pad flex-between" style={{ flexWrap: 'wrap', gap: 12, borderBottom: '1px solid var(--border-hairline)' }}>
             <div>
               <h3 style={{ fontSize: 17 }}>作業批改與自動學分審核佇列</h3>
               <p className="text-secondary" style={{ fontSize: 13 }}>
-                批改評定「通過」時，系統會即時檢核該生影片觀看比例；若已達門檻，將立即自動核發學分！
+                批改評定「通過」時，系統會依該生學籍（學士／碩士／旁聽）自動檢核並核發學分！
               </p>
             </div>
             <div className="flex-gap">
@@ -845,188 +994,240 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th>學生 / 地區</th>
+                  <th>學生 / 學籍</th>
                   <th>課程</th>
                   <th>影片觀看檢核</th>
-                  <th>繳交內容與附件</th>
+                  <th>繳交內容</th>
                   <th>狀態 / 分數</th>
-                  <th>批改操作</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                {submissions.map((sub) => {
-                  const meta = getCountryMeta(sub.country_code);
-                  return (
-                    <tr key={sub.id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{sub.student_name}</div>
-                        <div className="mono text-muted" style={{ fontSize: 12 }}>
-                          {sub.student_code} · {meta.flag} {sub.level_code}
-                        </div>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{sub.course_code}</div>
-                        <div className="text-muted" style={{ fontSize: 12 }}>
-                          {sub.course_title_zh_tw} ({sub.course_credits} 學分)
-                        </div>
-                      </td>
-                      <td>
-                        <div className="flex-gap">
-                          <span className={`badge mono ${sub.watch_requirement_met ? 'badge-emerald' : 'badge-gold'}`}>
-                            {sub.student_watch_percent}% / {sub.required_watch_percent}%
-                          </span>
-                        </div>
-                        <div className="text-muted" style={{ fontSize: 11.5, marginTop: 3 }}>
-                          {sub.credit_awarded
-                            ? '✓ 已核發學分'
-                            : sub.watch_requirement_met
-                            ? '通過即自動發學分'
-                            : '尚待補齊影片時數'}
-                        </div>
-                      </td>
-                      <td style={{ maxWidth: 300 }}>
-                        <div style={{ fontSize: 13, color: 'var(--ink-primary)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                          {sub.content_text || '（僅上傳附件）'}
-                        </div>
-                        {sub.file_name && (
-                          <a
-                            href={withAuthQuery(`/api/assignments/${sub.id}/download`)}
-                            className="badge badge-navy"
-                            style={{ marginTop: 6 }}
-                          >
-                            <Download size={11} /> {sub.file_name}
-                          </a>
-                        )}
-                      </td>
-                      <td>
-                        <div>
-                          <span
-                            className={`badge ${
-                              sub.status === 'APPROVED'
-                                ? 'badge-emerald'
-                                : sub.status === 'NEEDS_REVISION'
-                                ? 'badge-crimson'
-                                : 'badge-gold'
-                            }`}
-                          >
-                            {t(`status_${sub.status}`)}
-                          </span>
-                        </div>
-                        {sub.score !== null && sub.score !== undefined && (
-                          <div className="mono" style={{ fontSize: 12.5, marginTop: 4, fontWeight: 600 }}>
-                            {sub.score} / 100
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => {
-                            setGradingTarget(sub);
-                            setGradeForm({ score: sub.score ?? 90, feedback: sub.feedback || '' });
-                          }}
-                        >
-                          {sub.status === 'SUBMITTED' ? '進入批改' : '檢視 / 重評'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {submissions.map((sub) => (
+                  <tr key={sub.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{sub.student_name}</div>
+                      <div className="mono text-muted" style={{ fontSize: 12 }}>{sub.student_code} · {sub.level_name_zh_tw}</div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{sub.course_code}</div>
+                      <div className="text-muted" style={{ fontSize: 12 }}>{sub.course_title_zh_tw}</div>
+                    </td>
+                    <td>
+                      <span className={`badge mono ${sub.watch_requirement_met ? 'badge-emerald' : 'badge-gold'}`}>
+                        {sub.student_watch_percent}% / {sub.required_watch_percent}%
+                      </span>
+                    </td>
+                    <td style={{ maxWidth: 280, fontSize: 13 }}>{sub.content_text || '（附件）'}</td>
+                    <td>
+                      <span className={`badge ${sub.status === 'APPROVED' ? 'badge-emerald' : sub.status === 'NEEDS_REVISION' ? 'badge-crimson' : 'badge-gold'}`}>
+                        {t(`status_${sub.status}`)}
+                      </span>
+                      {sub.score !== null && sub.score !== undefined && <div className="mono" style={{ fontSize: 12, marginTop: 4 }}>{sub.score} / 100</div>}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          setGradingTarget(sub);
+                          setGradeForm({ score: sub.score ?? 90, feedback: sub.feedback || '' });
+                        }}
+                      >
+                        {sub.status === 'SUBMITTED' ? '進入批改' : '重評'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* TAB 5: GOOGLE DRIVE CONFIG & CHINA/GLOBAL DEPLOYMENT ARCHITECTURE */}
+      {/* TAB 6: DRIVE & GLOBAL/CHINA GUIDE */}
       {activeTab === 'guide' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Google Drive API Integration Card */}
           <div className="card card-pad">
             <div className="flex-between" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
               <div className="flex-gap">
                 <Server size={20} color="var(--navy)" />
-                <h3 style={{ fontSize: 18 }}>Google Drive API 影片串流設定</h3>
+                <h3 style={{ fontSize: 18 }}>Google Drive API 私人檔案與免費 AES-128 HLS 設定</h3>
               </div>
               <span className={`badge ${overview?.driveStatus?.configured ? 'badge-emerald' : 'badge-gold'}`}>
-                {overview?.driveStatus?.configured
-                  ? `Drive API 已連線 (${overview.driveStatus.source})`
-                  : '目前僅啟用 Embed 模式（尚未設定 Service Account）'}
+                {overview?.driveStatus?.configured ? `Drive API 已連線` : '可貼上 Service Account JSON 啟用'}
               </span>
             </div>
-
-            <p className="text-secondary" style={{ fontSize: 14, marginBottom: 16 }}>
-              本平台同時支援兩種 Google Drive 播放策略：
-              <strong> (1) Google Drive 嵌入模式（gdrive_embed）</strong>免任何金鑰即可播放並以專注學習計時紀錄時數；
-              <strong> (2) Google Drive API 後端代理串流（gdrive_api）</strong>透過以下 Service Account 由伺服器代理 HTTP Range 串流至 HTML5 播放器，實現<strong>防快轉與精準區間覆蓋追蹤</strong>。
-            </p>
-
             <form onSubmit={handleSaveDriveSa} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="form-field">
-                <label className="form-label">貼上 Google Cloud Service Account JSON（將該 Service Account Email 加入您的課程 Drive 資料夾「檢視者」即可）</label>
-                <textarea
-                  className="textarea mono"
-                  style={{ fontSize: 12.5, minHeight: 110 }}
-                  placeholder='{"type":"service_account","client_email":"lms-reader@...iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\n..."}'
-                  value={saJsonInput}
-                  onChange={(e) => setSaJsonInput(e.target.value)}
-                />
-              </div>
-              <div className="flex-gap">
-                <button type="submit" className="btn btn-primary btn-sm">
-                  <ShieldCheck size={15} /> 儲存並啟用 Drive API 串流
-                </button>
+              <textarea
+                className="textarea mono"
+                style={{ fontSize: 12.5 }}
+                placeholder='{"type":"service_account","client_email":"...","private_key":"..."}'
+                value={saJsonInput}
+                onChange={(e) => setSaJsonInput(e.target.value)}
+              />
+              <div>
+                <button type="submit" className="btn btn-primary btn-sm"><ShieldCheck size={15} /> 儲存 Service Account</button>
               </div>
             </form>
           </div>
-
-          {/* Global & China Architecture Blueprint */}
           <div className="card card-pad">
-            <div className="flex-gap" style={{ marginBottom: 14 }}>
-              <Globe size={20} color="var(--navy)" />
-              <h3 style={{ fontSize: 18 }}>全球與未來中國大陸學生連線・遷移與部署架構藍圖</h3>
+            <div className="flex-gap" style={{ marginBottom: 10 }}>
+              <AlertTriangle size={18} color="var(--gold)" />
+              <h3 style={{ fontSize: 17 }}>全球與中國大陸免翻牆部署要點</h3>
             </div>
+            <p className="text-secondary" style={{ fontSize: 14 }}>
+              透過本系統內建的 <code>FFmpeg AES-128 HLS</code> 加密快取，將主機部署於香港 CN2 GIA 節點即可同時服務台灣、北美、杜拜、英國、日本與中國大陸學員，詳細步驟見專案內 <code>docs/GLOBAL_CHINA_ARCHITECTURE.md</code>。
+            </p>
+          </div>
+        </div>
+      )}
 
-            <div className="notice-box" style={{ marginBottom: 18, display: 'flex', gap: 10 }}>
-              <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div>
-                <strong>為什麼未來招收中國大陸學生時不能直接播放 Google Drive？</strong>
-                <div style={{ marginTop: 4 }}>
-                  中國大陸網路環境無法直接連線 <code>drive.google.com</code> 與 <code>googleapis.com</code>；且當大量全球學員同時觀看時，Google Drive 會觸發單檔流量配額限制（Quota Exceeded）。完整詳細手冊已存於專案內的 <code>docs/GLOBAL_CHINA_ARCHITECTURE.md</code>。
+      {/* MODAL: Edit Graduation Conditions for 學士生 / 碩士生 / 旁聽生 */}
+      {editLevelModal && (
+        <div className="modal-backdrop" onClick={() => setEditLevelModal(null)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>編輯畢業條件：{editLevelModal.name_zh_tw} ({editLevelModal.code})</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditLevelModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveLevelGrad} className="form-grid">
+              <div className="form-field">
+                <label className="form-label">畢業所需學分數 *</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={editLevelModal.required_credits}
+                  onChange={(e) => setEditLevelModal({ ...editLevelModal, required_credits: Number(e.target.value) })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">最少完成課程門數</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  min="0"
+                  value={editLevelModal.min_completed_courses}
+                  onChange={(e) => setEditLevelModal({ ...editLevelModal, min_completed_courses: Number(e.target.value) })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">最低累計學習時數（小時，0 表示不限）</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={editLevelModal.min_study_hours}
+                  onChange={(e) => setEditLevelModal({ ...editLevelModal, min_study_hours: Number(e.target.value) })}
+                />
+              </div>
+              <div className="form-field" style={{ justifyContent: 'center', gap: 10 }}>
+                <label className="flex-gap" style={{ cursor: 'pointer', fontSize: 13.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editLevelModal.allow_credit_award)}
+                    onChange={(e) => setEditLevelModal({ ...editLevelModal, allow_credit_award: e.target.checked })}
+                  />
+                  <span>修畢課程核發正式學分（旁聽生可關閉）</span>
+                </label>
+                <label className="flex-gap" style={{ cursor: 'pointer', fontSize: 13.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editLevelModal.require_assignment_pass)}
+                    onChange={(e) => setEditLevelModal({ ...editLevelModal, require_assignment_pass: e.target.checked })}
+                  />
+                  <span>規定須通過課程作業批改</span>
+                </label>
+              </div>
+              <div className="form-field full">
+                <label className="form-label">畢業／結業條件補充說明（將顯示於學生首頁與成績單）</label>
+                <textarea
+                  className="textarea"
+                  value={editLevelModal.graduation_note || ''}
+                  onChange={(e) => setEditLevelModal({ ...editLevelModal, graduation_note: e.target.value })}
+                />
+              </div>
+              <div className="form-field full flex-gap" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setEditLevelModal(null)}>{t('cancelBtn')}</button>
+                <button type="submit" className="btn btn-primary">儲存畢業條件</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Course Access Control */}
+      {accessModal && (
+        <div className="modal-backdrop" onClick={() => setAccessModal(null)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>控制修課對象：{accessModal.code} · {accessModal.title_zh_tw}</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAccessModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAccess} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="form-field">
+                <label className="form-label">允許於課程大廳申請修讀的學籍（未勾選者將顯示鎖定）</label>
+                <div className="flex-gap" style={{ marginTop: 6 }}>
+                  {levels.map((lv) => (
+                    <label
+                      key={lv.code}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        border: '1px solid var(--border-strong)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        background: accessModal.allowed_level_codes.includes(lv.code) ? 'var(--navy-soft)' : '#fff',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={accessModal.allowed_level_codes.includes(lv.code)}
+                        onChange={() =>
+                          setAccessModal({
+                            ...accessModal,
+                            allowed_level_codes: toggleAllowedCode(accessModal.allowed_level_codes, lv.code),
+                          })
+                        }
+                      />
+                      <strong>{lv.name_zh_tw}</strong> ({lv.code})
+                    </label>
+                  ))}
                 </div>
               </div>
-            </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
-              <div style={{ padding: 16, borderRadius: 10, border: '1px solid var(--border-hairline)', background: 'var(--bg-inset)' }}>
-                <span className="badge badge-navy" style={{ marginBottom: 8 }}>階段一（現階段）</span>
-                <h4 style={{ fontSize: 15.5, marginBottom: 6 }}>Google Drive + 後端代理串流</h4>
-                <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>
-                  將主機部署於新加坡／香港／東京（如香港 CN2 GIA 節點），海外學員透過 Drive API 代理串流享受防快轉與精準秒數紀錄；所有前端字體與資源皆已內建化（零 Google Fonts 依賴），中國境內開啟網頁不卡頓。
-                </p>
+              <label className="flex-gap" style={{ cursor: 'pointer', fontSize: 14 }}>
+                <input
+                  type="checkbox"
+                  checked={accessModal.allow_self_apply}
+                  onChange={(e) => setAccessModal({ ...accessModal, allow_self_apply: e.target.checked })}
+                />
+                <span>開放學生於「課程大廳」自行申請選課（關閉則僅限後台直接指派）</span>
+              </label>
+
+              <div className="form-field">
+                <label className="form-label">課程大廳分類標籤</label>
+                <input
+                  className="input"
+                  value={accessModal.category}
+                  onChange={(e) => setAccessModal({ ...accessModal, category: e.target.value })}
+                />
               </div>
 
-              <div style={{ padding: 16, borderRadius: 10, border: '1px solid var(--border-hairline)', background: 'var(--bg-inset)' }}>
-                <span className="badge badge-gold" style={{ marginBottom: 8 }}>階段二（中國學員上線）</span>
-                <h4 style={{ fontSize: 15.5, marginBottom: 6 }}>雙軌影音分發（Geo-DNS 智慧分流）</h4>
-                <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>
-                  以 Google Drive 作為老師上傳的「片源倉庫」，透過自動同步腳本（rclone / Worker）將影片轉碼為 HLS (.m3u8) 同步至：
-                  <strong>海外 → Cloudflare R2 / Bunny Stream</strong>；
-                  <strong>中國大陸 → 阿里雲 VOD / 騰訊雲點播</strong>（若未辦 ICP 備案，優先採用阿里雲香港節點 + 全球加速 GA）。
-                </p>
+              <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setAccessModal(null)}>{t('cancelBtn')}</button>
+                <button type="submit" className="btn btn-primary">儲存修課權限設定</button>
               </div>
-
-              <div style={{ padding: 16, borderRadius: 10, border: '1px solid var(--border-hairline)', background: 'var(--bg-inset)' }}>
-                <span className="badge badge-emerald" style={{ marginBottom: 8 }}>本系統已內建的全球化準備</span>
-                <h4 style={{ fontSize: 15.5, marginBottom: 6 }}>無縫切換片源與零封鎖依賴</h4>
-                <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>
-                  1. 零 Google Fonts / Google OAuth 強制依賴。<br />
-                  2. 影片層已抽象為 <code>gdrive_api</code> / <code>gdrive_embed</code> / <code>direct_url</code>，未來切換阿里雲／R2 僅需替換課程影片 URL。<br />
-                  3. 資料庫層結構標準化，可平滑從 SQLite 升級至 PostgreSQL（Supabase / AWS RDS / 阿里雲 RDS）。
-                </p>
-              </div>
-            </div>
+            </form>
           </div>
         </div>
       )}
@@ -1044,77 +1245,44 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
             <form onSubmit={handleSaveStudent} className="form-grid">
               <div className="form-field">
                 <label className="form-label">學號（留空自動產生）</label>
-                <input
-                  className="input mono"
-                  disabled={studentModal.mode === 'edit'}
-                  value={studentModal.data.student_code || ''}
-                  placeholder="STD-2026-008"
-                  onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, student_code: e.target.value } })}
-                />
+                <input className="input mono" disabled={studentModal.mode === 'edit'} value={studentModal.data.student_code || ''} onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, student_code: e.target.value } })} />
               </div>
               <div className="form-field">
                 <label className="form-label">學生姓名 *</label>
-                <input
-                  className="input"
-                  required
-                  value={studentModal.data.full_name || ''}
-                  onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, full_name: e.target.value } })}
-                />
+                <input className="input" required value={studentModal.data.full_name || ''} onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, full_name: e.target.value } })} />
               </div>
               <div className="form-field">
                 <label className="form-label">登入 Email *</label>
-                <input
-                  className="input"
-                  type="email"
-                  required
-                  disabled={studentModal.mode === 'edit'}
-                  value={studentModal.data.email || ''}
-                  onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, email: e.target.value } })}
-                />
+                <input className="input" type="email" required disabled={studentModal.mode === 'edit'} value={studentModal.data.email || ''} onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, email: e.target.value } })} />
               </div>
               <div className="form-field">
-                <label className="form-label">{studentModal.mode === 'create' ? '初始密碼 *' : '重設密碼（不修改請留空）'}</label>
+                <label className="form-label">{studentModal.mode === 'create' ? '初始密碼 *' : '重設密碼（留空不變更）'}</label>
                 <input
                   className="input"
-                  type="text"
                   required={studentModal.mode === 'create'}
                   value={studentModal.mode === 'create' ? studentModal.data.password : studentModal.data.new_password}
                   onChange={(e) =>
                     setStudentModal({
                       ...studentModal,
-                      data:
-                        studentModal.mode === 'create'
-                          ? { ...studentModal.data, password: e.target.value }
-                          : { ...studentModal.data, new_password: e.target.value },
+                      data: studentModal.mode === 'create'
+                        ? { ...studentModal.data, password: e.target.value }
+                        : { ...studentModal.data, new_password: e.target.value },
                     })
                   }
                 />
               </div>
               <div className="form-field">
-                <label className="form-label">指派學級（Academic Level）*</label>
+                <label className="form-label">學籍身分（學士生／碩士生／旁聽生）*</label>
                 <select
                   className="select"
-                  value={studentModal.data.academic_level_id || 1}
+                  value={studentModal.data.academic_level_id || levels[0]?.id}
                   onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, academic_level_id: Number(e.target.value) } })}
                 >
                   {levels.map((lv) => (
                     <option key={lv.id} value={lv.id}>
-                      {lv.code} · {lv.name_zh_tw} ({lv.required_credits} 學分)
+                      {lv.name_zh_tw} ({lv.code} · 畢業 {lv.required_credits} 學分)
                     </option>
                   ))}
-                </select>
-              </div>
-              <div className="form-field">
-                <label className="form-label">修業狀態</label>
-                <select
-                  className="select"
-                  value={studentModal.data.status || 'active'}
-                  onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, status: e.target.value } })}
-                >
-                  <option value="active">在學中 (Active)</option>
-                  <option value="on_leave">休學中 (On Leave)</option>
-                  <option value="graduated">已畢業 (Graduated)</option>
-                  <option value="suspended">已停用 (Suspended)</option>
                 </select>
               </div>
               <div className="form-field">
@@ -1126,159 +1294,17 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
                     const region = GLOBAL_REGIONS.find((r) => r.code === e.target.value);
                     setStudentModal({
                       ...studentModal,
-                      data: {
-                        ...studentModal.data,
-                        country_code: e.target.value,
-                        timezone: region ? region.defaultTz : studentModal.data.timezone,
-                      },
+                      data: { ...studentModal.data, country_code: e.target.value, timezone: region ? region.defaultTz : studentModal.data.timezone },
                     });
                   }}
                 >
                   {GLOBAL_REGIONS.map((r) => (
-                    <option key={r.code} value={r.code}>
-                      {r.flag} {r.name_zh_tw} ({r.name_en})
-                    </option>
+                    <option key={r.code} value={r.code}>{r.flag} {r.name_zh_tw}</option>
                   ))}
                 </select>
               </div>
-              <div className="form-field">
-                <label className="form-label">{t('timezoneLabel')} (IANA)</label>
-                <input
-                  className="input mono"
-                  value={studentModal.data.timezone || 'Asia/Taipei'}
-                  onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, timezone: e.target.value } })}
-                />
-              </div>
-              {studentModal.mode === 'edit' && (
-                <div className="form-field full">
-                  <label className="form-label">學級異動備註（變更學級時會寫入歷史紀錄）</label>
-                  <input
-                    className="input"
-                    placeholder="例如：完成本級所需學分，審核晉升下一學級"
-                    value={studentModal.data.level_change_reason || ''}
-                    onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, level_change_reason: e.target.value } })}
-                  />
-                </div>
-              )}
-              <div className="form-field full">
-                <label className="form-label">教務備註</label>
-                <input
-                  className="input"
-                  value={studentModal.data.notes || ''}
-                  onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, notes: e.target.value } })}
-                />
-              </div>
               <div className="form-field full flex-gap" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setStudentModal(null)}>
-                  {t('cancelBtn')}
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {t('saveBtn')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: Student Full Transcript */}
-      {transcriptModal && (
-        <div className="modal-backdrop" onClick={() => setTranscriptModal(null)}>
-          <div className="modal-panel" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div>
-                <h3>
-                  {transcriptModal.student.full_name} ({transcriptModal.student.student_code})
-                </h3>
-                <div className="text-muted" style={{ fontSize: 13 }}>
-                  {transcriptModal.student.level_code} · {transcriptModal.student.level_name_zh_tw} ·{' '}
-                  {transcriptModal.student.timezone}
-                </div>
-              </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTranscriptModal(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>課程</th>
-                    <th>影片觀看 %</th>
-                    <th>學習總時數</th>
-                    <th>作業狀態</th>
-                    <th>學分</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {transcriptModal.records.map((r) => (
-                    <tr key={r.courseId}>
-                      <td>
-                        <strong>{r.code}</strong> · {r.title_zh_tw}
-                      </td>
-                      <td className="mono">{r.courseWatchPercent}%</td>
-                      <td className="mono">{formatDuration(r.totalStudySeconds)}</td>
-                      <td>
-                        <span className={`badge ${r.assignmentStatus === 'APPROVED' ? 'badge-emerald' : 'badge-neutral'}`}>
-                          {t(`status_${r.assignmentStatus}`)}
-                        </span>
-                      </td>
-                      <td>
-                        {r.creditAwarded ? (
-                          <span className="badge badge-emerald mono">+{r.creditsEarned}</span>
-                        ) : (
-                          <span className="mono text-muted">0 / {r.credits}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {transcriptModal.levelHistory?.length > 0 && (
-              <div style={{ marginTop: 18 }}>
-                <h4 style={{ fontSize: 14, marginBottom: 8 }}>學級異動歷程</h4>
-                {transcriptModal.levelHistory.map((h) => (
-                  <div key={h.id} style={{ fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--border-hairline)' }}>
-                    <strong>{h.from_level_name || '初始'}</strong> → <strong>{h.to_level_name}</strong> ({h.reason}) ·{' '}
-                    <span className="mono text-muted">{formatDateTimeInTz(h.changed_at, user?.timezone, lang)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: Add Academic Level */}
-      {levelModal && (
-        <div className="modal-backdrop" onClick={() => setLevelModal(false)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>新增學級（Academic Level）</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLevelModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveLevel} className="form-grid">
-              <div className="form-field">
-                <label className="form-label">學級代碼 *</label>
-                <input className="input mono" required placeholder="L6" value={newLevel.code} onChange={(e) => setNewLevel({ ...newLevel, code: e.target.value })} />
-              </div>
-              <div className="form-field">
-                <label className="form-label">所需學分門檻 *</label>
-                <input className="input" type="number" required value={newLevel.required_credits} onChange={(e) => setNewLevel({ ...newLevel, required_credits: Number(e.target.value) })} />
-              </div>
-              <div className="form-field">
-                <label className="form-label">繁體中文名稱 *</label>
-                <input className="input" required placeholder="博士班研究級" value={newLevel.name_zh_tw} onChange={(e) => setNewLevel({ ...newLevel, name_zh_tw: e.target.value })} />
-              </div>
-              <div className="form-field">
-                <label className="form-label">English Name</label>
-                <input className="input" placeholder="Doctoral Level" value={newLevel.name_en} onChange={(e) => setNewLevel({ ...newLevel, name_en: e.target.value })} />
-              </div>
-              <div className="form-field full flex-gap" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setLevelModal(false)}>{t('cancelBtn')}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setStudentModal(null)}>{t('cancelBtn')}</button>
                 <button type="submit" className="btn btn-primary">{t('saveBtn')}</button>
               </div>
             </form>
@@ -1286,48 +1312,86 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         </div>
       )}
 
+      {/* MODAL: Student Transcript */}
+      {transcriptModal && (
+        <div className="modal-backdrop" onClick={() => setTranscriptModal(null)}>
+          <div className="modal-panel" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>{transcriptModal.student.full_name} ({transcriptModal.student.student_code})</h3>
+                <div className="text-muted" style={{ fontSize: 13 }}>
+                  {transcriptModal.student.level_name_zh_tw} · 畢業學分 {transcriptModal.graduation?.earnedCredits}/{transcriptModal.graduation?.requiredCredits}
+                </div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTranscriptModal(null)}><X size={18} /></button>
+            </div>
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>課程</th><th>修課權限</th><th>觀看 %</th><th>作業</th><th>學分</th></tr></thead>
+                <tbody>
+                  {transcriptModal.records.map((r) => (
+                    <tr key={r.courseId}>
+                      <td><strong>{r.code}</strong> · {r.title_zh_tw}</td>
+                      <td><span className={`badge ${r.enrollmentStatus === 'ENROLLED' ? 'badge-emerald' : 'badge-neutral'}`}>{r.enrollmentStatus}</span></td>
+                      <td className="mono">{r.courseWatchPercent}%</td>
+                      <td>{t(`status_${r.assignmentStatus}`)}</td>
+                      <td className="mono">{r.creditAwarded ? `+${r.creditsEarned}` : `0 / ${r.credits}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: Create Course */}
       {courseModal && (
-        <div className="modal-backdrop" onClick={() => setCourseModal(false)}>
+        <div className="modal-backdrop" onClick={() => setCourseModal(null)}>
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>建立新課程</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCourseModal(false)}>
-                <X size={18} />
-              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCourseModal(null)}><X size={18} /></button>
             </div>
             <form onSubmit={handleSaveCourse} className="form-grid">
               <div className="form-field">
                 <label className="form-label">課程代碼 *</label>
-                <input className="input mono" required placeholder="HIS-210" value={newCourse.code} onChange={(e) => setNewCourse({ ...newCourse, code: e.target.value })} />
+                <input className="input mono" required placeholder="COR-201" value={newCourse.code} onChange={(e) => setNewCourse({ ...newCourse, code: e.target.value })} />
               </div>
               <div className="form-field">
-                <label className="form-label">授課教師 *</label>
-                <input className="input" required value={newCourse.instructor_name} onChange={(e) => setNewCourse({ ...newCourse, instructor_name: e.target.value })} />
+                <label className="form-label">課程分類</label>
+                <input className="input" value={newCourse.category} onChange={(e) => setNewCourse({ ...newCourse, category: e.target.value })} />
               </div>
               <div className="form-field full">
-                <label className="form-label">課程名稱（繁體中文）*</label>
+                <label className="form-label">課程名稱 *</label>
                 <input className="input" required value={newCourse.title_zh_tw} onChange={(e) => setNewCourse({ ...newCourse, title_zh_tw: e.target.value })} />
-              </div>
-              <div className="form-field full">
-                <label className="form-label">Course Title (English)</label>
-                <input className="input" value={newCourse.title_en} onChange={(e) => setNewCourse({ ...newCourse, title_en: e.target.value })} />
               </div>
               <div className="form-field">
                 <label className="form-label">學分數</label>
                 <input className="input" type="number" step="0.5" value={newCourse.credits} onChange={(e) => setNewCourse({ ...newCourse, credits: Number(e.target.value) })} />
               </div>
               <div className="form-field">
-                <label className="form-label">影片達標門檻 (%)</label>
-                <input className="input" type="number" min="10" max="100" value={newCourse.required_watch_percent} onChange={(e) => setNewCourse({ ...newCourse, required_watch_percent: Number(e.target.value) })} />
+                <label className="form-label">影片觀看門檻 (%)</label>
+                <input className="input" type="number" value={newCourse.required_watch_percent} onChange={(e) => setNewCourse({ ...newCourse, required_watch_percent: Number(e.target.value) })} />
+              </div>
+              <div className="form-field full">
+                <label className="form-label">開放修讀學籍</label>
+                <div className="flex-gap">
+                  {levels.map((lv) => (
+                    <label key={lv.code} className="flex-gap" style={{ cursor: 'pointer', fontSize: 13.5 }}>
+                      <input
+                        type="checkbox"
+                        checked={newCourse.allowed_level_codes.includes(lv.code)}
+                        onChange={() => setNewCourse({ ...newCourse, allowed_level_codes: toggleAllowedCode(newCourse.allowed_level_codes, lv.code) })}
+                      />
+                      {lv.name_zh_tw}
+                    </label>
+                  ))}
+                </div>
               </div>
               <div className="form-field full">
                 <label className="form-label">課程簡介</label>
                 <textarea className="textarea" value={newCourse.description_zh_tw} onChange={(e) => setNewCourse({ ...newCourse, description_zh_tw: e.target.value })} />
-              </div>
-              <div className="form-field full">
-                <label className="form-label">課程作業題目與要求</label>
-                <textarea className="textarea" value={newCourse.assignment_prompt} onChange={(e) => setNewCourse({ ...newCourse, assignment_prompt: e.target.value })} />
               </div>
               <div className="form-field full flex-gap" style={{ justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setCourseModal(false)}>{t('cancelBtn')}</button>
@@ -1338,88 +1402,61 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         </div>
       )}
 
-      {/* MODAL: Add Lesson & Google Drive Link */}
+      {/* MODAL: Add Lesson */}
       {lessonModal && (
         <div className="modal-backdrop" onClick={() => setLessonModal(null)}>
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>新增單元・串接 Google Drive 影片 ({lessonModal.code})</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLessonModal(null)}>
-                <X size={18} />
-              </button>
+              <h3>新增單元・串接 Google Drive ({lessonModal.code})</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLessonModal(null)}><X size={18} /></button>
             </div>
             <form onSubmit={handleSaveLesson} className="form-grid">
               <div className="form-field full">
-                <label className="form-label">單元名稱（繁體中文）*</label>
+                <label className="form-label">單元名稱 *</label>
                 <input className="input" required value={newLesson.title_zh_tw} onChange={(e) => setNewLesson({ ...newLesson, title_zh_tw: e.target.value })} />
               </div>
               <div className="form-field">
-                <label className="form-label">影片串流來源模式</label>
-                <select
-                  className="select"
-                  value={newLesson.video_source_type}
-                  onChange={(e) => setNewLesson({ ...newLesson, video_source_type: e.target.value })}
-                >
-                  <option value="gdrive_embed">Google Drive 嵌入播放（免金鑰・專注計時）</option>
-                  <option value="gdrive_api">Google Drive API 代理串流（防快轉精準追蹤）</option>
-                  <option value="direct_url">外部 MP4 / 阿里雲 OSS / Cloudflare R2 網址</option>
-                  <option value="demo_local">內建示範教學影片（測試用）</option>
-                  <option value="none">純文字閱讀教材（無影片）</option>
+                <label className="form-label">影片模式</label>
+                <select className="select" value={newLesson.video_source_type} onChange={(e) => setNewLesson({ ...newLesson, video_source_type: e.target.value })}>
+                  <option value="gdrive_api">Google Drive API（轉加密 HLS）</option>
+                  <option value="gdrive_embed">Google Drive 嵌入</option>
+                  <option value="demo_local">內建測試片</option>
                 </select>
               </div>
               <div className="form-field">
                 <label className="form-label">預估片長（秒）</label>
                 <input className="input mono" type="number" value={newLesson.duration_seconds} onChange={(e) => setNewLesson({ ...newLesson, duration_seconds: Number(e.target.value) })} />
               </div>
-
-              {(newLesson.video_source_type === 'gdrive_embed' || newLesson.video_source_type === 'gdrive_api') && (
-                <div className="form-field full">
-                  <label className="form-label">貼上 Google Drive 分享連結或 File ID</label>
-                  <div className="flex-gap">
-                    <input
-                      className="input mono"
-                      placeholder="https://drive.google.com/file/d/1AbC.../view?usp=sharing"
-                      value={newLesson.gdrive_url}
-                      onChange={(e) => setNewLesson({ ...newLesson, gdrive_url: e.target.value })}
-                    />
-                    <button type="button" className="btn btn-secondary" onClick={handleParseDrive}>
-                      {t('parseDriveBtn')}
-                    </button>
-                  </div>
-                  {driveParseResult && (
-                    <div className="alert-emerald" style={{ marginTop: 8, fontSize: 13 }}>
-                      已解析 File ID: <strong className="mono">{driveParseResult.fileId}</strong>
-                      {driveParseResult.meta?.name ? ` · 檔名：${driveParseResult.meta.name}` : ''}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {newLesson.video_source_type === 'direct_url' && (
-                <div className="form-field full">
-                  <label className="form-label">直連 MP4 / CDN 影片網址（未來中國區阿里雲／全球 R2 可直接填寫）</label>
-                  <input
-                    className="input mono"
-                    placeholder="https://cdn.example.com/courses/glb101-lec1.mp4"
-                    value={newLesson.video_url}
-                    onChange={(e) => setNewLesson({ ...newLesson, video_url: e.target.value })}
-                  />
-                </div>
-              )}
-
               <div className="form-field full">
-                <label className="form-label">課程精讀教材（支援 Markdown，將自動紀錄學生閱讀時數）</label>
-                <textarea
-                  className="textarea"
-                  placeholder="### 單元重點摘要..."
-                  value={newLesson.reading_content}
-                  onChange={(e) => setNewLesson({ ...newLesson, reading_content: e.target.value })}
-                />
+                <label className="form-label">Google Drive 連結或 File ID</label>
+                <div className="flex-gap">
+                  <input className="input mono" value={newLesson.gdrive_url} onChange={(e) => setNewLesson({ ...newLesson, gdrive_url: e.target.value })} />
+                  <button type="button" className="btn btn-secondary" onClick={handleParseDrive}>{t('parseDriveBtn')}</button>
+                </div>
+                {driveParseResult && <div className="alert-emerald" style={{ marginTop: 8 }}>已解析：{driveParseResult.fileId}</div>}
               </div>
-
               <div className="form-field full flex-gap" style={{ justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setLessonModal(null)}>{t('cancelBtn')}</button>
                 <button type="submit" className="btn btn-primary">{t('saveBtn')}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Bind Drive */}
+      {bindDriveModal && (
+        <div className="modal-backdrop" onClick={() => setBindDriveModal(null)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>綁定 Google Drive：{bindDriveModal.lesson.title_zh_tw}</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBindDriveModal(null)}><X size={18} /></button>
+            </div>
+            <form onSubmit={handleBindDriveSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <input className="input mono" required placeholder="https://drive.google.com/file/d/..." value={bindDriveModal.driveUrl} onChange={(e) => setBindDriveModal({ ...bindDriveModal, driveUrl: e.target.value })} />
+              <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setBindDriveModal(null)}>{t('cancelBtn')}</button>
+                <button type="submit" className="btn btn-primary">儲存</button>
               </div>
             </form>
           </div>
@@ -1431,115 +1468,26 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
         <div className="modal-backdrop" onClick={() => setGradingTarget(null)}>
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <div>
-                <h3>作業批改：{gradingTarget.student_name}</h3>
-                <div className="text-muted" style={{ fontSize: 13 }}>
-                  {gradingTarget.course_code} · {gradingTarget.course_title_zh_tw} (v{gradingTarget.version})
-                </div>
-              </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGradingTarget(null)}>
-                <X size={18} />
-              </button>
+              <h3>作業批改：{gradingTarget.student_name} ({gradingTarget.course_code})</h3>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGradingTarget(null)}><X size={18} /></button>
             </div>
-
-            <div className="notice-box" style={{ marginBottom: 14 }}>
-              該生本課程影片觀看覆蓋率：<strong>{gradingTarget.student_watch_percent}%</strong>（達標門檻 {gradingTarget.required_watch_percent}%）。
-              {gradingTarget.watch_requirement_met
-                ? ' 影片已達標！按下「評定通過」後系統將立即自動核發學分。'
-                : ' 影片尚未達標；評定通過後，待學生補齊觀看時數即會自動核發學分。'}
-            </div>
-
-            <div
-              style={{
-                padding: 14,
-                background: 'var(--bg-inset)',
-                borderRadius: 8,
-                border: '1px solid var(--border-hairline)',
-                marginBottom: 16,
-                whiteSpace: 'pre-wrap',
-                maxHeight: 220,
-                overflowY: 'auto',
-              }}
-            >
+            <div style={{ padding: 12, background: 'var(--bg-inset)', borderRadius: 8, marginBottom: 14, whiteSpace: 'pre-wrap' }}>
               {gradingTarget.content_text || '（無文字作答）'}
             </div>
-
-            {gradingTarget.file_name && (
-              <div style={{ marginBottom: 16 }}>
-                <a href={withAuthQuery(`/api/assignments/${gradingTarget.id}/download`)} className="btn btn-secondary btn-sm">
-                  <Download size={14} /> 下載學生附件：{gradingTarget.file_name}
-                </a>
-              </div>
-            )}
-
-            <div className="form-grid" style={{ marginBottom: 18 }}>
+            <div className="form-grid" style={{ marginBottom: 16 }}>
               <div className="form-field">
                 <label className="form-label">評分 (0 - 100)</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={gradeForm.score}
-                  onChange={(e) => setGradeForm({ ...gradeForm, score: Number(e.target.value) })}
-                />
+                <input className="input mono" type="number" value={gradeForm.score} onChange={(e) => setGradeForm({ ...gradeForm, score: Number(e.target.value) })} />
               </div>
               <div className="form-field full">
-                <label className="form-label">教師評語與建議</label>
-                <textarea
-                  className="textarea"
-                  value={gradeForm.feedback}
-                  onChange={(e) => setGradeForm({ ...gradeForm, feedback: e.target.value })}
-                  placeholder="輸入具體回饋評語，學生將立即在課程頁看到…"
-                />
+                <label className="form-label">教師評語</label>
+                <textarea className="textarea" value={gradeForm.feedback} onChange={(e) => setGradeForm({ ...gradeForm, feedback: e.target.value })} />
               </div>
             </div>
-
-            <div className="flex-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-              <button type="button" className="btn btn-danger" onClick={() => handleGradeSubmit('NEEDS_REVISION')}>
-                {t('reviseBtn')}
-              </button>
-              <button type="button" className="btn btn-emerald" onClick={() => handleGradeSubmit('APPROVED')}>
-                <CheckCircle2 size={16} />
-                {t('approveBtn')}
-              </button>
+            <div className="flex-between">
+              <button type="button" className="btn btn-danger" onClick={() => handleGradeSubmit('NEEDS_REVISION')}>{t('reviseBtn')}</button>
+              <button type="button" className="btn btn-emerald" onClick={() => handleGradeSubmit('APPROVED')}><CheckCircle2 size={16} /> {t('approveBtn')}</button>
             </div>
-          </div>
-        </div>
-      )}
-      {/* MODAL: Bind Private Google Drive File to Existing Lesson */}
-      {bindDriveModal && (
-        <div className="modal-backdrop" onClick={() => setBindDriveModal(null)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>綁定私人 Google Drive 影片：{bindDriveModal.lesson.title_zh_tw}</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBindDriveModal(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleBindDriveSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="notice-box">
-                貼上 Google Drive 檔案分享連結或 File ID（影片可保持「完全受限制／私人」，只需共用給本系統 Service Account）。綁定後按下「轉碼加密 HLS」即可自動轉成防下載加密分片！
-              </div>
-              <div className="form-field">
-                <label className="form-label">Google Drive 連結或 File ID *</label>
-                <input
-                  className="input mono"
-                  required
-                  placeholder="https://drive.google.com/file/d/1AbC.../view"
-                  value={bindDriveModal.driveUrl}
-                  onChange={(e) => setBindDriveModal({ ...bindDriveModal, driveUrl: e.target.value })}
-                />
-              </div>
-              <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setBindDriveModal(null)}>
-                  {t('cancelBtn')}
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  儲存 Drive 連結
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

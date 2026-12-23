@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Globe, LogOut, Award, Shield, BookOpen } from 'lucide-react';
+import { Globe, LogOut, Award, Shield, BookOpen, Compass } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { formatLocalClock, getCountryMeta } from '../utils/timezone.js';
 import { apiFetch } from '../utils/api.js';
@@ -56,6 +56,14 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
         <nav className="nav-controls">
           {user && user.role === 'student' && (
             <>
+              <button
+                type="button"
+                className={`btn btn-sm ${currentView === 'hall' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => onNavigate('hall')}
+              >
+                <Compass size={15} />
+                課程大廳
+              </button>
               <button
                 type="button"
                 className={`btn btn-sm ${currentView === 'dashboard' ? 'btn-primary' : 'btn-ghost'}`}

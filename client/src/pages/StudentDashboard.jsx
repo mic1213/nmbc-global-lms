@@ -1,10 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Clock, BookOpen, CheckCircle2, ArrowRight, GraduationCap, FileCheck2 } from 'lucide-react';
+import {
+  Award,
+  BookOpen,
+  CheckCircle2,
+  ArrowRight,
+  GraduationCap,
+  FileCheck2,
+  Compass,
+  Clock,
+} from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
 import { formatDateTimeInTz, formatDuration, getCountryMeta, getCountryName } from '../utils/timezone.js';
 
-export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenCourse }) {
+export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenCourse, onOpenHall }) {
   const { lang, t, pickField } = useI18n();
   const [courses, setCourses] = useState([]);
   const [transcript, setTranscript] = useState(null);
@@ -27,20 +36,38 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
     };
   }, [viewMode]);
 
+  const enrolledCourses = courses.filter((c) => c.can_enter);
+  const pendingApplications = courses.filter((c) => c.enrollment?.status === 'PENDING');
+
   const summary = transcript?.summary || {
     totalEarnedCredits: 0,
-    requiredLevelCredits: user?.level_required_credits || 12,
+    requiredLevelCredits: user?.level_required_credits || 0,
     totalWatchSeconds: 0,
     totalReadingSeconds: 0,
     totalStudySeconds: 0,
     completedCourses: 0,
-    totalCourses: courses.length,
+    totalCourses: enrolledCourses.length,
   };
 
-  const levelPct = Math.min(
-    100,
-    Math.round((summary.totalEarnedCredits / Math.max(1, summary.requiredLevelCredits)) * 100)
-  );
+  const grad = transcript?.graduation || {
+    requiredCredits: Number(user?.level_required_credits || 0),
+    minCompletedCourses: Number(user?.level_min_completed_courses || 0),
+    minStudyHours: Number(user?.level_min_study_hours || 0),
+    allowCreditAward: user?.level_allow_credit_award !== 0,
+    graduationNote: user?.level_graduation_note || '',
+    earnedCredits: summary.totalEarnedCredits,
+    completedCourses: summary.completedCourses,
+    totalStudyHours: Number((summary.totalStudySeconds / 3600).toFixed(1)),
+    eligible: false,
+  };
+
+  const creditPct =
+    grad.requiredCredits > 0
+      ? Math.min(100, Math.round((grad.earnedCredits / grad.requiredCredits) * 100))
+      : grad.minStudyHours > 0
+      ? Math.min(100, Math.round((grad.totalStudyHours / grad.minStudyHours) * 100))
+      : 100;
+
   const country = getCountryMeta(user?.country_code);
   const levelName =
     lang === 'en'
@@ -61,7 +88,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
 
   return (
     <div className="container main-content">
-      {/* Academic Standing Header */}
+      {/* Academic Standing & Dynamic Graduation Conditions Banner */}
       <section className="card card-pad" style={{ marginBottom: 24 }}>
         <div className="flex-between" style={{ flexWrap: 'wrap', gap: 16 }}>
           <div>
@@ -73,7 +100,11 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
               <span className="badge badge-neutral">
                 {country.flag} {getCountryName(user?.country_code, lang)} ({user?.timezone})
               </span>
-              <span className="badge badge-emerald">{t(`status_${user?.status || 'active'}`)}</span>
+              {grad.eligible ? (
+                <span className="badge badge-emerald">🎓 已達畢業／結業資格</span>
+              ) : (
+                <span className="badge badge-gold">{grad.allowCreditAward ? '修業進度追蹤中' : '旁聽時數修業中'}</span>
+              )}
             </div>
             <h1 className="section-title">
               {user?.full_name}
@@ -83,34 +114,72 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
             </h1>
           </div>
 
-          <div style={{ minWidth: 260 }}>
+          <div style={{ minWidth: 280 }}>
             <div className="flex-between" style={{ fontSize: 13, marginBottom: 6 }}>
-              <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>{t('earnedCredits')}</span>
+              <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                {grad.allowCreditAward ? '畢業學分進度' : '旁聽結業時數進度'}
+              </span>
               <span className="mono" style={{ fontWeight: 700, color: 'var(--navy)' }}>
-                {summary.totalEarnedCredits} / {summary.requiredLevelCredits} {t('creditsUnit')} ({levelPct}%)
+                {grad.allowCreditAward
+                  ? `${grad.earnedCredits} / ${grad.requiredCredits} 學分 (${creditPct}%)`
+                  : `${grad.totalStudyHours}h / ${grad.minStudyHours}h (${creditPct}%)`}
               </span>
             </div>
             <div className="progress-track" style={{ height: 10 }}>
-              <div className="progress-fill gold" style={{ width: `${levelPct}%` }} />
+              <div className={`progress-fill ${grad.eligible ? 'emerald' : 'gold'}`} style={{ width: `${creditPct}%` }} />
             </div>
           </div>
+        </div>
+
+        {/* Graduation Conditions Summary Bar (Admin-Configurable) */}
+        <div
+          style={{
+            marginTop: 16,
+            paddingTop: 14,
+            borderTop: '1px solid var(--border-hairline)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 12,
+            alignItems: 'center',
+            fontSize: 13,
+          }}
+        >
+          <strong style={{ color: 'var(--navy)' }}>本學籍畢業／結業條件：</strong>
+          {grad.allowCreditAward ? (
+            <span className={`badge mono ${grad.creditsMet ? 'badge-emerald' : 'badge-neutral'}`}>
+              {grad.creditsMet ? '✓' : '○'} 學分 {grad.earnedCredits}/{grad.requiredCredits}
+            </span>
+          ) : (
+            <span className="badge badge-neutral">旁聽學籍（不計學位學分）</span>
+          )}
+          {grad.minCompletedCourses > 0 && (
+            <span className={`badge mono ${grad.coursesMet ? 'badge-emerald' : 'badge-neutral'}`}>
+              {grad.coursesMet ? '✓' : '○'} 完課門數 {grad.completedCourses}/{grad.minCompletedCourses}
+            </span>
+          )}
+          {grad.minStudyHours > 0 && (
+            <span className={`badge mono ${grad.hoursMet ? 'badge-emerald' : 'badge-neutral'}`}>
+              {grad.hoursMet ? '✓' : '○'} 累計時數 {grad.totalStudyHours}h/{grad.minStudyHours}h
+            </span>
+          )}
+          {grad.graduationNote && <span className="text-secondary">{grad.graduationNote}</span>}
         </div>
       </section>
 
       {/* KPI Row */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">{t('academicLevel')}</div>
-          <div className="kpi-value">{user?.level_code || 'L1'}</div>
-          <div className="kpi-sub">{levelName}</div>
+          <div className="kpi-label">學籍身分</div>
+          <div className="kpi-value" style={{ fontSize: 24 }}>{levelName}</div>
+          <div className="kpi-sub mono">{user?.level_code}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">{t('earnedCredits')}</div>
           <div className="kpi-value" style={{ color: 'var(--gold)' }}>
-            {summary.totalEarnedCredits}
+            {grad.allowCreditAward ? summary.totalEarnedCredits : '旁聽'}
           </div>
           <div className="kpi-sub">
-            {t('requiredCredits')}: {summary.requiredLevelCredits} {t('creditsUnit')}
+            {grad.allowCreditAward ? `畢業門檻：${grad.requiredCredits} 學分` : '旁聽紀錄修業時數'}
           </div>
         </div>
         <div className="kpi-card">
@@ -122,11 +191,13 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">{t('completedCourses')}</div>
+          <div className="kpi-label">已核准修讀課程</div>
           <div className="kpi-value" style={{ color: 'var(--emerald)' }}>
-            {summary.completedCourses} / {summary.totalCourses}
+            {enrolledCourses.length} 門
           </div>
-          <div className="kpi-sub">{t('creditAwarded')}</div>
+          <div className="kpi-sub">
+            {pendingApplications.length > 0 ? `尚有 ${pendingApplications.length} 門選課審核中` : '可至課程大廳申請加選'}
+          </div>
         </div>
       </div>
 
@@ -138,7 +209,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                 {t('transcript')}
               </h2>
               <p className="section-subtitle">
-                即時統計您的影片觀看覆蓋率、閱讀時數、作業審查與自動核發學分紀錄
+                即時統計您的影片觀看覆蓋率、閱讀時數、作業審查與畢業學分條件檢核
               </p>
             </div>
           </div>
@@ -193,7 +264,9 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                       </span>
                     </td>
                     <td>
-                      {rec.creditAwarded ? (
+                      {!rec.allowCreditAward ? (
+                        <span className="badge badge-neutral">旁聽不計分</span>
+                      ) : rec.creditAwarded ? (
                         <span className="badge badge-emerald mono">
                           <Award size={12} /> +{rec.creditsEarned}
                         </span>
@@ -209,144 +282,148 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
               </tbody>
             </table>
           </div>
-
-          {transcript?.levelHistory?.length > 0 && (
-            <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border-hairline)' }}>
-              <h3 style={{ fontSize: 16, marginBottom: 10 }}>學級異動紀錄 / Academic Level History</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {transcript.levelHistory.map((h) => (
-                  <div
-                    key={h.id}
-                    style={{
-                      padding: '10px 14px',
-                      background: 'var(--bg-inset)',
-                      borderRadius: 8,
-                      fontSize: 13.5,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 8,
-                    }}
-                  >
-                    <span>
-                      <strong>{h.from_name_zh_tw || '初始註冊'}</strong> → <strong>{h.to_name_zh_tw}</strong> · {h.reason}
-                    </span>
-                    <span className="mono text-muted" style={{ fontSize: 12.5 }}>
-                      {formatDateTimeInTz(h.changed_at, user?.timezone, lang)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </section>
       ) : (
-        /* Courses Grid */
+        /* Enrolled Courses Grid */
         <section>
           <div className="section-header">
             <div>
-              <h2 className="section-title">{t('myCourses')}</h2>
-              <p className="section-subtitle">
-                {t('thresholdHint', { pct: 80 })}
-              </p>
+              <h2 className="section-title">{t('myCourses')}（已核准修讀）</h2>
+              <p className="section-subtitle">{t('thresholdHint', { pct: 80 })}</p>
             </div>
+            {onOpenHall && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={onOpenHall}>
+                <Compass size={15} />
+                前往課程大廳探索與申請選課
+              </button>
+            )}
           </div>
 
-          <div className="course-grid">
-            {courses.map((course) => {
-              const prog = course.progress || {};
-              const awarded = Boolean(prog.creditAwarded);
-              const watchPct = prog.courseWatchPercent || 0;
-              const assignStatus = prog.assignmentStatus || 'NOT_SUBMITTED';
+          {pendingApplications.length > 0 && (
+            <div className="notice-box" style={{ marginBottom: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <span className="flex-gap">
+                <Clock size={15} />
+                您有 <strong>{pendingApplications.length}</strong> 門課程的選課申請正在等待教務處審核：{pendingApplications.map((c) => c.code).join('、')}
+              </span>
+              {onOpenHall && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenHall}>
+                  查看申請進度
+                </button>
+              )}
+            </div>
+          )}
 
-              return (
-                <article key={course.id} className="course-card">
-                  <div className="course-cover-wrap">
-                    <img src={course.cover_image || '/covers/cover-1.svg'} alt={pickField(course, 'title')} />
-                    <div className="course-cover-badges">
-                      <span className="badge mono" style={{ background: 'rgba(16,34,59,0.86)', color: '#f3dfb8' }}>
-                        {course.code}
-                      </span>
-                      {awarded ? (
-                        <span className="badge badge-emerald">
-                          <CheckCircle2 size={12} />
-                          {t('creditAwarded')} (+{course.credits})
-                        </span>
-                      ) : (
-                        <span className="badge badge-gold">
-                          <Award size={12} />
-                          {course.credits} {t('creditsUnit')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+          {enrolledCourses.length === 0 ? (
+            <div className="card card-pad" style={{ textAlign: 'center', padding: '42px 24px' }}>
+              <h3 style={{ marginBottom: 8 }}>您目前尚未有已核准的修讀課程</h3>
+              <p className="text-secondary" style={{ marginBottom: 16 }}>
+                請前往「課程大廳」瀏覽學院開設課程並送出選課申請，或等待教務處配課。
+              </p>
+              {onOpenHall && (
+                <button type="button" className="btn btn-primary" onClick={onOpenHall}>
+                  <Compass size={16} /> 前往課程大廳
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="course-grid">
+              {enrolledCourses.map((course) => {
+                const prog = course.progress || {};
+                const awarded = Boolean(prog.creditAwarded);
+                const watchPct = prog.courseWatchPercent || 0;
+                const assignStatus = prog.assignmentStatus || 'NOT_SUBMITTED';
 
-                  <div className="course-body">
-                    <div>
-                      <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 18, lineHeight: 1.35 }}>
-                        {pickField(course, 'title')}
-                      </h3>
-                      <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
-                        {course.instructor_name} · {course.lesson_count} 單元
+                return (
+                  <article key={course.id} className="course-card">
+                    <div className="course-cover-wrap">
+                      <img src={course.cover_image || '/covers/cover-1.svg'} alt={pickField(course, 'title')} />
+                      <div className="course-cover-badges">
+                        <span className="badge mono" style={{ background: 'rgba(16,34,59,0.86)', color: '#f3dfb8' }}>
+                          {course.code}
+                        </span>
+                        {!prog.allowCreditAward ? (
+                          <span className="badge badge-neutral">旁聽修讀</span>
+                        ) : awarded ? (
+                          <span className="badge badge-emerald">
+                            <CheckCircle2 size={12} />
+                            {t('creditAwarded')} (+{course.credits})
+                          </span>
+                        ) : (
+                          <span className="badge badge-gold">
+                            <Award size={12} />
+                            {course.credits} {t('creditsUnit')}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1 }}>
-                      {pickField(course, 'description')}
-                    </p>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border-hairline)' }}>
+                    <div className="course-body">
                       <div>
-                        <div className="flex-between" style={{ fontSize: 12.5, marginBottom: 4 }}>
-                          <span className="text-secondary">{t('watchProgress')}</span>
-                          <span className="mono" style={{ fontWeight: 600 }}>
-                            {watchPct}% / {course.required_watch_percent}%
+                        <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 18, lineHeight: 1.35 }}>
+                          {pickField(course, 'title')}
+                        </h3>
+                        <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
+                          {course.instructor_name} · {course.lesson_count} 單元
+                        </div>
+                      </div>
+
+                      <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1 }}>
+                        {pickField(course, 'description')}
+                      </p>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border-hairline)' }}>
+                        <div>
+                          <div className="flex-between" style={{ fontSize: 12.5, marginBottom: 4 }}>
+                            <span className="text-secondary">{t('watchProgress')}</span>
+                            <span className="mono" style={{ fontWeight: 600 }}>
+                              {watchPct}% / {course.required_watch_percent}%
+                            </span>
+                          </div>
+                          <div className="progress-track">
+                            <div
+                              className={`progress-fill ${prog.watchRequirementMet ? 'emerald' : ''}`}
+                              style={{ width: `${watchPct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex-between" style={{ fontSize: 12.5 }}>
+                          <span className="flex-gap text-secondary">
+                            <FileCheck2 size={14} />
+                            {t('assignmentStatus')}
+                          </span>
+                          <span
+                            className={`badge ${
+                              assignStatus === 'APPROVED'
+                                ? 'badge-emerald'
+                                : assignStatus === 'SUBMITTED'
+                                ? 'badge-gold'
+                                : assignStatus === 'NEEDS_REVISION'
+                                ? 'badge-crimson'
+                                : 'badge-neutral'
+                            }`}
+                          >
+                            {t(`status_${assignStatus}`)}
                           </span>
                         </div>
-                        <div className="progress-track">
-                          <div
-                            className={`progress-fill ${prog.watchRequirementMet ? 'emerald' : ''}`}
-                            style={{ width: `${watchPct}%` }}
-                          />
-                        </div>
                       </div>
 
-                      <div className="flex-between" style={{ fontSize: 12.5 }}>
-                        <span className="flex-gap text-secondary">
-                          <FileCheck2 size={14} />
-                          {t('assignmentStatus')}
-                        </span>
-                        <span
-                          className={`badge ${
-                            assignStatus === 'APPROVED'
-                              ? 'badge-emerald'
-                              : assignStatus === 'SUBMITTED'
-                              ? 'badge-gold'
-                              : assignStatus === 'NEEDS_REVISION'
-                              ? 'badge-crimson'
-                              : 'badge-neutral'
-                          }`}
-                        >
-                          {t(`status_${assignStatus}`)}
-                        </span>
-                      </div>
+                      <button
+                        type="button"
+                        className={`btn ${awarded ? 'btn-secondary' : 'btn-primary'}`}
+                        style={{ width: '100%', marginTop: 4 }}
+                        onClick={() => onOpenCourse(course.id)}
+                      >
+                        <BookOpen size={15} />
+                        {awarded ? t('reviewCourse') : t('enterClassroom')}
+                        <ArrowRight size={15} />
+                      </button>
                     </div>
-
-                    <button
-                      type="button"
-                      className={`btn ${awarded ? 'btn-secondary' : 'btn-primary'}`}
-                      style={{ width: '100%', marginTop: 4 }}
-                      onClick={() => onOpenCourse(course.id)}
-                    >
-                      <BookOpen size={15} />
-                      {awarded ? t('reviewCourse') : t('enterClassroom')}
-                      <ArrowRight size={15} />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
     </div>

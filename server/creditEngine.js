@@ -28,7 +28,6 @@ export function mergeSegments(existingSegments, newStart, newEnd, maxDuration) {
   for (let i = 1; i < intervals.length; i++) {
     const [curStart, curEnd] = intervals[i];
     const last = merged[merged.length - 1];
-    // Merge intervals within 1.5s tolerance (normal video timer jitter)
     if (curStart <= last[1] + 1.5) {
       last[1] = Math.max(last[1], curEnd);
     } else {
@@ -46,16 +45,34 @@ export function sumSegments(segments) {
   );
 }
 
+export function safeParseJson(str, fallback) {
+  try {
+    return JSON.parse(str);
+  } catch {
+    return fallback;
+  }
+}
+
 /**
- * Computes comprehensive course progress for a student across all lessons:
- * - Video unique watched percentage (weighted by lesson duration)
- * - Reading completion for reading-only lessons (or combined study time)
- * - Latest assignment submission status
- * - Evaluates & automatically awards course credits when ALL requirements are satisfied!
+ * Computes comprehensive course progress for a student across all lessons
+ * and respects the student's Academic Level rules (e.g. Audit students don't receive degree credits
+ * unless admin enables allow_credit_award for their track!).
  */
 export function evaluateCourseCredit(userId, courseId) {
   const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
   if (!course) return null;
+
+  const studentLevel = db
+    .prepare(`
+      SELECT al.*
+      FROM users u
+      LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+      WHERE u.id = ?
+    `)
+    .get(userId);
+
+  const allowCreditAward = studentLevel ? Boolean(studentLevel.allow_credit_award) : true;
+  const levelRequiresAssignment = studentLevel ? Boolean(studentLevel.require_assignment_pass) : true;
 
   const lessons = db.prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC').all(courseId);
 
@@ -79,14 +96,11 @@ export function evaluateCourseCredit(userId, courseId) {
     let achieved = 0;
 
     if (lesson.video_source_type === 'none') {
-      // Reading-only lesson
       target = Math.max(1, Number(lesson.required_reading_seconds) || 60);
       achieved = Math.min(target, readingSec);
     } else {
-      // Video lesson (may also have reading material)
       target = Math.max(1, Number(lesson.duration_seconds) || 60);
       if (lesson.video_source_type === 'gdrive_embed') {
-        // Embed mode uses verified active-focus study seconds capped at duration
         achieved = Math.min(target, Math.max(uniqueWatched, watchSec));
       } else {
         achieved = Math.min(target, uniqueWatched);
@@ -100,7 +114,7 @@ export function evaluateCourseCredit(userId, courseId) {
     const lessonMet = lessonPct >= course.required_watch_percent;
 
     if (prog && (lessonMet ? 1 : 0) !== prog.is_completed) {
-      db.prepare('UPDATE lesson_progress SET is_completed = ?, updated_at = datetime(\'now\') WHERE id = ?')
+      db.prepare("UPDATE lesson_progress SET is_completed = ?, updated_at = datetime('now') WHERE id = ?")
         .run(lessonMet ? 1 : 0, prog.id);
     }
 
@@ -133,7 +147,8 @@ export function evaluateCourseCredit(userId, courseId) {
     `)
     .get(courseId, userId);
 
-  const assignmentRequirementMet = !course.assignment_required || (latestSubmission && latestSubmission.status === 'APPROVED');
+  const effectiveAssignmentRequired = Boolean(course.assignment_required) && levelRequiresAssignment;
+  const assignmentRequirementMet = !effectiveAssignmentRequired || (latestSubmission && latestSubmission.status === 'APPROVED');
 
   const existingCredit = db
     .prepare('SELECT * FROM course_credits WHERE user_id = ? AND course_id = ?')
@@ -144,7 +159,7 @@ export function evaluateCourseCredit(userId, courseId) {
   let justAwarded = false;
   let awardedAt = existingCredit?.awarded_at || '';
 
-  if (watchRequirementMet && assignmentRequirementMet && !creditAwarded) {
+  if (allowCreditAward && watchRequirementMet && assignmentRequirementMet && !creditAwarded) {
     awardedAt = new Date().toISOString();
     if (existingCredit) {
       db.prepare(`
@@ -181,14 +196,15 @@ export function evaluateCourseCredit(userId, courseId) {
     courseWatchPercent,
     requiredWatchPercent: Number(course.required_watch_percent),
     watchRequirementMet,
-    assignmentRequired: Boolean(course.assignment_required),
+    assignmentRequired: effectiveAssignmentRequired,
     assignmentStatus: latestSubmission ? latestSubmission.status : 'NOT_SUBMITTED',
     assignmentScore: latestSubmission?.score ?? null,
     assignmentRequirementMet,
     totalWatchSeconds: Number(totalWatchSeconds.toFixed(1)),
     totalReadingSeconds: Number(totalReadingSeconds.toFixed(1)),
     totalStudySeconds,
-    creditsPossible: Number(course.credits),
+    allowCreditAward,
+    creditsPossible: allowCreditAward ? Number(course.credits) : 0,
     creditsEarned: creditAwarded ? Number(course.credits) : 0,
     creditAwarded,
     justAwarded,
@@ -197,10 +213,71 @@ export function evaluateCourseCredit(userId, courseId) {
   };
 }
 
-export function safeParseJson(str, fallback) {
-  try {
-    return JSON.parse(str);
-  } catch {
-    return fallback;
-  }
+/**
+ * Evaluates a student's overall graduation eligibility against their Academic Level's
+ * admin-configurable graduation conditions (credits, completed courses, study hours).
+ */
+export function evaluateGraduationStatus(userId) {
+  const row = db
+    .prepare(`
+      SELECT
+        al.code AS level_code, al.name_zh_tw, al.name_zh_cn, al.name_en,
+        al.required_credits, al.min_completed_courses, al.min_study_hours,
+        al.require_assignment_pass, al.allow_credit_award, al.graduation_note
+      FROM users u
+      LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+      WHERE u.id = ?
+    `)
+    .get(userId);
+
+  const creditRow = db
+    .prepare(`
+      SELECT
+        COALESCE(SUM(credits_earned), 0) AS earned_credits,
+        COUNT(*) AS completed_courses
+      FROM course_credits
+      WHERE user_id = ? AND status = 'AWARDED'
+    `)
+    .get(userId);
+
+  const studyRow = db
+    .prepare(`
+      SELECT
+        COALESCE(SUM(total_watch_seconds), 0) AS watch_sec,
+        COALESCE(SUM(reading_seconds), 0) AS read_sec
+      FROM lesson_progress
+      WHERE user_id = ?
+    `)
+    .get(userId);
+
+  const earnedCredits = Number(creditRow?.earned_credits || 0);
+  const completedCourses = Number(creditRow?.completed_courses || 0);
+  const totalStudyHours = Number((((studyRow?.watch_sec || 0) + (studyRow?.read_sec || 0)) / 3600).toFixed(2));
+
+  const reqCredits = Number(row?.required_credits || 0);
+  const minCourses = Number(row?.min_completed_courses || 0);
+  const minHours = Number(row?.min_study_hours || 0);
+  const allowCreditAward = row ? Boolean(row.allow_credit_award) : true;
+
+  const creditsMet = earnedCredits >= reqCredits;
+  const coursesMet = completedCourses >= minCourses;
+  const hoursMet = totalStudyHours >= minHours;
+  const eligible = creditsMet && coursesMet && hoursMet;
+
+  return {
+    levelCode: row?.level_code || 'BACH',
+    requiredCredits: reqCredits,
+    minCompletedCourses: minCourses,
+    minStudyHours: minHours,
+    requireAssignmentPass: row ? Boolean(row.require_assignment_pass) : true,
+    allowCreditAward,
+    graduationNote: row?.graduation_note || '',
+    earnedCredits,
+    completedCourses,
+    totalStudyHours,
+    creditsMet,
+    coursesMet,
+    hoursMet,
+    eligible,
+  };
 }
