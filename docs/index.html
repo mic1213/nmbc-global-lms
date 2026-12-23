@@ -95,17 +95,45 @@
 
     .classroom-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
     .video-stage { position: relative; background: #0d1624; border-radius: 12px 12px 0 0; overflow: hidden; }
-    .video-stage video { width: 100%; aspect-ratio: 16/9; display: block; background: #0d1624; }
+    .video-viewport { position: relative; width: 100%; aspect-ratio: 16/9; background: #0d1624; overflow: hidden; }
+    .video-stage video, .video-stage iframe { width: 100%; height: 100%; display: block; border: 0; background: #0d1624; }
     .video-stage:fullscreen { display: flex; flex-direction: column; justify-content: center; background: #000; }
+    .video-stage:fullscreen .video-viewport { flex: 1; height: calc(100vh - 50px); aspect-ratio: auto; }
     .video-stage:fullscreen video { max-height: calc(100vh - 50px); object-fit: contain; }
     .dynamic-watermark {
-      position: absolute; z-index: 25; pointer-events: none; user-select: none;
-      padding: 5px 11px; border-radius: 6px;
-      background: rgba(16, 28, 46, 0.45); color: rgba(255, 248, 232, 0.72);
-      font-family: var(--font-mono); font-size: 12px; font-weight: 600;
-      text-shadow: 0 1px 2px rgba(0,0,0,0.65);
-      transition: top 1.4s ease-in-out, left 1.4s ease-in-out;
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      user-select: none;
+      padding: 2px 10px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.42);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
       white-space: nowrap;
+      text-align: center;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .video-play-overlay {
+      position: absolute; inset: 0; z-index: 15;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      background: rgba(13, 22, 36, 0.28); border: none; cursor: pointer; color: #fff;
+      transition: background 0.2s ease;
+    }
+    .video-play-overlay:hover { background: rgba(13, 22, 36, 0.42); }
+    .video-play-circle {
+      width: 66px; height: 66px; border-radius: 999px;
+      background: rgba(22, 43, 77, 0.88); border: 2px solid rgba(244, 210, 139, 0.9);
+      display: flex; align-items: center; justify-content: center; font-size: 26px; padding-left: 4px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
     }
     .video-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 14px; background: #142236; color: #dde5f0; font-size: 12.5px; }
     .lesson-btn { width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; cursor: pointer; }
@@ -203,6 +231,7 @@
       accessModal: null,
       rosterModal: null,
       attendanceModal: null,
+      videoModal: null,
       driveTestUrl: 'https://drive.google.com/file/d/1S7IRhCClDBXbfnB2z99r-4SsEF8Qaom8/view?usp=sharing',
       parsedDriveId: '',
       // 1. 學籍分成 學士生 / 碩士生 / 旁聽生，後台可即時編輯畢業條件！
@@ -231,9 +260,9 @@
           instructor: 'NMBC 職場聖經學院 講師團', dueUtc: '2027-01-31T15:59:00.000Z',
           prompt: '請在完整觀看「從哥林多前書看教會運作 (一)」三堂課影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告。',
           lessons: [
-            { id: 101, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 1.mp4》，探討哥林多教會背景與合一基礎。停留於本頁閱讀時系統自動累計閱讀時數。' },
-            { id: 102, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 2.mp4》，探討權柄、秩序與同工配搭原則。' },
-            { id: 103, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 3.mp4》，探討屬靈恩賜運作與職場見證。' },
+            { id: 101, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 1.mp4》，探討哥林多教會背景與合一基礎。停留於本頁閱讀時系統自動累計閱讀時數。' },
+            { id: 102, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 2.mp4》，探討權柄、秩序與同工配搭原則。' },
+            { id: 103, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '', dur: 30, reading: '本單元對應《從哥林多前書看教會運作 (一) 3.mp4》，探討屬靈恩賜運作與職場見證。' },
           ],
         },
         {
@@ -244,8 +273,8 @@
           instructor: 'Prof. Wen-Hao Chang', dueUtc: '2026-12-28T23:59:00.000Z',
           prompt: '挑選一組跨國團隊案例，運用高／低語境溝通模型撰寫分析報告。',
           lessons: [
-            { id: 201, title: '第一講：跨文化語境與全球視野導論', src: './assets/corinthians-1-part1.mp4', dur: 30, reading: '比較高語境與低語境文化的協作模型。' },
-            { id: 202, title: '第二講：多時區領導力與信任建立', src: './assets/corinthians-1-part2.mp4', dur: 30, reading: '橫跨全球多時區團隊的非同步共識實務。' },
+            { id: 201, title: '第一講：跨文化語境與全球視野導論', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '', dur: 30, reading: '比較高語境與低語境文化的協作模型。' },
+            { id: 202, title: '第二講：多時區領導力與信任建立', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '', dur: 30, reading: '橫跨全球多時區團隊的非同步共識實務。' },
           ],
         },
         {
@@ -256,7 +285,7 @@
           instructor: 'Dr. Eleanor Vance', dueUtc: '2027-01-15T23:59:00.000Z',
           prompt: '擬定碩士研究問題、研究方法設計與三篇文獻評述摘要。',
           lessons: [
-            { id: 301, title: '第一講：提出具國際價值的研究問題', src: './assets/corinthians-1-part1.mp4', dur: 30, reading: 'FINER 研究命題檢核法與跨語系文獻綜述。' },
+            { id: 301, title: '第一講：提出具國際價值的研究問題', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '', dur: 30, reading: 'FINER 研究命題檢核法與跨語系文獻綜述。' },
           ],
         },
         {
@@ -267,7 +296,7 @@
           instructor: 'Prof. Kenji Takahashi', dueUtc: '2027-01-20T12:00:00.000Z',
           prompt: '設計一套橫跨台北、杜拜、倫敦與紐約的非同步學習與協作制度。',
           lessons: [
-            { id: 401, title: '第一講：全球與中國大陸數位學習系統架構', src: './assets/corinthians-1-part3.mp4', dur: 30, reading: 'AES-128 加密 HLS 分片與香港 CN2 GIA / 阿里雲雙軌架構解析。' },
+            { id: 401, title: '第一講：全球與中國大陸數位學習系統架構', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '', dur: 30, reading: 'AES-128 加密 HLS 分片與香港 CN2 GIA / 阿里雲雙軌架構解析。' },
           ],
         },
       ],
@@ -379,11 +408,37 @@
     const fmtTz = (iso, tz) => {
       try { return new Intl.DateTimeFormat(state.lang === 'en' ? 'en-US' : state.lang === 'zh-CN' ? 'zh-CN' : 'zh-TW', { timeZone: tz, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso)); } catch { return iso; }
     };
-    function showToast(msg) {
+    function parseDriveFileId(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      const m1 = s.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m1) return m1[1];
+      const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+      if (m2) return m2[1];
+      if (/^[a-zA-Z0-9_-]{18,}$/.test(s)) return s;
+      return '';
+    }
+    try {
+      const savedVideos = JSON.parse(localStorage.getItem('nmbc_demo_videos_v1') || '{}');
+      state.courses.forEach(c => c.lessons.forEach(l => {
+        if (savedVideos[l.id]) l.gdriveId = savedVideos[l.id];
+      }));
+    } catch {}
+
+    function showToast(msg, reRender = true) {
       state.toast = msg;
-      render();
+      if (reRender) {
+        render();
+      } else {
+        const host = document.getElementById('toastHost');
+        if (host) host.innerHTML = msg ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${msg}</div></div>` : '';
+      }
       clearTimeout(window.__t);
-      window.__t = setTimeout(() => { state.toast = ''; render(); }, 5000);
+      window.__t = setTimeout(() => {
+        state.toast = '';
+        const host = document.getElementById('toastHost');
+        if (host) host.innerHTML = '';
+      }, 5000);
     }
 
     setInterval(() => {
@@ -395,14 +450,6 @@
         if (el) el.textContent = `${Math.floor(lp.read / 60)}m ${lp.read % 60}s`;
       }
     }, 1000);
-
-    setInterval(() => {
-      const wm = document.getElementById('liveWatermark');
-      if (wm) {
-        wm.style.top = (10 + Math.floor(Math.random() * 62)) + '%';
-        wm.style.left = (6 + Math.floor(Math.random() * 44)) + '%';
-      }
-    }, 10000);
 
     function renderNavbar() {
       const isAdmin = state.actor === 'ADMIN';
@@ -699,10 +746,21 @@
                 ${lp.inPerson ? `<div class="notice-emerald" style="margin-bottom:14px;">🏫 教務處已勾選您完成本堂課「實體面授出席」（自動計為 100% 達標，無需再線上補看影片；下方影片仍保留供您隨時複習）。</div>` : ''}
                 <div class="card" style="overflow:hidden;" oncontextmenu="return false;">
                   <div class="video-stage" id="videoStage">
-                    <video id="lmsVideo" src="${lesson.src}" controls controlsList="nodownload noremoteplayback" disablePictureInPicture playsinline></video>
-                    <div id="liveWatermark" class="dynamic-watermark" style="top:16%;left:12%;">${wmText}</div>
+                    <div class="video-viewport">
+                      ${lesson.gdriveId ? `
+                        <iframe src="https://drive.google.com/file/d/${lesson.gdriveId}/preview" allow="autoplay; fullscreen" allowfullscreen title="${lesson.title}"></iframe>
+                      ` : `
+                        <video id="lmsVideo" src="${lesson.src}" poster="${lesson.poster || './assets/poster-cor-1.png'}" preload="auto" controls controlsList="nodownload noremoteplayback" disablePictureInPicture playsinline webkit-playsinline="true"></video>
+                        <button type="button" id="playOverlayBtn" class="video-play-overlay" aria-label="播放課程影片">
+                          <span class="video-play-circle">▶</span>
+                          <span style="font-size:13px;font-weight:600;background:rgba(13,22,36,0.75);padding:4px 14px;border-radius:999px;">點擊開始播放課程影片</span>
+                        </button>
+                      `}
+                      <div id="liveWatermark" class="dynamic-watermark">${wmText}</div>
+                    </div>
+                    <div id="videoErrBox" class="notice-crimson" style="display:none;margin:10px 14px;border-radius:8px;"></div>
                     <div class="video-bar">
-                      <span>🔒 加密防下載串流・動態學號浮水印保護</span>
+                      <span>🔒 ${lesson.gdriveId ? 'Google Drive 私人影片串流' : '防下載加密串流'}・上方置中半透明學號浮水印保護</span>
                       <div class="flex-gap">
                         <span id="lessonPctEl" class="mono" style="color:#f5d08a;font-weight:700;">${lp.inPerson ? '🏫 實體 100%' : Math.min(100, Math.round((lp.unique/lesson.dur)*100)) + '% / ' + course.reqPct + '%'}</span>
                         <button id="fsBtn" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;">⛶ 浮水印全螢幕</button>
@@ -920,6 +978,7 @@
                       </div>
                       <div class="flex-gap">
                         <button data-open-attendance="${c.id}" class="btn btn-primary btn-sm">🏫 實體面授勾選</button>
+                        <button data-open-videos="${c.id}" class="btn btn-secondary btn-sm">🎬 綁定 Drive 影片</button>
                         <button data-edit-access="${c.id}" class="btn btn-secondary btn-sm">🔐 控制修課對象</button>
                         <button data-open-course="${c.id}" class="btn btn-emerald btn-sm">▶ 試看播放影片</button>
                       </div>
@@ -1143,26 +1202,88 @@
           </div>
         `;
       }
+      if (state.videoModal) {
+        const c = state.courses.find(x => x.id === state.videoModal);
+        if (c) {
+          html += `
+            <div class="modal-backdrop" id="modalBg">
+              <div class="modal-panel" style="max-width:700px;" onclick="event.stopPropagation()">
+                <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                  <h3>🎬 綁定課程影片：${c.code} · ${pick(c)}</h3>
+                  <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+                </div>
+                <div class="notice-gold" style="margin-bottom:14px;">
+                  貼上 Google Drive 影片連結（如 <span class="mono">https://drive.google.com/file/d/檔案ID/view</span>）或檔案 ID，教室將立即改播您的真實課堂影片並套用<strong>上方置中半透明浮水印</strong>；留空則播放內建 H.264 測試影片。
+                </div>
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  ${c.lessons.map((l, idx) => `
+                    <div class="form-field">
+                      <label class="form-label">單元 0${idx + 1}：${l.title}</label>
+                      <input type="text" class="input mono" data-vid-in="${l.id}" value="${l.gdriveId || ''}" placeholder="貼上 Google Drive 分享連結或 File ID（留空使用內建示範影片）" />
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="flex-gap" style="justify-content:flex-end;margin-top:16px;">
+                  <button id="cancelModal" class="btn btn-secondary">取消</button>
+                  <button id="saveVideosBtn" class="btn btn-primary">儲存並立即套用影片</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
       return html;
     }
 
     function bindVideoEvents() {
+      document.getElementById('fsBtn')?.addEventListener('click', () => {
+        const st = document.getElementById('videoStage');
+        if (!document.fullscreenElement) st?.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+
       const v = document.getElementById('lmsVideo');
       if (!v) return;
+      const playBtn = document.getElementById('playOverlayBtn');
+      const errBox = document.getElementById('videoErrBox');
       const stuCode = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
       const course = state.courses.find(c => c.id === state.courseId);
       const lesson = course.lessons.find(l => l.id === state.lessonId);
       const lp = getLP(stuCode, lesson.id);
       let snapping = false;
 
+      if (playBtn) {
+        playBtn.addEventListener('click', () => {
+          if (errBox) errBox.style.display = 'none';
+          const p = v.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(err => {
+              if (errBox) {
+                errBox.style.display = 'block';
+                errBox.textContent = `⚠️ 瀏覽器阻擋播放或載入失敗：${err?.message || '請點擊下方播放器控制列 ▶ 鍵播放'}`;
+              }
+            });
+          }
+        });
+      }
+      v.addEventListener('play', () => { if (playBtn) playBtn.style.display = 'none'; if (errBox) errBox.style.display = 'none'; });
+      v.addEventListener('pause', () => { if (playBtn && !v.seeking) playBtn.style.display = 'flex'; });
+      v.addEventListener('ended', () => { if (playBtn) playBtn.style.display = 'flex'; });
+      v.addEventListener('error', () => {
+        if (errBox) {
+          errBox.style.display = 'block';
+          errBox.textContent = '⚠️ 影片載入發生錯誤，請確認網路連線或於後台重新綁定 Google Drive 影片連結。';
+        }
+      });
+
       const updateHud = () => {
-        const lPct = Math.min(100, Math.round((lp.unique / lesson.dur) * 100));
+        const lPct = lp.inPerson ? 100 : Math.min(100, Math.round((lp.unique / lesson.dur) * 100));
         const cPct = getCoursePct(stuCode, course);
         const lEl = document.getElementById('lessonPctEl');
         const mEl = document.getElementById('maxReachedEl');
         const cEl = document.getElementById('coursePctBadge');
         const cBar = document.getElementById('coursePctBar');
-        if (lEl) lEl.textContent = `${lPct}% / ${course.reqPct}%`;
+        if (lEl) lEl.textContent = lp.inPerson ? '🏫 實體 100%' : `${lPct}% / ${course.reqPct}%`;
         if (mEl) mEl.textContent = `Max: ${Math.floor(lp.max)}s`;
         if (cEl) cEl.textContent = `${cPct}% / ${course.reqPct}%`;
         if (cBar) { cBar.style.width = cPct + '%'; if (cPct >= course.reqPct) cBar.classList.add('emerald'); }
@@ -1171,7 +1292,7 @@
       v.addEventListener('ratechange', () => { if (v.playbackRate > 1.5) v.playbackRate = 1.5; });
       v.addEventListener('seeking', () => {
         if (snapping) return;
-        if ((lp.unique / lesson.dur) * 100 < course.reqPct && v.currentTime > lp.max + 1.8) {
+        if (!lp.inPerson && (lp.unique / lesson.dur) * 100 < course.reqPct && v.currentTime > lp.max + 1.8) {
           snapping = true; v.currentTime = lp.max;
           const warn = document.getElementById('antiSkipWarn'); if (warn) warn.style.display = 'block';
           setTimeout(() => { snapping = false; }, 220);
@@ -1180,7 +1301,7 @@
       v.addEventListener('timeupdate', () => {
         if (snapping) return;
         const cur = v.currentTime;
-        if ((lp.unique / lesson.dur) * 100 < course.reqPct && cur > lp.max + 2.2) {
+        if (!lp.inPerson && (lp.unique / lesson.dur) * 100 < course.reqPct && cur > lp.max + 2.2) {
           snapping = true; v.currentTime = lp.max;
           const warn = document.getElementById('antiSkipWarn'); if (warn) warn.style.display = 'block';
           setTimeout(() => { snapping = false; }, 220);
@@ -1188,13 +1309,8 @@
         }
         if (cur > lp.max) lp.max = cur;
         if (cur > lp.unique) lp.unique = cur;
-        if (evaluateCredit(stuCode, course.id)) showToast(`🎉 影片達標且作業通過，系統已自動核發 ${course.credits} 學分！`);
+        if (evaluateCredit(stuCode, course.id)) showToast(`🎉 影片達標且作業通過，系統已自動核發 ${getEffectiveCourseCredits(stuCode, course)} 學分！`, false);
         updateHud();
-      });
-      document.getElementById('fsBtn')?.addEventListener('click', () => {
-        const st = document.getElementById('videoStage');
-        if (!document.fullscreenElement) st?.requestFullscreen?.();
-        else document.exitFullscreen?.();
       });
     }
 
@@ -1202,7 +1318,7 @@
       const root = document.getElementById('root');
       root.innerHTML = `
         ${renderNavbar()}
-        ${state.toast ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${state.toast}</div></div>` : ''}
+        <div id="toastHost">${state.toast ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${state.toast}</div></div>` : ''}</div>
         ${state.view === 'classroom' ? renderClassroom() : state.actor === 'ADMIN' ? renderAdmin() : state.view === 'hall' ? renderCourseHall() : renderStudentDashboard()}
         ${renderModals()}
       `;
@@ -1383,8 +1499,29 @@
         else render();
       }));
 
+      // Admin Google Drive video binding modal
+      document.querySelectorAll('[data-open-videos]').forEach(b => b.addEventListener('click', () => {
+        state.videoModal = Number(b.dataset.openVideos); render();
+      }));
+      document.getElementById('saveVideosBtn')?.addEventListener('click', () => {
+        const c = state.courses.find(x => x.id === state.videoModal);
+        if (c) {
+          const saved = (() => { try { return JSON.parse(localStorage.getItem('nmbc_demo_videos_v1') || '{}'); } catch { return {}; } })();
+          c.lessons.forEach(l => {
+            const raw = document.querySelector(`[data-vid-in="${l.id}"]`)?.value || '';
+            const id = parseDriveFileId(raw);
+            l.gdriveId = id;
+            if (id) saved[l.id] = id;
+            else delete saved[l.id];
+          });
+          try { localStorage.setItem('nmbc_demo_videos_v1', JSON.stringify(saved)); } catch {}
+        }
+        state.videoModal = null;
+        showToast('✅ 已更新課程影片來源！點選「▶ 試看播放影片」即可立即預覽。');
+      });
+
       // Modal close handlers
-      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; render(); };
+      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; render(); };
       document.getElementById('closeModal')?.addEventListener('click', closeAll);
       document.getElementById('cancelModal')?.addEventListener('click', closeAll);
       document.getElementById('modalBg')?.addEventListener('click', closeAll);

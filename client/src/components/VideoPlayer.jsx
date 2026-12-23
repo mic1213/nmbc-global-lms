@@ -42,7 +42,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
 
   // Encrypted HLS & Watermark state
   const [playbackInfo, setPlaybackInfo] = useState(null);
-  const [wmPos, setWmPos] = useState({ top: 14, left: 10 });
+  const [isPlaying, setIsPlaying] = useState(false);
 
   // Embed mode active-study timer state
   const [embedTimerRunning, setEmbedTimerRunning] = useState(false);
@@ -67,6 +67,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     setAntiSkipAlert('');
     setStreamError('');
     setEmbedTimerRunning(false);
+    setIsPlaying(false);
     setPlaybackInfo(null);
   }, [lesson?.id]);
 
@@ -105,6 +106,11 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
       hlsRef.current = null;
     }
 
+    const fallbackUrl =
+      lesson.video_source_type === 'gdrive_api'
+        ? withAuthQuery(lesson.stream_url)
+        : lesson.stream_url;
+
     if (playbackInfo.hlsReady && playbackInfo.playlistUrl) {
       if (Hls.isSupported()) {
         const hls = new Hls({
@@ -118,11 +124,11 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
           if (data.fatal) {
             if (data.response?.code === 401) {
               setStreamError('播放授權已過期或帳號已在其他裝置登入，請重新整理頁面。');
-            } else if (lesson.stream_url) {
-              // Seamless fallback to authenticated stream if MSE/HLS hits environment restriction
+            } else if (fallbackUrl) {
               hls.destroy();
               hlsRef.current = null;
-              v.src = lesson.video_source_type === 'gdrive_api' ? withAuthQuery(lesson.stream_url) : lesson.stream_url;
+              v.src = fallbackUrl;
+              v.load();
             } else {
               setStreamError(`加密串流載入失敗 (${data.details})`);
             }
@@ -132,15 +138,16 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
       } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
         // Safari native AES-128 HLS playback
         v.src = playbackInfo.playlistUrl;
+        v.load();
+      } else if (fallbackUrl) {
+        v.src = fallbackUrl;
+        v.load();
       } else {
         setStreamError('您的瀏覽器不支援加密 HLS 串流，請改用新版 Chrome / Edge / Safari。');
       }
-    } else {
-      const fallbackSrc =
-        lesson.video_source_type === 'gdrive_api'
-          ? withAuthQuery(lesson.stream_url)
-          : lesson.stream_url;
-      if (fallbackSrc) v.src = fallbackSrc;
+    } else if (fallbackUrl) {
+      v.src = fallbackUrl;
+      v.load();
     }
 
     return () => {
@@ -150,18 +157,6 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
       }
     };
   }, [lesson?.id, playbackInfo?.playlistUrl, playbackInfo?.hlsReady]);
-
-  // Relocate anti-recording dynamic watermark smoothly every 10 seconds
-  useEffect(() => {
-    const move = () => {
-      const top = 10 + Math.floor(Math.random() * 64); // 10% to 74%
-      const left = 6 + Math.floor(Math.random() * 48); // 6% to 54%
-      setWmPos({ top, left });
-    };
-    move();
-    const timer = setInterval(move, 10000);
-    return () => clearInterval(timer);
-  }, [lesson?.id]);
 
   // Listen to fullscreen state so watermark stays overlaid in fullscreen
   useEffect(() => {
@@ -294,7 +289,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
             </div>
           )}
           {playbackInfo?.watermarkText && (
-            <div className="dynamic-watermark" style={{ top: `${wmPos.top}%`, left: `${wmPos.left}%` }}>
+            <div className="dynamic-watermark">
               {playbackInfo.watermarkText}
             </div>
           )}
@@ -397,8 +392,25 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
       segStartRef.current = v.currentTime;
       lastWallRef.current = Date.now();
     }
+    setIsPlaying(true);
     setAntiSkipAlert('');
   };
+
+  const handleManualPlayClick = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.play().catch((err) => {
+      setStreamError(`瀏覽器阻擋播放或串流載入失敗：${err?.message || '請點擊下方播放器控制列播放'}`);
+    });
+  };
+
+  const posterUrl = lesson.stream_url?.includes('corinthians-1-part1')
+    ? '/poster-cor-1.png'
+    : lesson.stream_url?.includes('corinthians-1-part2')
+    ? '/poster-cor-2.png'
+    : lesson.stream_url?.includes('corinthians-1-part3')
+    ? '/poster-cor-3.png'
+    : undefined;
 
   return (
     <div className="card" style={{ overflow: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
@@ -417,6 +429,8 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
               key={lesson.id}
               ref={videoRef}
               controls
+              preload="auto"
+              poster={posterUrl}
               controlsList="nodownload noremoteplayback"
               disablePictureInPicture
               playsInline
@@ -426,18 +440,37 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
               onSeeking={handleSeeking}
               onRateChange={handleRateChange}
               onPlay={handlePlay}
-              onPause={() => sendVideoHeartbeat()}
-              onEnded={() => sendVideoHeartbeat(videoRef.current?.duration || duration)}
+              onPause={() => {
+                setIsPlaying(false);
+                sendVideoHeartbeat();
+              }}
+              onEnded={() => {
+                setIsPlaying(false);
+                sendVideoHeartbeat(videoRef.current?.duration || duration);
+              }}
             />
           )}
 
-          {/* Anti-Recording Dynamic Moving Watermark (persists in Fullscreen!) */}
-          {playbackInfo?.watermarkText && !streamError && (
-            <div
-              className="dynamic-watermark"
-              style={{ top: `${wmPos.top}%`, left: `${wmPos.left}%` }}
-              aria-hidden="true"
+          {/* Clickable Center Play Button before playback starts */}
+          {!isPlaying && !streamError && (
+            <button
+              type="button"
+              className="video-play-overlay"
+              onClick={handleManualPlayClick}
+              aria-label="播放課程影片"
             >
+              <span className="video-play-circle">
+                <Play size={28} fill="#ffffff" color="#ffffff" style={{ marginLeft: 3 }} />
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 600, background: 'rgba(13,22,36,0.72)', padding: '4px 12px', borderRadius: 999 }}>
+                點擊開始播放課程影片
+              </span>
+            </button>
+          )}
+
+          {/* Fixed Top-Center Semi-Transparent Watermark (persists in Fullscreen!) */}
+          {playbackInfo?.watermarkText && !streamError && (
+            <div className="dynamic-watermark" aria-hidden="true">
               {playbackInfo.watermarkText}
             </div>
           )}
@@ -483,7 +516,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
         <div className="flex-between" style={{ fontSize: 12.5, color: 'var(--ink-secondary)', flexWrap: 'wrap', gap: 6 }}>
           <span>{t('antiSkipNotice')}</span>
           <span className="mono" style={{ fontWeight: 600 }}>
-            🔒 動態浮水印・禁右鍵・單裝置保護 | Max: {formatVideoClock(maxReached)}
+            🔒 上方半透明浮水印・禁右鍵・單裝置保護 | Max: {formatVideoClock(maxReached)}
           </span>
         </div>
         <div className="segment-map" title="Watched video intervals (green)">
