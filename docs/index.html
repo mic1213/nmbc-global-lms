@@ -184,7 +184,92 @@
     @media (max-width: 640px) {
       .course-grid, .form-grid { grid-template-columns: 1fr; }
     }
-  </style>
+  @media(max-width:960px){
+.login-hero {padding:16px 20px;min-height:0}
+.login-hero > div + div,.login-hero > div:first-child > :not(:first-child){display:none!important}
+.login-hero .flex-gap{margin:0!important}
+.login-panel{padding:18px}
+.login-panel input,.login-panel button{min-height:44px}
+.login-panel input{font-size:16px}
+}
+ .learning{max-width:900px;padding-block:24px 60px}
+.learning h1{font-size:24px;margin-bottom:16px}
+.focus-course{background:linear-gradient(115deg,#122844,#214c68);color:white;padding:clamp(20px,4vw,42px);border-radius:18px}
+.focus-course h2{margin:10px 0;font-size:clamp(22px,4vw,32px);color:white}
+.focus-course progress{width:100%;height:12px;accent-color:#efca83;display:block;margin:10px 0 22px}
+.focus-course .btn{background:#ffdf9f;color:#122844;min-height:46px}
+.overview{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.overview button{padding:18px 2px;color:var(--navy);cursor:pointer;font:inherit;font-size:14px}
+.overview button:hover{border-color:var(--navy)}
+.overview strong{display:block;font-size:clamp(17px,3vw,26px);margin-top:6px}
+.learning>p{font-size:14px;color:var(--ink-secondary)}
+@media(max-width:760px){.navbar{position:static}.nav-right{gap:4px}.nav-right .btn{min-height:44px}.nav-right [data-sview]{flex:auto;padding-inline:6px}}
+body{background:#f4f6f6;color:#142f42}
+.login-hero,.focus-course{background:#102d3d url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MjAgNDAwIj4KPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJza3kiIHgyPSIuMiIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiMxNjM5NTAiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzcwOTU5ZSIvPjxzdG9wIG9mZnNldD0iLjgzIiBzdG9wLWNvbG9yPSIjZjViZDgwIi8+PC9saW5lYXJHcmFkaWVudD4KPGcgaWQ9InRyZWUiIGZpbGw9IiMxMDJkM2QiPjxwYXRoIGQ9Ik0wIDBsLTggMjggNC0yLTEwIDI0IDctMy0xMyAyNCAxNy01djEyaDZWNjZsMTcgNS0xMy0yNCA3IDMtMTAtMjQgNCAyeiIvPjwvZz48L2RlZnM+CjxwYXRoIGZpbGw9InVybCgjc2t5KSIgZD0iTTAgMGg3MjB2NDAwSDB6Ii8+CjxjaXJjbGUgZmlsbD0iI2ZmZGRhMCIgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iNzIiLz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZlNGFlIiBvcGFjaXR5PSIuMzgiPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iODYiLz48Y2lyY2xlIGN4PSI0NDgiIGN5PSIxODEiIHI9IjExMSIvPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iMTUzIi8+PC9nPgo8cGF0aCBmaWxsPSIjZDBhZjhkIiBkPSJNMCAxODBMMzIwIDI1NSA0MTIgMjA1IDQ0NCAyMTkgNTMwIDE2OCA1NzggMTkwIDcyMCAxMTNWNDAwSDAiLz4KPHBhdGggZmlsbD0iIzczODk4YiIgZD0iTTAgMjAwTDIzMiAxNzUgNDIxIDI3MSA1MDQgMjI3IDU4NSAyMTEgNzIwIDE1OVY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjNDE2NTc2IiBkPSJNMCAxNTBMMjMyIDIxMCAyOTYgMjA4IDQ1NiAyOTIgNzIwIDIyMFY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjMjQ0ODViIiBkPSJNMCAyODVMMTI4IDIxNiAzNTAgMjc3IDQzMSAzMTMgNjE1IDI2MyA3MjAgMjA0VjQwMEgwIi8+CjxwYXRoIGZpbGw9IiMxODM4NGIiIGQ9Ik0wIDI0OFEyMzIgMjQ5IDQwOCAzMzNMNzIwIDI4M1Y0MDBIMCIvPgo8cGF0aCBmaWxsPSIjZmZkZmFmIiBkPSJNNDY4IDI4MHYtNDZsMjgtMzIgMjggMzJ2NDZ6TTQ5NyAyMzNoNzd2NDdoLTc3eiIvPgo8cGF0aCBmaWxsPSIjMTczMDQzIiBkPSJNNDYyIDIzN2wzNC00MGg2MGwzMSA0MGgtNjVsLTI2LTMyLTI4IDMyek00ODMgMjgxdi0yNHExMS0yMCAyMiAwdjI0eiIvPgo8cGF0aCBmaWxsPSIjZDQ5MzU5IiBkPSJNNTA3IDIxMnYtNDJoMjJ2NDJ6Ii8+PHBhdGggZmlsbD0iI2ZmZjBiZiIgZD0iTTUwNyAyMTB2LTQyaDEydjQyeiIvPgo8cGF0aCBmaWxsPSIjMTQyZjQyIiBkPSJNNTAyIDE3MWwxNi00OCAxNiA0OHpNNTE0IDE5OHYtMTdoNXYxN3pNNTM0IDI0OGg2djE2aC02em0xNyAwaDZ2MTZoLTZ6bTE2IDBoNnYxNmgtNnoiLz4KPHBhdGggc3Ryb2tlPSIjMTQyZjQyIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik01MTggMTMwdi0yN20tOCA5aDE2Ii8+CjxwYXRoIGZpbGw9IiMxMDJkM2QiIGQ9Ik0wIDM5OFEyOTQgMzYwIDQxNCAyOTRUNzIwIDI3MVY0MDBIMCIvPgo8dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1ODcgMjA1KSBzY2FsZSguOCkiLz48dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2MTggMTYzKSBzY2FsZSgxLjUpIi8+PHVzZSBocmVmPSIjdHJlZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNjUyIDE4Mykgc2NhbGUoMS4yKSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDY5NyA4Nikgc2NhbGUoMi42KSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQyNiAyMzUpIHNjYWxlKC44KSIvPgo8cGF0aCBmaWxsPSIjZGNiNjdlIiBvcGFjaXR5PSIuNzgiIGQ9Ik00OTIgMjc0cS02MiAxOCAyNyAzMnQtNDcgOTRoLTkxcTIwOC03MiAxMTYtOTB0LTUtMzYiLz4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTgzOTRkIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik0zMjQgMTI2cTEwLTIgMTcgNyA1LTEwIDE2LTExbS0xLTI0cTcgMCAxMiA2IDQtOCAxMi04bS00IDQ4cTggMCAxMiA1IDQtNyAxMS03Ii8+Cjwvc3ZnPgo=) right bottom / auto 100% no-repeat}
+.login-hero{justify-content:flex-start;padding:7vh 5vw;background-size:100% auto}
+.login-hero h1{margin-top:8vh;font-size:clamp(32px,3vw,54px)!important;letter-spacing:.07em}
+.login-panel{background:white}
+.login-panel .input,.login-panel button{min-height:44px}
+.login-panel .input{font-size:16px}
+.login-panel .lang-btn{min-height:36px}
+.login-panel [data-qlogin]{text-align:left}
+.login-panel [data-qlogin] .mono{overflow-wrap:anywhere;white-space:normal}
+.login-panel .notice-gold:empty{display:none}
+.login-panel h2+p{margin:10px 0 18px}
+.navbar-inner{justify-content:space-between}
+.student-nav{display:flex;gap:6px}
+.student-nav button{min-height:44px}
+.student-nav svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.account{position:relative;margin-left:auto}
+.account summary{cursor:pointer;background:#edf2f2;padding:12px 16px;border-radius:24px;font-weight:600;font-size:14px}
+.account>div{position:absolute;right:0;top:52px;box-shadow:0 14px 42px #112e4633;background:white;border-radius:14px;padding:16px;display:grid;gap:12px;width:235px}
+.account button{min-height:42px}
+.learning{max-width:1140px;padding-top:36px}
+.learning h1{font-size:28px;margin-bottom:22px}
+.focus-course{background-image:linear-gradient(90deg,#102d3d 0%,#102d3d 51%,transparent 76%),url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MjAgNDAwIj4KPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJza3kiIHgyPSIuMiIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiMxNjM5NTAiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzcwOTU5ZSIvPjxzdG9wIG9mZnNldD0iLjgzIiBzdG9wLWNvbG9yPSIjZjViZDgwIi8+PC9saW5lYXJHcmFkaWVudD4KPGcgaWQ9InRyZWUiIGZpbGw9IiMxMDJkM2QiPjxwYXRoIGQ9Ik0wIDBsLTggMjggNC0yLTEwIDI0IDctMy0xMyAyNCAxNy01djEyaDZWNjZsMTcgNS0xMy0yNCA3IDMtMTAtMjQgNCAyeiIvPjwvZz48L2RlZnM+CjxwYXRoIGZpbGw9InVybCgjc2t5KSIgZD0iTTAgMGg3MjB2NDAwSDB6Ii8+CjxjaXJjbGUgZmlsbD0iI2ZmZGRhMCIgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iNzIiLz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZlNGFlIiBvcGFjaXR5PSIuMzgiPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iODYiLz48Y2lyY2xlIGN4PSI0NDgiIGN5PSIxODEiIHI9IjExMSIvPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iMTUzIi8+PC9nPgo8cGF0aCBmaWxsPSIjZDBhZjhkIiBkPSJNMCAxODBMMzIwIDI1NSA0MTIgMjA1IDQ0NCAyMTkgNTMwIDE2OCA1NzggMTkwIDcyMCAxMTNWNDAwSDAiLz4KPHBhdGggZmlsbD0iIzczODk4YiIgZD0iTTAgMjAwTDIzMiAxNzUgNDIxIDI3MSA1MDQgMjI3IDU4NSAyMTEgNzIwIDE1OVY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjNDE2NTc2IiBkPSJNMCAxNTBMMjMyIDIxMCAyOTYgMjA4IDQ1NiAyOTIgNzIwIDIyMFY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjMjQ0ODViIiBkPSJNMCAyODVMMTI4IDIxNiAzNTAgMjc3IDQzMSAzMTMgNjE1IDI2MyA3MjAgMjA0VjQwMEgwIi8+CjxwYXRoIGZpbGw9IiMxODM4NGIiIGQ9Ik0wIDI0OFEyMzIgMjQ5IDQwOCAzMzNMNzIwIDI4M1Y0MDBIMCIvPgo8cGF0aCBmaWxsPSIjZmZkZmFmIiBkPSJNNDY4IDI4MHYtNDZsMjgtMzIgMjggMzJ2NDZ6TTQ5NyAyMzNoNzd2NDdoLTc3eiIvPgo8cGF0aCBmaWxsPSIjMTczMDQzIiBkPSJNNDYyIDIzN2wzNC00MGg2MGwzMSA0MGgtNjVsLTI2LTMyLTI4IDMyek00ODMgMjgxdi0yNHExMS0yMCAyMiAwdjI0eiIvPgo8cGF0aCBmaWxsPSIjZDQ5MzU5IiBkPSJNNTA3IDIxMnYtNDJoMjJ2NDJ6Ii8+PHBhdGggZmlsbD0iI2ZmZjBiZiIgZD0iTTUwNyAyMTB2LTQyaDEydjQyeiIvPgo8cGF0aCBmaWxsPSIjMTQyZjQyIiBkPSJNNTAyIDE3MWwxNi00OCAxNiA0OHpNNTE0IDE5OHYtMTdoNXYxN3pNNTM0IDI0OGg2djE2aC02em0xNyAwaDZ2MTZoLTZ6bTE2IDBoNnYxNmgtNnoiLz4KPHBhdGggc3Ryb2tlPSIjMTQyZjQyIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik01MTggMTMwdi0yN20tOCA5aDE2Ii8+CjxwYXRoIGZpbGw9IiMxMDJkM2QiIGQ9Ik0wIDM5OFEyOTQgMzYwIDQxNCAyOTRUNzIwIDI3MVY0MDBIMCIvPgo8dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1ODcgMjA1KSBzY2FsZSguOCkiLz48dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2MTggMTYzKSBzY2FsZSgxLjUpIi8+PHVzZSBocmVmPSIjdHJlZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNjUyIDE4Mykgc2NhbGUoMS4yKSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDY5NyA4Nikgc2NhbGUoMi42KSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQyNiAyMzUpIHNjYWxlKC44KSIvPgo8cGF0aCBmaWxsPSIjZGNiNjdlIiBvcGFjaXR5PSIuNzgiIGQ9Ik00OTIgMjc0cS02MiAxOCAyNyAzMnQtNDcgOTRoLTkxcTIwOC03MiAxMTYtOTB0LTUtMzYiLz4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTgzOTRkIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik0zMjQgMTI2cTEwLTIgMTcgNyA1LTEwIDE2LTExbS0xLTI0cTcgMCAxMiA2IDQtOCAxMi04bS00IDQ4cTggMCAxMiA1IDQtNyAxMS03Ii8+Cjwvc3ZnPgo=);background-size:100% 100%,auto 100%;overflow:hidden}
+.focus-course small{letter-spacing:.12em;color:#ffdf9f}
+.focus-course h2{max-width:56%;line-height:1.45;margin:16px 0}
+.focus-course progress{max-width:42%;height:10px}
+.overview{gap:18px;margin:22px 0 30px}
+.overview button{display:flex;align-items:center;justify-content:space-between;padding:20px 26px;font-size:16px}
+.overview strong{margin:0}
+.shelf-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.shelf-title h2{font-size:21px}
+.shelf{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+.shelf button{cursor:pointer;text-align:left;display:flex;gap:16px;align-items:center;padding:18px;color:#16364a;font:inherit}
+.shelf button:hover,.overview button:hover{box-shadow:0 6px 20px #17364a14;transform:translateY(-2px)}
+.spine{background:#326960;color:#f9e4bd;padding:24px 12px;border-radius:4px 10px 10px 4px;box-shadow:inset 5px 0 #0002;font:22px Georgia}
+.shelf button:nth-child(even) .spine{background:#9a5339}
+.shelf small{display:block;margin-top:7px;color:#526573}
+@media(max-width:960px){
+.login-hero{padding:20px;background-size:auto 170%;background-position:right 42%;background-image:linear-gradient(90deg,#102d3d 48%,transparent 94%),url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MjAgNDAwIj4KPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJza3kiIHgyPSIuMiIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiMxNjM5NTAiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzcwOTU5ZSIvPjxzdG9wIG9mZnNldD0iLjgzIiBzdG9wLWNvbG9yPSIjZjViZDgwIi8+PC9saW5lYXJHcmFkaWVudD4KPGcgaWQ9InRyZWUiIGZpbGw9IiMxMDJkM2QiPjxwYXRoIGQ9Ik0wIDBsLTggMjggNC0yLTEwIDI0IDctMy0xMyAyNCAxNy01djEyaDZWNjZsMTcgNS0xMy0yNCA3IDMtMTAtMjQgNCAyeiIvPjwvZz48L2RlZnM+CjxwYXRoIGZpbGw9InVybCgjc2t5KSIgZD0iTTAgMGg3MjB2NDAwSDB6Ii8+CjxjaXJjbGUgZmlsbD0iI2ZmZGRhMCIgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iNzIiLz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZlNGFlIiBvcGFjaXR5PSIuMzgiPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iODYiLz48Y2lyY2xlIGN4PSI0NDgiIGN5PSIxODEiIHI9IjExMSIvPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iMTUzIi8+PC9nPgo8cGF0aCBmaWxsPSIjZDBhZjhkIiBkPSJNMCAxODBMMzIwIDI1NSA0MTIgMjA1IDQ0NCAyMTkgNTMwIDE2OCA1NzggMTkwIDcyMCAxMTNWNDAwSDAiLz4KPHBhdGggZmlsbD0iIzczODk4YiIgZD0iTTAgMjAwTDIzMiAxNzUgNDIxIDI3MSA1MDQgMjI3IDU4NSAyMTEgNzIwIDE1OVY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjNDE2NTc2IiBkPSJNMCAxNTBMMjMyIDIxMCAyOTYgMjA4IDQ1NiAyOTIgNzIwIDIyMFY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjMjQ0ODViIiBkPSJNMCAyODVMMTI4IDIxNiAzNTAgMjc3IDQzMSAzMTMgNjE1IDI2MyA3MjAgMjA0VjQwMEgwIi8+CjxwYXRoIGZpbGw9IiMxODM4NGIiIGQ9Ik0wIDI0OFEyMzIgMjQ5IDQwOCAzMzNMNzIwIDI4M1Y0MDBIMCIvPgo8cGF0aCBmaWxsPSIjZmZkZmFmIiBkPSJNNDY4IDI4MHYtNDZsMjgtMzIgMjggMzJ2NDZ6TTQ5NyAyMzNoNzd2NDdoLTc3eiIvPgo8cGF0aCBmaWxsPSIjMTczMDQzIiBkPSJNNDYyIDIzN2wzNC00MGg2MGwzMSA0MGgtNjVsLTI2LTMyLTI4IDMyek00ODMgMjgxdi0yNHExMS0yMCAyMiAwdjI0eiIvPgo8cGF0aCBmaWxsPSIjZDQ5MzU5IiBkPSJNNTA3IDIxMnYtNDJoMjJ2NDJ6Ii8+PHBhdGggZmlsbD0iI2ZmZjBiZiIgZD0iTTUwNyAyMTB2LTQyaDEydjQyeiIvPgo8cGF0aCBmaWxsPSIjMTQyZjQyIiBkPSJNNTAyIDE3MWwxNi00OCAxNiA0OHpNNTE0IDE5OHYtMTdoNXYxN3pNNTM0IDI0OGg2djE2aC02em0xNyAwaDZ2MTZoLTZ6bTE2IDBoNnYxNmgtNnoiLz4KPHBhdGggc3Ryb2tlPSIjMTQyZjQyIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik01MTggMTMwdi0yN20tOCA5aDE2Ii8+CjxwYXRoIGZpbGw9IiMxMDJkM2QiIGQ9Ik0wIDM5OFEyOTQgMzYwIDQxNCAyOTRUNzIwIDI3MVY0MDBIMCIvPgo8dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1ODcgMjA1KSBzY2FsZSguOCkiLz48dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2MTggMTYzKSBzY2FsZSgxLjUpIi8+PHVzZSBocmVmPSIjdHJlZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNjUyIDE4Mykgc2NhbGUoMS4yKSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDY5NyA4Nikgc2NhbGUoMi42KSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQyNiAyMzUpIHNjYWxlKC44KSIvPgo8cGF0aCBmaWxsPSIjZGNiNjdlIiBvcGFjaXR5PSIuNzgiIGQ9Ik00OTIgMjc0cS02MiAxOCAyNyAzMnQtNDcgOTRoLTkxcTIwOC03MiAxMTYtOTB0LTUtMzYiLz4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTgzOTRkIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik0zMjQgMTI2cTEwLTIgMTcgNyA1LTEwIDE2LTExbS0xLTI0cTcgMCAxMiA2IDQtOCAxMi04bS00IDQ4cTggMCAxMiA1IDQtNyAxMS03Ii8+Cjwvc3ZnPgo=)}
+.login-hero .serif{font-size:16px!important}
+.focus-course{background-size:100% 100%,auto 85%}
+.student-nav{position:fixed;inset:auto 0 0;background:white;border-top:1px solid #dce3e5;display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:5px 4px calc(5px + env(safe-area-inset-bottom));box-shadow:0 -4px 22px #122c400a}
+.student-nav .btn{flex-direction:column;padding:6px 1px;gap:3px;font-size:12px;white-space:normal;line-height:1.2;justify-content:center}
+.student-nav .btn-primary{background:#e2f1ef;color:#126457}
+body:has(.student-nav){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.navbar:has(.student-nav){position:sticky;backdrop-filter:none;background:white}
+.overview button{display:block;padding:14px 2px;font-size:14px}
+.overview strong{margin-top:6px}
+.shelf{grid-template-columns:1fr}
+}
+@media(max-width:680px){
+.container{padding-inline:15px}
+.learning{padding-top:18px}
+.learning h1{font-size:21px;margin-bottom:14px}
+.overview{gap:7px;margin:14px 0 22px}
+.focus-course{padding:20px;background-image:linear-gradient(0deg,#102d3d 45%,transparent 95%),url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MjAgNDAwIj4KPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJza3kiIHgyPSIuMiIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiMxNjM5NTAiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzcwOTU5ZSIvPjxzdG9wIG9mZnNldD0iLjgzIiBzdG9wLWNvbG9yPSIjZjViZDgwIi8+PC9saW5lYXJHcmFkaWVudD4KPGcgaWQ9InRyZWUiIGZpbGw9IiMxMDJkM2QiPjxwYXRoIGQ9Ik0wIDBsLTggMjggNC0yLTEwIDI0IDctMy0xMyAyNCAxNy01djEyaDZWNjZsMTcgNS0xMy0yNCA3IDMtMTAtMjQgNCAyeiIvPjwvZz48L2RlZnM+CjxwYXRoIGZpbGw9InVybCgjc2t5KSIgZD0iTTAgMGg3MjB2NDAwSDB6Ii8+CjxjaXJjbGUgZmlsbD0iI2ZmZGRhMCIgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iNzIiLz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZlNGFlIiBvcGFjaXR5PSIuMzgiPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iODYiLz48Y2lyY2xlIGN4PSI0NDgiIGN5PSIxODEiIHI9IjExMSIvPjxjaXJjbGUgY3g9IjQ0OCIgY3k9IjE4MSIgcj0iMTUzIi8+PC9nPgo8cGF0aCBmaWxsPSIjZDBhZjhkIiBkPSJNMCAxODBMMzIwIDI1NSA0MTIgMjA1IDQ0NCAyMTkgNTMwIDE2OCA1NzggMTkwIDcyMCAxMTNWNDAwSDAiLz4KPHBhdGggZmlsbD0iIzczODk4YiIgZD0iTTAgMjAwTDIzMiAxNzUgNDIxIDI3MSA1MDQgMjI3IDU4NSAyMTEgNzIwIDE1OVY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjNDE2NTc2IiBkPSJNMCAxNTBMMjMyIDIxMCAyOTYgMjA4IDQ1NiAyOTIgNzIwIDIyMFY0MDBIMCIvPgo8cGF0aCBmaWxsPSIjMjQ0ODViIiBkPSJNMCAyODVMMTI4IDIxNiAzNTAgMjc3IDQzMSAzMTMgNjE1IDI2MyA3MjAgMjA0VjQwMEgwIi8+CjxwYXRoIGZpbGw9IiMxODM4NGIiIGQ9Ik0wIDI0OFEyMzIgMjQ5IDQwOCAzMzNMNzIwIDI4M1Y0MDBIMCIvPgo8cGF0aCBmaWxsPSIjZmZkZmFmIiBkPSJNNDY4IDI4MHYtNDZsMjgtMzIgMjggMzJ2NDZ6TTQ5NyAyMzNoNzd2NDdoLTc3eiIvPgo8cGF0aCBmaWxsPSIjMTczMDQzIiBkPSJNNDYyIDIzN2wzNC00MGg2MGwzMSA0MGgtNjVsLTI2LTMyLTI4IDMyek00ODMgMjgxdi0yNHExMS0yMCAyMiAwdjI0eiIvPgo8cGF0aCBmaWxsPSIjZDQ5MzU5IiBkPSJNNTA3IDIxMnYtNDJoMjJ2NDJ6Ii8+PHBhdGggZmlsbD0iI2ZmZjBiZiIgZD0iTTUwNyAyMTB2LTQyaDEydjQyeiIvPgo8cGF0aCBmaWxsPSIjMTQyZjQyIiBkPSJNNTAyIDE3MWwxNi00OCAxNiA0OHpNNTE0IDE5OHYtMTdoNXYxN3pNNTM0IDI0OGg2djE2aC02em0xNyAwaDZ2MTZoLTZ6bTE2IDBoNnYxNmgtNnoiLz4KPHBhdGggc3Ryb2tlPSIjMTQyZjQyIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik01MTggMTMwdi0yN20tOCA5aDE2Ii8+CjxwYXRoIGZpbGw9IiMxMDJkM2QiIGQ9Ik0wIDM5OFEyOTQgMzYwIDQxNCAyOTRUNzIwIDI3MVY0MDBIMCIvPgo8dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1ODcgMjA1KSBzY2FsZSguOCkiLz48dXNlIGhyZWY9IiN0cmVlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2MTggMTYzKSBzY2FsZSgxLjUpIi8+PHVzZSBocmVmPSIjdHJlZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNjUyIDE4Mykgc2NhbGUoMS4yKSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDY5NyA4Nikgc2NhbGUoMi42KSIvPjx1c2UgaHJlZj0iI3RyZWUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQyNiAyMzUpIHNjYWxlKC44KSIvPgo8cGF0aCBmaWxsPSIjZGNiNjdlIiBvcGFjaXR5PSIuNzgiIGQ9Ik00OTIgMjc0cS02MiAxOCAyNyAzMnQtNDcgOTRoLTkxcTIwOC03MiAxMTYtOTB0LTUtMzYiLz4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTgzOTRkIiBzdHJva2Utd2lkdGg9IjMiIGQ9Ik0zMjQgMTI2cTEwLTIgMTcgNyA1LTEwIDE2LTExbS0xLTI0cTcgMCAxMiA2IDQtOCAxMi04bS00IDQ4cTggMCAxMiA1IDQtNyAxMS03Ii8+Cjwvc3ZnPgo=);background-position:top right;background-size:100% 100%,auto 55%}
+.focus-course h2{margin:74px 0 12px;max-width:none;font-size:20px}
+.focus-course small{font-size:11px;background:#102d3dc9;border-radius:20px;padding:6px 9px;letter-spacing:0}
+.focus-course progress{max-width:none;margin-bottom:14px}
+.focus-course .btn{width:100%;justify-content:center}
+.brand-sub{display:none}.brand-title{font-size:15px}.account summary{padding:12px 9px;font-size:13px}
+.shelf button{padding:12px;font-size:15px}
+.login-panel [data-login-tab]{font-size:13px}
+}
+@media(max-width:360px){.brand img{display:none}.brand-title{font-size:13px}}
+</style>
 </head>
 <body>
   <div id="root"></div>
@@ -348,7 +433,7 @@
           id: num, num, code, category, credits, reqPct: 80, cover,
           allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
           tw: `${pad}. ${tw}`, cn: `${pad}. ${cn}`, en: `${pad}. ${en}`,
-          desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）。課程影片候補中，管理員可於後台隨時綁定 Google Drive 影片或勾選實體面授。`,
+          desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）。錄影尚未上架。`,
           instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-06-30T15:59:00.000Z',
           prompt: `請在完成《${tw}》（${credits} 學分）課程修習後，結合教會或職場處境撰寫實踐反思報告。`,
           lessons: [
@@ -594,7 +679,7 @@
         state.loggedIn = true;
         state.currentUserCode = sess.code;
         state.actor = sess.actor;
-        state.view = sess.view || (sess.actor === 'ADMIN' || sess.actor === 'TEACHER' ? 'dashboard' : 'hall');
+        state.view = sess.view || (sess.actor === 'ADMIN' || sess.actor === 'TEACHER' ? 'dashboard' : 'home');
       }
     } catch {}
 
@@ -637,24 +722,13 @@
                   <div style="font-size:11.5px;letter-spacing:0.1em;color:#cbd5e1;">${t('sub')}</div>
                 </div>
               </div>
-              <h1 class="serif" style="font-size:34px;line-height:1.25;color:#fff;margin-bottom:14px;">全球跨時區聖經學院<br/>數位學習與學分平台</h1>
-              <p style="color:#d5dfec;font-size:15px;max-width:460px;line-height:1.75;">
-                整合 33 門正式學分課程（共 130 學分）、Google Drive 課堂錄影、上方置中半透明浮水印、實體面授勾選與教師批改回饋系統。
-              </p>
-              <div class="flex-gap" style="margin-top:22px;">
-                ${['🇹🇼 台灣','🇺🇸 美國','🇨🇦 加拿大','🇦🇪 杜拜','🇬🇧 英國','🇯🇵 日本','🇨🇳 中國大陸'].map(r => `<span class="region-pill">${r}</span>`).join('')}
-              </div>
-            </div>
-            <div style="margin-top:36px;padding-top:18px;border-top:1px solid rgba(255,255,255,0.16);font-size:13px;color:#cfdbe9;display:grid;gap:8px;">
-              <div>🔒 <strong>三角色分流登入</strong>：學員入口、教師批改系統、教務管理後台權限分離</div>
-              <div>🛡️ <strong>登入安全保護</strong>：${state.loginSettings.studentSingleDevice ? '學員單一裝置防共用已啟用' : '多裝置登入模式'}・密碼至少 ${state.loginSettings.minPasswordLength} 碼・不開放公開註冊</div>
-            </div>
-          </section>
+              <h1 class="serif" style="font-size:34px;line-height:1.25;color:#fff;margin-bottom:14px;">在職場中實踐信仰<br/>從今天的學習開始</h1>
+<p style="color:#f5d89d;letter-spacing:.2em">NMBC　/　GLOBAL LMS</p></div></section>
 
           <main class="login-panel">
             <div style="max-width:460px;width:100%;margin:0 auto;">
               <div class="flex-between" style="margin-bottom:18px;">
-                <span class="badge badge-navy">NMBC 三角色登入入口</span>
+                <span class="badge badge-navy">NMBC ｜ 線上預覽</span>
                 <div class="lang-box">
                   ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
                 </div>
@@ -663,12 +737,12 @@
               <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px;">
                 ${tabs.map(tb => `
                   <button type="button" data-login-tab="${tb.role}" class="btn btn-sm ${state.loginTab===tb.role?'btn-primary':'btn-secondary'}" style="justify-content:center;padding:10px 6px;font-weight:700;">
-                    ${tb.label}
+                    ${tb.label.split(' ')[1]}
                   </button>
                 `).join('')}
               </div>
 
-              <h2 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:8px;">${active.label}</h2>
+              <h2 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:8px;">${active.label.split(' ')[1]}</h2><p style="font-size:14px;color:#92400e">僅供體驗，請勿輸入真實密碼或個資。</p>
               <div class="notice-gold" style="margin-bottom:14px;font-size:12.5px;">
                 ${state.loginSettings.loginBannerNote || active.hint}
               </div>
@@ -678,25 +752,25 @@
 
               <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
                 <div class="form-field">
-                  <label class="form-label">登入帳號（編號或 Email）</label>
+                  <label class="form-label" for="loginIdIn">登入帳號（編號或 Email）</label>
                   <input id="loginIdIn" type="text" required class="input mono" value="${state.loginInputId}" placeholder="${active.ph}" />
                 </div>
                 <div class="form-field">
-                  <label class="form-label">登入密碼</label>
+                  <label class="form-label" for="loginPwIn">登入密碼</label>
                   <input id="loginPwIn" type="password" required class="input mono" value="${state.loginInputPw}" placeholder="請輸入密碼" />
                 </div>
                 <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;" ${roleClosed?'disabled':''}>
-                  🔐 登入（${active.label}） →
+                  登入 →
                 </button>
               </form>
 
               <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--border);">
-                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">⚡ 快速填入測試帳號（點擊一鍵填入並登入）</div>
+                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">⚡ 選擇測試身分，立即體驗</div>
                 <div style="display:grid;gap:7px;">
                   ${quickList.map(acc => `
                     <button type="button" data-qlogin="${acc.code}" class="btn btn-secondary btn-sm" style="justify-content:space-between;width:100%;">
                       <span>${acc.role==='admin'?'🛡️':acc.role==='teacher'?'👨‍🏫':getRegion(acc.country).flag} ${acc.name}${acc.track?` (${pick(getTrack(acc.track))})`:''}</span>
-                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email} / ${acc.password}</span>
+                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email}</span>
                     </button>
                   `).join('')}
                 </div>
@@ -728,17 +802,14 @@
             </div>
             <div class="nav-right">
               ${!isStaff ? `
-                <button data-sview="hall" class="btn btn-sm ${state.view==='hall'?'btn-primary':'btn-ghost'}">🧭 ${t('hall')}</button>
-                <button data-sview="dashboard" class="btn btn-sm ${state.view==='dashboard'?'btn-primary':'btn-ghost'}">📚 ${t('courses')}</button>
-                <button data-sview="transcript" class="btn btn-sm ${state.view==='transcript'?'btn-primary':'btn-ghost'}">🎓 ${t('transcript')}</button>
-              ` : isTeacher ? `
+                <nav class="student-nav"><button data-sview="home" class="btn btn-sm ${state.view==='home'?'btn-primary':'btn-ghost'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3 21 10V21H15V14H9V21H3Z"/></svg>${label('首頁','首页','Home')}</button><button data-sview="dashboard" class="btn btn-sm ${state.view==='dashboard'?'btn-primary':'btn-ghost'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>${t('courses')}</button><button data-sview="hall" class="btn btn-sm ${state.view==='hall'?'btn-primary':'btn-ghost'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z"/></svg>${t('hall')}</button><button data-sview="transcript" class="btn btn-sm ${state.view==='transcript'?'btn-primary':'btn-ghost'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9L12 4 22 9 12 14ZM6 11V17Q12 22 18 17V11M22 9V17"/></svg>${t('transcript')}</button></nav>` : isTeacher ? `
                 <span class="badge badge-gold">👨‍🏫 教師批改系統</span>
                 ${curAcc?.role === 'admin' ? `<button id="backAdminBtn" class="btn btn-sm btn-secondary">🛡️ 返回教務後台</button>` : ''}
               ` : `
                 <span class="badge badge-navy">🛡️ 教務管理後台</span>
                 ${state.loginSettings.adminCanSwitchTeacher ? `<button id="jumpTeacherBtn" class="btn btn-sm btn-secondary">👨‍🏫 切換教師批改</button>` : ''}
               `}
-              <span class="badge badge-neutral" style="padding:5px 10px;">
+              <details class="account"><summary>${curAcc?.name?.split(' ')[0] || 'NMBC'}</summary><div><span class="badge badge-neutral" style="padding:5px 10px;">
                 <strong>${curAcc?.name || ''}</strong>
                 <span class="mono" style="font-size:11px;opacity:0.75;">${curAcc?.code || ''}</span>
               </span>
@@ -747,7 +818,7 @@
               <button id="logoutBtn" class="btn btn-secondary btn-sm" title="登出並切換身分">🚪 登出</button>
               <div class="lang-box">
                 ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
-              </div>
+              </div></div></details>
             </div>
           </div>
         </header>
@@ -758,13 +829,14 @@
       const stu = state.students.find(s => s.code === state.actor);
       const tr = getTrack(stu.track);
       const filtered = state.courses.filter(c => {
+        if(state.videoOnly && !c.lessons.some(l=>l.gdriveId || l.src)) return false;
         const q = state.hallSearch.trim().toLowerCase();
         if (q && !`${c.code} ${c.tw} ${c.en} ${c.instructor} ${c.category}`.toLowerCase().includes(q)) return false;
         if (state.hallTrack !== 'ALL' && !c.allowedTracks.includes(state.hallTrack)) return false;
         const st = getEnrollment(stu.code, c.id).status;
         if (state.hallStatus === 'ENROLLED' && st !== 'ENROLLED') return false;
         if (state.hallStatus === 'PENDING' && st !== 'PENDING') return false;
-        if (state.hallStatus === 'AVAILABLE' && (st === 'ENROLLED' || st === 'PENDING')) return false;
+        if (state.hallStatus === 'AVAILABLE' && (!c.allowedTracks.includes(stu.track) || st === 'ENROLLED' || st === 'PENDING')) return false;
         return true;
       });
 
@@ -778,9 +850,9 @@
                   <span class="badge badge-gold">您的學籍：${pick(tr)} (${tr.code})</span>
                 </div>
                 <h1 class="serif" style="font-size:24px;color:var(--navy);">NMBC 課程大廳與線上選課</h1>
-                <p style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;">瀏覽全部開設課程，依學士生／碩士生／旁聽生學籍線上申請選課，核准後即可進入加密影片教室上課。</p>
+                <p style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;">選課核准後可進入教室。想看錄影，請勾選「只看有影片的課」。</p>
               </div>
-              <input id="hallSearchIn" class="input" style="max-width:280px;" placeholder="搜尋課程名稱、代碼、講師…" value="${state.hallSearch}" />
+              <input id="hallSearchIn" class="input" style="max-width:280px;" placeholder="搜尋課程名稱、代碼、講師…" value="${state.hallSearch.replaceAll('&','&amp;').replaceAll('"','&quot;')}" />
             </div>
 
             <div class="flex-between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);gap:10px;">
@@ -799,7 +871,11 @@
 
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
             <span class="badge badge-navy">📚 國度生命力職場聖經學院正式課程表：共 ${state.courses.length} 門課・總計 ${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</span>
-            <span style="font-size:12.5px;color:var(--ink-muted);">目前顯示 ${filtered.length} 門課程（🎬 已有影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId)).length} 門・🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId)).length} 門）</span>
+            <span style="font-size:12.5px;color:var(--ink-muted);">目前顯示 ${filtered.length} 門課程（🎬 已有影片 ${filtered.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門・🎞️ 尚無影片 ${filtered.filter(c=>!c.lessons.some(l=>l.gdriveId || l.src)).length} 門）</span>
+<label style="cursor:pointer;padding:10px"><input type="checkbox" id="videoOnly" ${state.videoOnly?'checked':''}> 只看有影片的課</label>
+<button class="btn btn-secondary" id="resetHall">清除搜尋與篩選</button>
+</div>
+<div role="status">${filtered.length?'':'找不到符合條件的課程，請清除篩選或換個關鍵字。'}
           </div>
 
           <div class="course-grid">
@@ -807,7 +883,7 @@
               const en = getEnrollment(stu.code, c.id);
               const eligible = c.allowedTracks.includes(stu.track);
               const enrolledCount = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
-              const hasRealVideo = c.lessons.some(l => l.gdriveId);
+              const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
               return `
                 <article class="course-card">
                   <div class="course-cover">
@@ -833,7 +909,7 @@
                       </div>
                       ${en.status === 'REJECTED' && en.note ? `<div class="notice-crimson" style="font-size:12px;padding:6px 10px;">教務回覆：${en.note}</div>` : ''}
                       ${en.status === 'ENROLLED' ? `
-                        <button data-open-course="${c.id}" class="btn btn-emerald" style="width:100%;">✓ 已核准修課・進入教室上課 →</button>
+                        <button data-open-course="${c.id}" class="btn btn-emerald" style="width:100%;">${hasRealVideo?'進入影音教室 →':'已核准・查看教材與作業 →'}</button>
                       ` : en.status === 'PENDING' ? `
                         <div class="flex-gap">
                           <span class="badge badge-gold" style="flex:1;justify-content:center;padding:7px;">⏳ 選課申請審核中</span>
@@ -856,6 +932,72 @@
       `;
     }
 
+    const label = (tw,cn,en) => pick({tw,cn,en});
+    const bookmarks = {};
+    let storageOK = true;
+    const progressKey = id => 'nmbc_preview_learning_v1_' + id;
+    for(const {code} of state.students){
+      try {
+        const saved = JSON.parse(localStorage.getItem(progressKey(code)));
+        if(!saved) continue;
+        bookmarks[code] = Number(saved.last);
+        for(const c of state.courses) for(const l of c.lessons){
+          const record = saved.lessons?.[l.id];
+          if(!record) continue;
+          const lp = getLP(code,l.id);
+          for(const field of ['max','unique','read']){
+            if(Number.isFinite(record[field])) lp[field] = Math.max(lp[field],Math.min(record[field],field==='read'?1e8:l.dur));
+          }
+        }
+      } catch { storageOK=false }
+    }
+    function saveLearning(){
+      const id=state.actor;
+      if(!state.loggedIn || !state.students.some(s=>s.code===id)) return;
+      const lessons={};
+      for(const c of state.courses) for(const l of c.lessons){
+        const {max,unique,read}=getLP(id,l.id);
+        if(max||unique||read) lessons[l.id]={max,unique,read};
+      }
+      try { localStorage.setItem(progressKey(id),JSON.stringify({last:bookmarks[id],lessons})); }
+      catch { storageOK=false }
+    }
+    window.addEventListener('pagehide',saveLearning);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden) saveLearning()});
+    setInterval(()=>{if(state.view==='classroom') saveLearning()},5000);
+
+    function learningHome(){
+      const id=state.actor, grad=getGradEval(id);
+      const enrolled=state.courses.filter(c=>getEnrollment(id,c.id).status==='ENROLLED');
+      const recent=enrolled.find(c=>c.lessons.some(l=>l.id===bookmarks[id]));
+      const available=c=>c.lessons.some(l=>l.src||l.gdriveId);
+      const course=recent || enrolled.find(c=>available(c)&&getCoursePct(id,c)<100) || enrolled[0];
+      const lesson=course?.lessons.find(l=>l.id===bookmarks[id]) || course?.lessons[0];
+      const pending=state.courses.filter(c=>getEnrollment(id,c.id).status==='PENDING').length;
+      const credits=grad.tr.allowCredits;
+      const value=credits?grad.earned:Number(grad.hours.toFixed(1));
+      const target=credits?grad.reqCredits:grad.tr.minHours;
+      const resume=recent?label('返回上次單元','返回上次单元','Resume lesson'):label('進入教室','进入教室','Open classroom');
+      return `<main class="container learning">
+        <h1 class="serif">${label('學習首頁','学习首页','Learning home')}</h1>
+        <section class="focus-course">
+          ${course?`<small>${course.code}　·　${label('第','第','Lesson ')}${course.lessons.indexOf(lesson)+1} / ${course.lessons.length}</small>
+          <h2>${pick(course).replace(/^\d+\.\s*/,'').replace(/（\d{4}_\d+：(.+)）/,' · $1')}</h2>
+          <p>${available(course)?label('課程進度','课程进度','Course progress'):label('尚無錄影，可先查看教材','暂无录像，可先查看教材','Materials only')} · ${getCoursePct(id,course)}%</p>
+          <progress aria-label="Course progress" max="100" value="${getCoursePct(id,course)}"></progress>
+          <button class="btn" data-open-course="${course.id}" data-resume="${lesson.id}">${resume} →</button>`:
+          `<h2>${label('尚無已核准課程','暂无已核准课程','No approved courses yet')}</h2><button class="btn" data-sview="hall">${t('hall')} →</button>`}
+        </section>
+        <div class="overview">
+          <button class="card" data-sview="dashboard">${t('courses')}<strong>${enrolled.length}</strong></button>
+          <button class="card" data-sview="hall" data-pending="1">${label('審核中','审核中','Pending')}<strong>${pending}</strong></button>
+          <button class="card" data-sview="transcript">${credits?label('已修學分','已修学分','Credits'):label('時數','时数','Hours')}<strong>${value}${target?' / '+target:''}</strong></button>
+        </div>
+        <div class="shelf-title"><h2>${t('courses')}</h2><button class="btn btn-ghost" data-sview="hall">${t('hall')} →</button></div>
+        <div class="shelf">${enrolled.map(c=>`<button class="card" data-open-course="${c.id}" data-bookmark="${c===recent?lesson.id:''}"><span class="spine">${String(state.courses.indexOf(c)+1).padStart(2,'0')}</span><span><b>${pick(c).replace(/^\d+\.\s*/,'')}</b><small>${available(c)?label('課程進度','课程进度','Progress'):label('教材與作業','教材与作业','Materials')} · ${getCoursePct(id,c)}%</small></span></button>`).join('')}</div>
+        <p>${storageOK?label('單元位置及學習時間僅保存在此瀏覽器。','单元位置及学习时间仅保存在此浏览器。','Lesson and study time are saved in this browser only.'):label('無法保存進度','无法保存进度','Progress storage unavailable')}</p>
+      </main>`;
+    }
     function renderStudentDashboard() {
       const stu = state.students.find(s => s.code === state.actor);
       const reg = getRegion(stu.country);
@@ -1409,12 +1551,12 @@
           ${state.adminTab === 'courses' ? `
             <div class="notice-emerald" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
               <span>📚 已依《國度生命力職場聖經學院課程學分表》同步全部 <strong>${state.courses.length} 門正式課程</strong>，總計 <strong>${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</strong></span>
-              <span class="mono" style="font-size:12.5px;">🎬 已綁定影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId)).length} 門 ｜ 🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId)).length} 門</span>
+              <span class="mono" style="font-size:12.5px;">🎬 已綁定影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門 ｜ 🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId || l.src)).length} 門</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:12px;">
               ${state.courses.map(c => {
                 const enCnt = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
-                const hasRealVideo = c.lessons.some(l => l.gdriveId);
+                const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
                 return `
                   <div class="card card-pad" style="padding:14px 18px;">
                     <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
@@ -2060,6 +2202,8 @@
     }
 
     function render() {
+      if(state.loggedIn && state.view==='classroom') bookmarks[state.actor]=state.lessonId;
+      if(state.loggedIn && bookmarks[state.actor]) saveLearning();
       const root = document.getElementById('root');
       if (!state.loggedIn) {
         root.innerHTML = renderLoginPage();
@@ -2109,7 +2253,7 @@
           state.loginError = '';
           state.currentUserCode = acc.code;
           state.actor = acc.role === 'admin' ? 'ADMIN' : acc.role === 'teacher' ? 'TEACHER' : acc.code;
-          state.view = acc.role === 'student' ? 'hall' : 'dashboard';
+          state.view = acc.role === 'student' ? 'home' : 'dashboard';
           try {
             sessionStorage.setItem('nmbc_active_session_v1', JSON.stringify({ code: acc.code, actor: state.actor, view: state.view }));
           } catch {}
@@ -2129,24 +2273,37 @@
       root.innerHTML = `
         ${renderNavbar()}
         <div id="toastHost">${state.toast ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${state.toast}</div></div>` : ''}</div>
-        ${state.view === 'classroom' ? renderClassroom() : state.actor === 'TEACHER' ? renderTeacher() : state.actor === 'ADMIN' ? renderAdmin() : state.view === 'hall' ? renderCourseHall() : renderStudentDashboard()}
+        ${state.view === 'classroom' ? renderClassroom() : state.actor === 'TEACHER' ? renderTeacher() : state.actor === 'ADMIN' ? renderAdmin() : state.view === 'home' ? learningHome() : state.view === 'hall' ? renderCourseHall() : renderStudentDashboard()}
         ${renderModals()}
       `;
 
-      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'hall'; render(); });
+      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'home'; render(); });
       document.getElementById('jumpTeacherBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'TEACHER'; state.view = 'dashboard'; render(); });
       document.getElementById('backAdminBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'ADMIN'; state.view = 'dashboard'; render(); });
       document.getElementById('openPwBtn')?.addEventListener('click', () => { state.pwModal = true; render(); });
       document.getElementById('logoutBtn')?.addEventListener('click', () => {
         state.driveTimerOn = false; state.videoPlaying = false;
-        state.loggedIn = false; state.currentUserCode = ''; state.loginError = '';
+        saveLearning(); Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'ALL',videoOnly:false}); state.loggedIn = false; state.currentUserCode = ''; state.loginError = '';
         try { sessionStorage.removeItem('nmbc_active_session_v1'); } catch {}
         render();
       });
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
-      document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = b.dataset.sview; render(); }));
+      document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; if(b.dataset.pending) Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'PENDING',videoOnly:false});
+        state.view = b.dataset.sview; render(); window.scrollTo(0,0); }));
       document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
-      document.getElementById('hallSearchIn')?.addEventListener('input', (e) => { state.hallSearch = e.target.value; render(); document.getElementById('hallSearchIn')?.focus(); });
+      document.getElementById('videoOnly')?.addEventListener('change',e=>{state.videoOnly=e.target.checked;render();document.getElementById('videoOnly')?.focus({preventScroll:true})});
+      document.getElementById('resetHall')?.addEventListener('click',()=>{Object.assign(state,{videoOnly:false,hallSearch:'',hallTrack:'ALL',hallStatus:'ALL'});render()});
+      const search=document.getElementById('hallSearchIn');
+      const updateSearch=()=>{
+        const pos=search.selectionStart;
+        state.hallSearch=search.value;
+        render();
+        const next=document.getElementById('hallSearchIn');
+        next.focus({preventScroll:true});
+        next.setSelectionRange(pos,pos);
+      };
+      search?.addEventListener('input',e=>{if(!e.isComposing)updateSearch()});
+      search?.addEventListener('compositionend',updateSearch);
       document.querySelectorAll('[data-htrack]').forEach(b => b.addEventListener('click', () => { state.hallTrack = b.dataset.htrack; render(); }));
       document.querySelectorAll('[data-hstat]').forEach(b => b.addEventListener('click', () => { state.hallStatus = b.dataset.hstat; render(); }));
 
@@ -2159,7 +2316,7 @@
         state.driveTimerOn = false; state.videoPlaying = false;
         state.courseId = Number(b.dataset.openCourse);
         const c = state.courses.find(x => x.id === state.courseId);
-        state.lessonId = c.lessons[0].id;
+        state.lessonId = c.lessons.find(l=>l.id===Number(b.dataset.resume || b.dataset.bookmark))?.id ?? c.lessons[0].id; window.scrollTo(0,0);
         state.roomTab = 'learn'; state.view = 'classroom'; render();
       }));
       document.getElementById('backDash')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = 'dashboard'; render(); });
