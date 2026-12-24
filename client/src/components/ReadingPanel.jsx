@@ -61,7 +61,7 @@ function renderSimpleMarkdown(text) {
   return elements;
 }
 
-export default function ReadingPanel({ lesson, onProgressSynced }) {
+export default function ReadingPanel({ lesson, onProgressSynced, isActive = true }) {
   const { t } = useI18n();
   const [readingSeconds, setReadingSeconds] = useState(lesson?.progress?.readingSeconds || 0);
   const [isVisible, setIsVisible] = useState(!document.hidden);
@@ -76,9 +76,11 @@ export default function ReadingPanel({ lesson, onProgressSynced }) {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  // Automatically record reading hours every 10 seconds while tab is active & visible
+  const counting = Boolean(isVisible && isActive);
+
+  // Record reading hours ONLY while page is visible AND lesson video is actively playing (stops when video pauses!)
   useEffect(() => {
-    if (!lesson || !lesson.reading_content) return;
+    if (!lesson || !lesson.reading_content || !counting) return;
     const timer = setInterval(async () => {
       if (document.hidden) return;
       try {
@@ -95,7 +97,7 @@ export default function ReadingPanel({ lesson, onProgressSynced }) {
       }
     }, 10000);
     return () => clearInterval(timer);
-  }, [lesson?.id, lesson?.reading_content]);
+  }, [lesson?.id, lesson?.reading_content, counting]);
 
   if (!lesson?.reading_content) return null;
 
@@ -107,9 +109,9 @@ export default function ReadingPanel({ lesson, onProgressSynced }) {
           <h3 style={{ fontSize: 17 }}>{t('readingSectionTitle')}</h3>
         </div>
         <div className="flex-gap">
-          <span className={`badge ${isVisible ? 'badge-emerald' : 'badge-neutral'}`}>
+          <span className={`badge ${counting ? 'badge-emerald' : 'badge-neutral'}`}>
             <Clock size={12} />
-            {isVisible ? t('readingActive') : t('readingPaused')}
+            {counting ? t('readingActive') : '⏸ 影片暫停・計時已停止'}
           </span>
           <span className="badge badge-navy mono">
             {t('readingLogged')}: {formatDuration(readingSeconds)}

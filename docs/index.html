@@ -233,7 +233,8 @@
       attendanceModal: null,
       videoModal: null,
       forceDemoVideo: false,
-      driveTimerOn: true,
+      driveTimerOn: false,
+      videoPlaying: false,
       driveTestUrl: 'https://drive.google.com/file/d/1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y/view?usp=sharing',
       parsedDriveId: '',
       // 1. 學籍分成 學士生 / 碩士生 / 旁聽生，後台可即時編輯畢業條件！
@@ -443,17 +444,56 @@
       }, 5000);
     }
 
+    function syncTimerUi(isCounting, lp) {
+      const vStat = document.getElementById('videoTimerStatus');
+      if (vStat) {
+        vStat.textContent = isCounting ? '● 播放計時中' : '⏸ 影片暫停・停止計時';
+        vStat.style.background = isCounting ? 'rgba(62,181,138,0.22)' : 'rgba(148,163,184,0.22)';
+        vStat.style.color = isCounting ? '#6ee7b7' : '#cbd5e1';
+      }
+      const rBadge = document.getElementById('readingStatusBadge');
+      if (rBadge) {
+        rBadge.className = `badge mono ${isCounting ? 'badge-emerald' : 'badge-neutral'}`;
+        const readSec = lp ? lp.read : 0;
+        rBadge.innerHTML = isCounting
+          ? `● 播放計時中・累計：<span id="readingClockEl">${Math.floor(readSec / 60)}m ${readSec % 60}s</span>`
+          : `⏸ 影片暫停・計時已停止（累計：<span id="readingClockEl">${Math.floor(readSec / 60)}m ${readSec % 60}s</span>）`;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        state.driveTimerOn = false;
+        state.videoPlaying = false;
+        const v = document.getElementById('lmsVideo');
+        if (v && !v.paused) v.pause();
+        const stu = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
+        syncTimerUi(false, getLP(stu, state.lessonId));
+      }
+    });
+
     setInterval(() => {
       if (state.view === 'classroom' && state.roomTab === 'learn' && !document.hidden) {
         const stu = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
         const course = state.courses.find(c => c.id === state.courseId);
         const lesson = course?.lessons.find(l => l.id === state.lessonId);
+        if (!lesson) return;
         const lp = getLP(stu, state.lessonId);
-        lp.read += 1;
-        const el = document.getElementById('readingClockEl');
-        if (el) el.textContent = `${Math.floor(lp.read / 60)}m ${lp.read % 60}s`;
+        const isDriveMode = Boolean(lesson.gdriveId && !state.forceDemoVideo);
+        const v = document.getElementById('lmsVideo');
+        const isVideoMoving = Boolean(v && !v.paused && !v.ended && v.readyState > 2);
+        const isCounting = isDriveMode ? Boolean(state.driveTimerOn) : isVideoMoving;
 
-        if (lesson && lesson.gdriveId && !state.forceDemoVideo && state.driveTimerOn && !lp.inPerson) {
+        // Strictly STOP all time calculation whenever the video is paused!
+        if (!isCounting) {
+          syncTimerUi(false, lp);
+          return;
+        }
+
+        lp.read += 1;
+        syncTimerUi(true, lp);
+
+        if (isDriveMode && !lp.inPerson) {
           lp.unique = Math.min(lesson.dur, lp.unique + 1);
           lp.max = Math.max(lp.max, lp.unique);
           const lPct = Math.min(100, Math.round((lp.unique / lesson.dur) * 100));
@@ -784,7 +824,7 @@
                     <div class="video-bar">
                       <span>🔒 ${lesson.gdriveId && !state.forceDemoVideo ? 'Google Drive 原始課堂錄影（NMBC 共用雲端硬碟）' : '防下載加密串流示範'}・上方置中半透明學號浮水印</span>
                       <div class="flex-gap">
-                        ${lesson.gdriveId && !state.forceDemoVideo && !lp.inPerson ? `<button id="toggleDriveTimerBtn" class="btn btn-sm" style="background:${state.driveTimerOn?'rgba(29,111,86,0.9)':'rgba(255,255,255,0.16)'};color:#fff;">${state.driveTimerOn ? '● 上課計時中' : '▶ 開始計時'}</button>` : ''}
+                        ${lesson.gdriveId && !state.forceDemoVideo ? `<button id="toggleDriveTimerBtn" class="btn btn-sm" style="background:${state.driveTimerOn?'rgba(29,111,86,0.92)':'rgba(255,255,255,0.18)'};color:#fff;">${state.driveTimerOn ? '⏸ 暫停計時' : '▶ 開始計時'}</button>` : `<span id="videoTimerStatus" class="badge" style="background:${state.videoPlaying?'rgba(62,181,138,0.22)':'rgba(148,163,184,0.22)'};color:${state.videoPlaying?'#6ee7b7':'#cbd5e1'};">${state.videoPlaying ? '● 播放計時中' : '⏸ 影片暫停・停止計時'}</span>`}
                         <span id="lessonPctEl" class="mono" style="color:#f5d08a;font-weight:700;">${lp.inPerson ? '🏫 實體 100%' : Math.min(100, Math.round((lp.unique/lesson.dur)*100)) + '% / ' + course.reqPct + '%'}</span>
                         <button id="fsBtn" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;">⛶ 浮水印全螢幕</button>
                       </div>
@@ -792,9 +832,9 @@
                   </div>
                   <div style="padding:12px 16px;background:var(--bg-inset);border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-secondary);">
                     <div class="flex-between" style="flex-wrap:wrap;gap:8px;">
-                      <span>${lesson.gdriveId && !state.forceDemoVideo ? '📺 正播放 Google Drive 原始檔案（若出現權限提示，請確認瀏覽器已登入具備 NMBC 權限之 Google 帳號）。' : t('antiSkipNotice')}</span>
+                      <span>${lesson.gdriveId && !state.forceDemoVideo ? '📺 正播放 Google Drive 原始檔案（受跨網域瀏覽器限制，請於開始播放時按「▶ 開始計時」、暫停影片時按「⏸ 暫停計時」；切回內建播放器或正式伺服器 HLS 則會自動偵測暫停並停止計時）。' : t('antiSkipNotice') + '（影片暫停時將自動停止計時）'}</span>
                       <div class="flex-gap">
-                        ${lesson.gdriveId ? `<button id="toggleVideoSourceBtn" class="btn btn-secondary btn-sm">${state.forceDemoVideo ? '☁️ 切回 Drive 真實原片' : '🎬 切換內建防快轉示範片'}</button>` : ''}
+                        ${lesson.gdriveId ? `<button id="toggleVideoSourceBtn" class="btn btn-secondary btn-sm">${state.forceDemoVideo ? '☁️ 切回 Drive 真實原片' : '🎬 切換內建自動計時示範片'}</button>` : ''}
                         <span class="mono" id="maxReachedEl">${lesson.gdriveId && !state.forceDemoVideo ? '已計時: ' + Math.floor(lp.unique) + 's' : 'Max: ' + Math.floor(lp.max) + 's'}</span>
                       </div>
                     </div>
@@ -802,9 +842,9 @@
                   </div>
                 </div>
                 <div class="card card-pad" style="margin-top:16px;">
-                  <div class="flex-between" style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;">
-                    <h3 style="font-size:16px;color:var(--navy);">📖 課程精讀教材（自動記錄閱讀時數）</h3>
-                    <span class="badge badge-emerald mono">● 閱讀累計：<span id="readingClockEl">${Math.floor(lp.read/60)}m ${lp.read%60}s</span></span>
+                  <div class="flex-between" style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+                    <h3 style="font-size:16px;color:var(--navy);">📖 課程精讀教材（隨影片播放同步記錄時數）</h3>
+                    <span id="readingStatusBadge" class="badge ${(lesson.gdriveId && !state.forceDemoVideo ? state.driveTimerOn : state.videoPlaying) ? 'badge-emerald' : 'badge-neutral'} mono">${(lesson.gdriveId && !state.forceDemoVideo ? state.driveTimerOn : state.videoPlaying) ? '● 播放計時中・累計：' : '⏸ 影片暫停・計時已停止（累計：'}<span id="readingClockEl">${Math.floor(lp.read/60)}m ${lp.read%60}s</span>${(lesson.gdriveId && !state.forceDemoVideo ? state.driveTimerOn : state.videoPlaying) ? '' : '）'}</span>
                   </div>
                   <p style="font-size:14.5px;line-height:1.8;">${lesson.reading}</p>
                 </div>
@@ -1265,16 +1305,26 @@
     }
 
     function bindVideoEvents() {
+      const stuCode = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
+      const course = state.courses.find(c => c.id === state.courseId);
+      const lesson = course.lessons.find(l => l.id === state.lessonId);
+      const lp = getLP(stuCode, lesson.id);
+
       document.getElementById('fsBtn')?.addEventListener('click', () => {
         const st = document.getElementById('videoStage');
         if (!document.fullscreenElement) st?.requestFullscreen?.();
         else document.exitFullscreen?.();
       });
-      document.getElementById('toggleDriveTimerBtn')?.addEventListener('click', () => {
+      document.getElementById('toggleDriveTimerBtn')?.addEventListener('click', (e) => {
         state.driveTimerOn = !state.driveTimerOn;
-        render();
+        const btn = e.currentTarget;
+        btn.textContent = state.driveTimerOn ? '⏸ 暫停計時' : '▶ 開始計時';
+        btn.style.background = state.driveTimerOn ? 'rgba(29,111,86,0.92)' : 'rgba(255,255,255,0.18)';
+        syncTimerUi(state.driveTimerOn, lp);
       });
       document.getElementById('toggleVideoSourceBtn')?.addEventListener('click', () => {
+        state.driveTimerOn = false;
+        state.videoPlaying = false;
         state.forceDemoVideo = !state.forceDemoVideo;
         render();
       });
@@ -1283,10 +1333,6 @@
       if (!v) return;
       const playBtn = document.getElementById('playOverlayBtn');
       const errBox = document.getElementById('videoErrBox');
-      const stuCode = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
-      const course = state.courses.find(c => c.id === state.courseId);
-      const lesson = course.lessons.find(l => l.id === state.lessonId);
-      const lp = getLP(stuCode, lesson.id);
       let snapping = false;
 
       if (playBtn) {
@@ -1303,10 +1349,35 @@
           }
         });
       }
-      v.addEventListener('play', () => { if (playBtn) playBtn.style.display = 'none'; if (errBox) errBox.style.display = 'none'; });
-      v.addEventListener('pause', () => { if (playBtn && !v.seeking) playBtn.style.display = 'flex'; });
-      v.addEventListener('ended', () => { if (playBtn) playBtn.style.display = 'flex'; });
+      v.addEventListener('play', () => {
+        if (playBtn) playBtn.style.display = 'none';
+        if (errBox) errBox.style.display = 'none';
+      });
+      v.addEventListener('playing', () => {
+        state.videoPlaying = true;
+        syncTimerUi(true, lp);
+      });
+      v.addEventListener('pause', () => {
+        state.videoPlaying = false;
+        syncTimerUi(false, lp);
+        if (playBtn && !v.seeking) playBtn.style.display = 'flex';
+      });
+      v.addEventListener('waiting', () => {
+        state.videoPlaying = false;
+        syncTimerUi(false, lp);
+      });
+      v.addEventListener('stalled', () => {
+        state.videoPlaying = false;
+        syncTimerUi(false, lp);
+      });
+      v.addEventListener('ended', () => {
+        state.videoPlaying = false;
+        syncTimerUi(false, lp);
+        if (playBtn) playBtn.style.display = 'flex';
+      });
       v.addEventListener('error', () => {
+        state.videoPlaying = false;
+        syncTimerUi(false, lp);
         if (errBox) {
           errBox.style.display = 'block';
           errBox.textContent = '⚠️ 影片載入發生錯誤，請確認網路連線或於後台重新綁定 Google Drive 影片連結。';
@@ -1336,7 +1407,7 @@
         }
       });
       v.addEventListener('timeupdate', () => {
-        if (snapping) return;
+        if (snapping || v.paused || v.ended) return;
         const cur = v.currentTime;
         if (!lp.inPerson && (lp.unique / lesson.dur) * 100 < course.reqPct && cur > lp.max + 2.2) {
           snapping = true; v.currentTime = lp.max;
@@ -1360,24 +1431,25 @@
         ${renderModals()}
       `;
 
-      document.getElementById('brandHome')?.addEventListener('click', () => { state.view = state.actor === 'ADMIN' ? 'dashboard' : 'hall'; render(); });
-      document.getElementById('actorSel')?.addEventListener('change', (e) => { state.actor = e.target.value; state.view = state.actor === 'ADMIN' ? 'dashboard' : 'hall'; render(); });
+      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = state.actor === 'ADMIN' ? 'dashboard' : 'hall'; render(); });
+      document.getElementById('actorSel')?.addEventListener('change', (e) => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = e.target.value; state.view = state.actor === 'ADMIN' ? 'dashboard' : 'hall'; render(); });
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
-      document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.sview; render(); }));
+      document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = b.dataset.sview; render(); }));
       document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
       document.getElementById('hallSearchIn')?.addEventListener('input', (e) => { state.hallSearch = e.target.value; render(); document.getElementById('hallSearchIn')?.focus(); });
       document.querySelectorAll('[data-htrack]').forEach(b => b.addEventListener('click', () => { state.hallTrack = b.dataset.htrack; render(); }));
       document.querySelectorAll('[data-hstat]').forEach(b => b.addEventListener('click', () => { state.hallStatus = b.dataset.hstat; render(); }));
 
       document.querySelectorAll('[data-open-course]').forEach(b => b.addEventListener('click', () => {
+        state.driveTimerOn = false; state.videoPlaying = false;
         state.courseId = Number(b.dataset.openCourse);
         const c = state.courses.find(x => x.id === state.courseId);
         state.lessonId = c.lessons[0].id;
         state.roomTab = 'learn'; state.view = 'classroom'; render();
       }));
-      document.getElementById('backDash')?.addEventListener('click', () => { state.view = state.actor === 'ADMIN' ? 'dashboard' : 'dashboard'; render(); });
-      document.querySelectorAll('[data-rtab]').forEach(b => b.addEventListener('click', () => { state.roomTab = b.dataset.rtab; render(); }));
-      document.querySelectorAll('[data-sel-lesson]').forEach(b => b.addEventListener('click', () => { state.lessonId = Number(b.dataset.selLesson); state.roomTab = 'learn'; render(); }));
+      document.getElementById('backDash')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = 'dashboard'; render(); });
+      document.querySelectorAll('[data-rtab]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.roomTab = b.dataset.rtab; render(); }));
+      document.querySelectorAll('[data-sel-lesson]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.lessonId = Number(b.dataset.selLesson); state.roomTab = 'learn'; render(); }));
 
       // Student apply & withdraw in Course Hall
       document.querySelectorAll('[data-open-apply]').forEach(b => b.addEventListener('click', () => {

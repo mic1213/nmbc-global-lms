@@ -23,6 +23,7 @@ export default function CourseRoom({ courseId, user, onBack }) {
   const [activeTab, setActiveTab] = useState('learn'); // learn | assignment
   const [loading, setLoading] = useState(true);
   const [justAwardedNotice, setJustAwardedNotice] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
 
   const loadCourse = async (preserveLesson = false) => {
     const res = await apiFetch(`/api/courses/${courseId}`);
@@ -273,9 +274,14 @@ export default function CourseRoom({ courseId, user, onBack }) {
                 lesson={activeLesson}
                 requiredPercent={course.required_watch_percent}
                 onProgressSynced={handleProgressSynced}
+                onPlayStateChange={setVideoPlaying}
               />
 
-              <ReadingPanel lesson={activeLesson} onProgressSynced={handleProgressSynced} />
+              <ReadingPanel
+                lesson={activeLesson}
+                onProgressSynced={handleProgressSynced}
+                isActive={activeLesson.video_source_type === 'none' ? true : videoPlaying}
+              />
             </div>
           ) : (
             <AssignmentPanel

@@ -24,7 +24,7 @@ import { formatVideoClock } from '../utils/timezone.js';
  * 2) Direct / Google Drive API Range Stream fallback
  * 3) Google Drive Preview Embed (iframe) with Active Study Timer
  */
-export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSynced }) {
+export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSynced, onPlayStateChange }) {
   const { t } = useI18n();
   const stageRef = useRef(null);
   const videoRef = useRef(null);
@@ -70,6 +70,31 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     setIsPlaying(false);
     setPlaybackInfo(null);
   }, [lesson?.id]);
+
+  // Notify parent (e.g. ReadingPanel) whenever active playback starts or stops
+  useEffect(() => {
+    const active =
+      lesson?.video_source_type === 'gdrive_embed' && !playbackInfo?.hlsReady
+        ? embedTimerRunning
+        : isPlaying;
+    onPlayStateChange?.(Boolean(active));
+    return () => onPlayStateChange?.(false);
+  }, [isPlaying, embedTimerRunning, lesson?.video_source_type, playbackInfo?.hlsReady]);
+
+  // Auto-pause embed timer when browser tab becomes hidden
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) {
+        setEmbedTimerRunning(false);
+        const v = videoRef.current;
+        if (v && !v.paused) {
+          v.pause();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   // Fetch short-lived signed playback token + watermark string
   useEffect(() => {
@@ -440,6 +465,9 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
               onSeeking={handleSeeking}
               onRateChange={handleRateChange}
               onPlay={handlePlay}
+              onPlaying={() => setIsPlaying(true)}
+              onWaiting={() => setIsPlaying(false)}
+              onStalled={() => setIsPlaying(false)}
               onPause={() => {
                 setIsPlaying(false);
                 sendVideoHeartbeat();
@@ -482,6 +510,15 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
             <span>{badgeLabel}</span>
           </div>
           <div className="flex-gap">
+            <span
+              className="badge"
+              style={{
+                background: isPlaying ? 'rgba(62,181,138,0.22)' : 'rgba(148,163,184,0.2)',
+                color: isPlaying ? '#6ee7b7' : '#cbd5e1',
+              }}
+            >
+              {isPlaying ? '● 播放計時中' : '⏸ 影片暫停・停止計時'}
+            </span>
             <span className="mono">
               {formatVideoClock(currentTime)} / {formatVideoClock(duration)}
             </span>
