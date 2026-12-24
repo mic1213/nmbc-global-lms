@@ -38,7 +38,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
       <div className="container navbar-inner">
         <div
           className="brand-group"
-          onClick={() => onNavigate(user?.role === 'admin' ? 'admin' : 'dashboard')}
+          onClick={() => onNavigate(user?.role === 'admin' ? 'admin' : user?.role === 'teacher' ? 'teacher' : 'dashboard')}
           role="button"
           tabIndex={0}
         >
@@ -83,11 +83,30 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
             </>
           )}
 
-          {user && user.role === 'admin' && (
-            <span className="badge badge-navy">
-              <Shield size={13} />
-              {t('adminPortal')}
+          {user && user.role === 'teacher' && (
+            <span className="badge badge-gold">
+              👨‍🏫 教師系統（批改與回饋）
             </span>
+          )}
+
+          {user && user.role === 'admin' && (
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${currentView !== 'teacher' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => onNavigate('admin')}
+              >
+                <Shield size={14} />
+                {t('adminPortal')}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${currentView === 'teacher' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => onNavigate('teacher')}
+              >
+                👨‍🏫 教師批改系統
+              </button>
+            </>
           )}
 
           {user && (

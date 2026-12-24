@@ -100,3 +100,10 @@ export function requireAdmin(req, res, next) {
   }
   next();
 }
+
+export function requireTeacherOrAdmin(req, res, next) {
+  if (!req.user || (req.user.role !== 'teacher' && req.user.role !== 'admin')) {
+    return res.status(403).json({ error: 'Forbidden: teacher or administrator access required' });
+  }
+  next();
+}

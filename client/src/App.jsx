@@ -7,6 +7,7 @@ import StudentDashboard from './pages/StudentDashboard.jsx';
 import CourseHall from './pages/CourseHall.jsx';
 import CourseRoom from './pages/CourseRoom.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
+import TeacherDashboard from './pages/TeacherDashboard.jsx';
 
 function AppShell() {
   const { setLang } = useI18n();
@@ -15,6 +16,12 @@ function AppShell() {
   const [view, setView] = useState('dashboard');
   const [selectedCourseId, setSelectedCourseId] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
+
+  const defaultViewForRole = (role) => {
+    if (role === 'admin') return 'admin';
+    if (role === 'teacher') return 'teacher';
+    return 'dashboard';
+  };
 
   useEffect(() => {
     const onSessionReplaced = (e) => {
@@ -37,7 +44,7 @@ function AppShell() {
       .then((res) => {
         setUser(res.user);
         if (res.user?.preferred_lang) setLang(res.user.preferred_lang);
-        setView(res.user.role === 'admin' ? 'admin' : 'dashboard');
+        setView(defaultViewForRole(res.user.role));
       })
       .catch(() => {
         setStoredToken('');
@@ -48,7 +55,7 @@ function AppShell() {
   const handleLoginSuccess = (loggedInUser) => {
     setSessionNotice('');
     setUser(loggedInUser);
-    setView(loggedInUser.role === 'admin' ? 'admin' : 'dashboard');
+    setView(defaultViewForRole(loggedInUser.role));
   };
 
   const handleLogout = () => {
@@ -89,9 +96,11 @@ function AppShell() {
           user={user}
           onBack={() => {
             setSelectedCourseId(null);
-            setView(user.role === 'admin' ? 'admin' : 'dashboard');
+            setView(defaultViewForRole(user.role));
           }}
         />
+      ) : user.role === 'teacher' || (user.role === 'admin' && view === 'teacher') ? (
+        <TeacherDashboard user={user} />
       ) : user.role === 'admin' ? (
         <AdminDashboard
           user={user}

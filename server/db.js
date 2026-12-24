@@ -38,7 +38,7 @@ export function initDatabase() {
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       full_name TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('admin', 'student')),
+      role TEXT NOT NULL CHECK(role IN ('admin', 'teacher', 'student')),
       academic_level_id INTEGER REFERENCES academic_levels(id),
       country_code TEXT NOT NULL DEFAULT 'TW',
       timezone TEXT NOT NULL DEFAULT 'Asia/Taipei',
@@ -198,9 +198,68 @@ export function initDatabase() {
   ensureThreeDegreeTracks();
   ensureNmbcCorinthiansCourse();
   ensureInitialEnrollments();
+  ensureTeacherAccount();
+}
+
+function ensureTeacherAccount() {
+  const existing = db.prepare("SELECT id FROM users WHERE role = 'teacher' OR email = 'teacher@nmbc-lms.edu'").get();
+  if (existing) return;
+  const teacherHash = bcrypt.hashSync('teacher123', 10);
+  db.prepare(`
+    INSERT INTO users (student_code, email, password_hash, full_name, role, academic_level_id, country_code, timezone, preferred_lang, status, notes)
+    VALUES (?, ?, ?, ?, 'teacher', NULL, 'TW', 'Asia/Taipei', 'zh-TW', 'active', ?)
+  `).run(
+    'TCH-2026-001',
+    'teacher@nmbc-lms.edu',
+    teacherHash,
+    '采靈博士牧師（授課教師）',
+    'NMBC 職場聖經學院授課教師・負責檢閱學生作業、評分與撰寫教師回饋'
+  );
 }
 
 function runSafeMigrations() {
+  // Safely widen users.role CHECK constraint to include 'teacher' on existing databases
+  const usersTableDef = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  if (usersTableDef && usersTableDef.sql && !usersTableDef.sql.includes("'teacher'")) {
+    const existingCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+    const colList = existingCols.join(', ');
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN TRANSACTION;');
+    try {
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          student_code TEXT UNIQUE NOT NULL,
+          email TEXT UNIQUE NOT NULL,
+          password_hash TEXT NOT NULL,
+          full_name TEXT NOT NULL,
+          role TEXT NOT NULL CHECK(role IN ('admin', 'teacher', 'student')),
+          academic_level_id INTEGER REFERENCES academic_levels(id),
+          country_code TEXT NOT NULL DEFAULT 'TW',
+          timezone TEXT NOT NULL DEFAULT 'Asia/Taipei',
+          preferred_lang TEXT NOT NULL DEFAULT 'zh-TW',
+          status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'on_leave', 'graduated', 'suspended')),
+          notes TEXT DEFAULT '',
+          active_session_id TEXT NOT NULL DEFAULT '',
+          custom_required_credits REAL,
+          credit_adjustment REAL NOT NULL DEFAULT 0,
+          credit_adjustment_note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
+      db.exec(`INSERT INTO users_new (${colList}) SELECT ${colList} FROM users;`);
+      db.exec('DROP TABLE users;');
+      db.exec('ALTER TABLE users_new RENAME TO users;');
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('active_session_id')) {
     db.exec("ALTER TABLE users ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''");

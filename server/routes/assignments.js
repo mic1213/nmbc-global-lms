@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { db } from '../db.js';
-import { requireAdmin, requireAuth } from '../auth.js';
+import { requireTeacherOrAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit } from '../creditEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -76,12 +76,12 @@ router.post('/course/:courseId/submit', requireAuth, upload.single('attachment')
   res.status(201).json({ submission, courseProgress });
 });
 
-// GET /api/assignments/:id/download — download uploaded attachment (student owner or admin)
+// GET /api/assignments/:id/download — download uploaded attachment (student owner, teacher, or admin)
 router.get('/:id/download', requireAuth, (req, res) => {
   const sub = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(Number(req.params.id));
   if (!sub || !sub.file_path) return res.status(404).json({ error: 'Attachment not found' });
 
-  if (req.user.role !== 'admin' && sub.user_id !== req.user.id) {
+  if (req.user.role !== 'admin' && req.user.role !== 'teacher' && sub.user_id !== req.user.id) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -91,8 +91,22 @@ router.get('/:id/download', requireAuth, (req, res) => {
   res.download(fullPath, sub.file_name || sub.file_path);
 });
 
-// GET /api/assignments/admin/list — admin review queue with live student watch progress
-router.get('/admin/list', requireAuth, requireAdmin, (req, res) => {
+// GET /api/assignments/:id/preview — inline view uploaded attachment (PDF/image/text) in browser
+router.get('/:id/preview', requireAuth, (req, res) => {
+  const sub = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(Number(req.params.id));
+  if (!sub || !sub.file_path) return res.status(404).json({ error: 'Attachment not found' });
+
+  if (req.user.role !== 'admin' && req.user.role !== 'teacher' && sub.user_id !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  const fullPath = path.join(UPLOAD_DIR, path.basename(sub.file_path));
+  if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'File missing on disk' });
+
+  res.sendFile(fullPath);
+});
+
+function handleSubmissionList(req, res) {
   const statusFilter = req.query.status ? String(req.query.status) : '';
   const courseFilter = req.query.courseId ? Number(req.query.courseId) : 0;
 
@@ -115,6 +129,7 @@ router.get('/admin/list', requireAuth, requireAdmin, (req, res) => {
         al.code AS level_code, al.name_zh_tw AS level_name_zh_tw, al.name_en AS level_name_en,
         c.code AS course_code, c.title_zh_tw AS course_title_zh_tw, c.title_zh_cn AS course_title_zh_cn,
         c.title_en AS course_title_en, c.credits AS course_credits, c.required_watch_percent,
+        c.assignment_title, c.assignment_prompt, c.assignment_due_at,
         g.full_name AS grader_name
       FROM assignment_submissions s
       JOIN users u ON s.user_id = u.id
@@ -134,15 +149,25 @@ router.get('/admin/list', requireAuth, requireAdmin, (req, res) => {
       ...row,
       student_watch_percent: progress?.courseWatchPercent ?? 0,
       watch_requirement_met: progress?.watchRequirementMet ?? false,
+      in_person_lesson_count: progress?.inPersonLessonCount ?? 0,
+      total_lesson_count: progress?.totalLessonCount ?? 0,
       credit_awarded: progress?.creditAwarded ?? false,
     };
   });
 
-  res.json({ submissions: enriched });
-});
+  const courses = db
+    .prepare("SELECT id, code, title_zh_tw, title_en, credits FROM courses ORDER BY CASE WHEN code = 'COR-101' THEN 0 ELSE 1 END, id ASC")
+    .all();
 
-// POST /api/assignments/:id/grade — admin grades submission & automatically triggers credit evaluation!
-router.post('/:id/grade', requireAuth, requireAdmin, (req, res) => {
+  res.json({ submissions: enriched, courses });
+}
+
+// GET /api/assignments/admin/list & /api/assignments/teacher/list — review queue with live student progress
+router.get('/admin/list', requireAuth, requireTeacherOrAdmin, handleSubmissionList);
+router.get('/teacher/list', requireAuth, requireTeacherOrAdmin, handleSubmissionList);
+
+// POST /api/assignments/:id/grade — teacher/admin grades submission, saves feedback, & auto-evaluates credits
+router.post('/:id/grade', requireAuth, requireTeacherOrAdmin, (req, res) => {
   const subId = Number(req.params.id);
   const sub = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(subId);
   if (!sub) return res.status(404).json({ error: 'Submission not found' });
@@ -160,7 +185,14 @@ router.post('/:id/grade', requireAuth, requireAdmin, (req, res) => {
     WHERE id = ?
   `).run(status, parsedScore, String(feedback || '').trim(), req.user.id, new Date().toISOString(), subId);
 
-  const updated = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(subId);
+  const updated = db
+    .prepare(`
+      SELECT s.*, g.full_name AS grader_name
+      FROM assignment_submissions s
+      LEFT JOIN users g ON s.graded_by = g.id
+      WHERE s.id = ?
+    `)
+    .get(subId);
   // Immediately re-evaluate credit eligibility!
   const creditResult = evaluateCourseCredit(sub.user_id, sub.course_id);
 

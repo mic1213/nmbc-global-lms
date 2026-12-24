@@ -4,7 +4,8 @@ import { useI18n } from '../i18n/translations.js';
 import { apiFetch, setStoredToken } from '../utils/api.js';
 
 const DEMO_ACCOUNTS = [
-  { label: '教務管理員 (Admin)', id: 'admin@meridian-lms.edu', pass: 'admin123', tag: '後台管理' },
+  { label: '🛡️ 教務管理員 (Admin)', id: 'admin@meridian-lms.edu', pass: 'admin123', tag: '教務後台' },
+  { label: '👨‍🏫 采靈博士牧師 (授課教師)', id: 'teacher@nmbc-lms.edu', pass: 'teacher123', tag: '教師系統' },
   { label: '🇹🇼 林佳穎 (台北・學士生)', id: 'STD-2026-001', pass: 'student123', tag: '學士生' },
   { label: '🇺🇸 Emily Chen (紐約・碩士生)', id: 'STD-2026-002', pass: 'student123', tag: '碩士生' },
   { label: '🇦🇪 Layla Al-Mansoor (杜拜・碩士生)', id: 'STD-2026-004', pass: 'student123', tag: '碩士生' },

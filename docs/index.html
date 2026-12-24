@@ -232,6 +232,10 @@
       rosterModal: null,
       attendanceModal: null,
       videoModal: null,
+      gradeModal: null,
+      teacherStatusFilter: '',
+      teacherCourseFilter: '',
+      teacherSearch: '',
       forceDemoVideo: false,
       driveTimerOn: false,
       videoPlaying: false,
@@ -330,15 +334,19 @@
         'STD-2026-002:101': { max: 28, unique: 28, read: 300, inPerson: false },
         'STD-2026-002:102': { max: 27, unique: 27, read: 240, inPerson: false },
         'STD-2026-002:103': { max: 26, unique: 26, read: 260, inPerson: false },
+        'STD-2026-003:101': { max: 29, unique: 29, read: 310, inPerson: false },
+        'STD-2026-003:102': { max: 26, unique: 26, read: 250, inPerson: false },
+        'STD-2026-003:103': { max: 25, unique: 25, read: 220, inPerson: false },
         'STD-2026-004:201': { max: 30, unique: 30, read: 500, inPerson: false },
         'STD-2026-004:202': { max: 30, unique: 30, read: 420, inPerson: false },
         'STD-2026-004:401': { max: 29, unique: 29, read: 360, inPerson: false },
       },
       courseState: {
-        'STD-2026-001:2': { status: 'APPROVED', score: 94, feedback: '案例結構嚴謹，表現優異！', answer: '台北與倫敦團隊跨文化治理分析報告...', awarded: true },
-        'STD-2026-002:1': { status: 'SUBMITTED', score: null, feedback: '', answer: 'Reflection on 1 Corinthians church operations and spiritual gifts in global workplace teams.', awarded: false },
-        'STD-2026-004:2': { status: 'APPROVED', score: 96, feedback: 'Outstanding MENA perspective.', answer: 'Cross-cultural leadership analysis from Dubai.', awarded: true },
-        'STD-2026-004:4': { status: 'APPROVED', score: 92, feedback: 'Practical async workflow.', answer: 'Multi-timezone handoff SLA.', awarded: true },
+        'STD-2026-001:2': { status: 'APPROVED', score: 94, feedback: '案例結構嚴謹，能清楚運用高／低語境溝通模型分析跨國團隊衝突，表現優異！', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-18T06:20:00.000Z', gradedAt: '2026-12-19T02:15:00.000Z', fileName: '', fileDataUrl: '', answer: '本次報告以台北研發團隊與倫敦行銷團隊的遠距協作為案例，運用高語境與低語境溝通框架剖析雙方在決策會議中的落差，並提出具體的每週非同步文件共識流程。', awarded: true },
+        'STD-2026-002:1': { status: 'SUBMITTED', score: null, feedback: '', graderName: '', submittedAt: '2026-12-22T14:30:00.000Z', gradedAt: '', fileName: 'EmilyChen_COR101_Reflection.txt', fileDataUrl: 'data:text/plain;charset=utf-8,' + encodeURIComponent('NMBC COR-101 Reflection Report — Emily Chen (New York)\n\n1. Unity in Christ (1 Cor 1:10): Leading a multicultural team in NYC requires anchoring identity in Christ rather than personal factions.\n2. Order and Mutual Submission: Spiritual authority in the workplace means empowering teammates rather than dominating.\n3. Spiritual Gifts in Action: Recognizing diverse strengths across time zones builds resilient kingdom impact.'), answer: '在完成哥林多前書 (一) 三堂課後，深刻體會保羅對教會合一與秩序的看重。在紐約金融職場帶領跨族裔團隊時，最容易出現本位主義與分黨心態；透過本課學習「彼此成全的屬靈權柄」，我開始在週會中建立透明傾聽與恩賜互補的同工文化。（完整英文詳版請點選下方附件預覽）', awarded: false },
+        'STD-2026-003:1': { status: 'SUBMITTED', score: null, feedback: '', graderName: '', submittedAt: '2026-12-23T04:10:00.000Z', gradedAt: '', fileName: '', fileDataUrl: '', answer: '溫哥華職場與教會服事反思：哥林多教會面對恩賜豐富卻缺乏愛的張力，與我們現代企業追求績效卻忽略關係極為相似。本週我在部門內試行「先肯定恩賜、再討論流程」的溝通方式，團隊信任度明顯提升。', awarded: false },
+        'STD-2026-004:2': { status: 'APPROVED', score: 96, feedback: 'Outstanding MENA perspective with clear cross-cultural governance practices.', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-15T11:00:00.000Z', gradedAt: '2026-12-16T09:10:00.000Z', fileName: '', fileDataUrl: '', answer: 'Cross-cultural leadership analysis from Dubai managing hybrid teams across EMEA and APAC.', awarded: true },
+        'STD-2026-004:4': { status: 'APPROVED', score: 92, feedback: 'Practical async workflow tailored for multi-timezone ministry teams.', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-17T08:40:00.000Z', gradedAt: '2026-12-18T03:00:00.000Z', fileName: '', fileDataUrl: '', answer: 'Multi-timezone handoff SLA and distributed knowledge base blueprint.', awarded: true },
       },
     };
 
@@ -354,7 +362,7 @@
     };
     const getCS = (stu, cid) => {
       const k = `${stu}:${cid}`;
-      if (!state.courseState[k]) state.courseState[k] = { status: 'NOT_SUBMITTED', score: null, feedback: '', answer: '', awarded: false };
+      if (!state.courseState[k]) state.courseState[k] = { status: 'NOT_SUBMITTED', score: null, feedback: '', graderName: '', submittedAt: '', gradedAt: '', fileName: '', fileDataUrl: '', answer: '', awarded: false };
       return state.courseState[k];
     };
     const getEffectiveCourseCredits = (stu, course) => {
@@ -515,7 +523,9 @@
 
     function renderNavbar() {
       const isAdmin = state.actor === 'ADMIN';
-      const stu = !isAdmin ? state.students.find(s => s.code === state.actor) : null;
+      const isTeacher = state.actor === 'TEACHER';
+      const isStaff = isAdmin || isTeacher;
+      const stu = !isStaff ? state.students.find(s => s.code === state.actor) : null;
       const tz = stu ? stu.tz : 'Asia/Taipei';
       const reg = stu ? getRegion(stu.country) : REGIONS[0];
 
@@ -530,13 +540,18 @@
               </div>
             </div>
             <div class="nav-right">
-              ${!isAdmin ? `
+              ${!isStaff ? `
                 <button data-sview="hall" class="btn btn-sm ${state.view==='hall'?'btn-primary':'btn-ghost'}">🧭 ${t('hall')}</button>
                 <button data-sview="dashboard" class="btn btn-sm ${state.view==='dashboard'?'btn-primary':'btn-ghost'}">📚 ${t('courses')}</button>
                 <button data-sview="transcript" class="btn btn-sm ${state.view==='transcript'?'btn-primary':'btn-ghost'}">🎓 ${t('transcript')}</button>
-              ` : ''}
+              ` : isTeacher ? `
+                <span class="badge badge-gold">👨‍🏫 教師批改系統</span>
+              ` : `
+                <button id="jumpTeacherBtn" class="btn btn-sm btn-secondary">👨‍🏫 切換教師批改</button>
+              `}
               <select id="actorSel" class="select" style="width:auto;padding:5px 10px;font-size:13px;font-weight:600;">
                 <option value="ADMIN" ${isAdmin ? 'selected' : ''}>🛡️ ${t('adminRole')}</option>
+                <option value="TEACHER" ${isTeacher ? 'selected' : ''}>👨‍🏫 教師系統（采靈博士牧師・批改作業）</option>
                 ${state.students.map(s => `<option value="${s.code}" ${state.actor === s.code ? 'selected' : ''}>${getRegion(s.country).flag} ${s.name} (${pick(getTrack(s.track))})</option>`).join('')}
               </select>
               <span class="badge badge-neutral mono">${reg.flag} ${fmtClock(tz)}</span>
@@ -850,21 +865,172 @@
                 </div>
               ` : `
                 <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px;">
-                  <div class="flex-between">
+                  <div class="flex-between" style="flex-wrap:wrap;gap:8px;">
                     <h3 class="serif" style="font-size:20px;color:var(--navy);">課程作業繳交</h3>
                     <span class="badge badge-neutral mono">截止（${stu.tz}）：${fmtTz(course.dueUtc, stu.tz)}</span>
                   </div>
                   <div style="padding:12px 14px;background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;">${course.prompt}</div>
-                  ${cs.status === 'APPROVED' ? `<div class="notice-emerald">✅ 已批改通過 · 評分：${cs.score} / 100 ｜ 評語：${cs.feedback}</div>` : `
-                    <textarea id="assignText" class="textarea" placeholder="輸入課程作業內容...">${cs.answer || ''}</textarea>
-                    <div class="flex-between">
-                      <span style="font-size:13px;color:var(--ink-muted);">目前狀態：<strong>${t(cs.status)}</strong></span>
-                      <button id="submitAssignBtn" class="btn btn-primary">提交作業</button>
+                  ${cs.feedback ? `
+                    <div class="${cs.status === 'APPROVED' ? 'notice-emerald' : 'notice-crimson'}" style="line-height:1.7;">
+                      <div class="flex-between" style="margin-bottom:4px;flex-wrap:wrap;gap:6px;">
+                        <strong>${cs.status === 'APPROVED' ? '✅ 教師已批改通過' : '↩️ 教師退回請修改補交'}${cs.score !== null && cs.score !== undefined ? ` · 評分：${cs.score} / 100` : ''}</strong>
+                        <span style="font-size:12px;opacity:0.85;">批改教師：${cs.graderName || '授課教師'}</span>
+                      </div>
+                      <div style="margin-top:4px;">💬 <strong>教師回饋：</strong>${cs.feedback}</div>
+                    </div>
+                  ` : ''}
+                  ${cs.status === 'APPROVED' ? `
+                    <div style="padding:12px 14px;background:#fff;border:1px solid var(--border);border-radius:8px;font-size:13.5px;white-space:pre-wrap;line-height:1.7;">
+                      <div style="font-size:12px;color:var(--ink-muted);margin-bottom:6px;">📄 您已通過的作業內容：</div>${cs.answer || '（附件繳交）'}
+                      ${cs.fileName ? `<div style="margin-top:8px;"><span class="badge badge-neutral">📎 ${cs.fileName}</span></div>` : ''}
+                    </div>
+                  ` : `
+                    <div class="form-field">
+                      <label class="form-label">線上作答內容</label>
+                      <textarea id="assignText" class="textarea" style="min-height:130px;" placeholder="輸入課程作業內容或學習反思報告...">${cs.answer || ''}</textarea>
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">📎 上傳作業附件（選填：PDF / Word / TXT / 圖片，教師可直接線上檢視或下載）</label>
+                      <input id="assignFile" type="file" class="input" />
+                      ${cs.fileName ? `<div style="font-size:12px;color:var(--navy);margin-top:4px;">目前已附加檔案：<strong>${cs.fileName}</strong></div>` : ''}
+                    </div>
+                    <div class="flex-between" style="flex-wrap:wrap;gap:8px;">
+                      <span style="font-size:13px;color:var(--ink-muted);">目前狀態：<strong>${cs.status === 'NEEDS_REVISION' ? '需修改補交' : t(cs.status)}</strong></span>
+                      <button id="submitAssignBtn" class="btn btn-primary">${cs.status === 'NEEDS_REVISION' ? '重新提交修改後作業' : '提交作業給教師批改'}</button>
                     </div>
                   `}
                 </div>
               `}
             </main>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTeacher() {
+      const subs = [];
+      for (const s of state.students) {
+        for (const c of state.courses) {
+          const cs = getCS(s.code, c.id);
+          if (cs.status !== 'NOT_SUBMITTED') {
+            const inPersonCnt = c.lessons.filter(l => getLP(s.code, l.id).inPerson).length;
+            subs.push({ s, c, cs, pct: getCoursePct(s.code, c), inPersonCnt });
+          }
+        }
+      }
+      subs.sort((a, b) => {
+        const order = { SUBMITTED: 0, NEEDS_REVISION: 1, APPROVED: 2 };
+        return (order[a.cs.status] ?? 9) - (order[b.cs.status] ?? 9);
+      });
+
+      const pendingCnt = subs.filter(x => x.cs.status === 'SUBMITTED').length;
+      const approvedCnt = subs.filter(x => x.cs.status === 'APPROVED').length;
+      const revCnt = subs.filter(x => x.cs.status === 'NEEDS_REVISION').length;
+      const scored = subs.filter(x => x.cs.score !== null && x.cs.score !== undefined);
+      const avgScore = scored.length ? (scored.reduce((a, x) => a + Number(x.cs.score), 0) / scored.length).toFixed(1) : '—';
+
+      const q = state.teacherSearch.trim().toLowerCase();
+      const filtered = subs.filter(x => {
+        if (state.teacherStatusFilter && x.cs.status !== state.teacherStatusFilter) return false;
+        if (state.teacherCourseFilter && String(x.c.id) !== String(state.teacherCourseFilter)) return false;
+        if (q && !`${x.s.name} ${x.s.code} ${x.c.code} ${x.c.tw} ${x.cs.answer || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const statusBadge = (st) => st === 'APPROVED'
+        ? '<span class="badge badge-emerald">✓ 已通過</span>'
+        : st === 'NEEDS_REVISION'
+        ? '<span class="badge badge-crimson">↩️ 需修改補交</span>'
+        : '<span class="badge badge-gold">⏳ 待批改</span>';
+
+      return `
+        <div class="container" style="padding-top:24px;padding-bottom:56px;">
+          <div style="margin-bottom:18px;">
+            <div class="flex-gap" style="margin-bottom:6px;">
+              <span class="badge badge-navy">👨‍🏫 教師專屬系統</span>
+              <span class="badge badge-gold">采靈博士牧師（授課教師）</span>
+            </div>
+            <h1 class="serif" style="font-size:25px;color:var(--navy);">教師作業批改與回饋系統</h1>
+            <p style="font-size:14px;color:var(--ink-secondary);margin-top:4px;">檢閱全球學員繳交的線上作業全文與上傳附件、填寫專屬教師回饋評語；核准通過後將自動聯動學分核發。</p>
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom:18px;">
+            <div class="kpi-card"><div class="kpi-label">⏳ 待批改作業</div><div class="kpi-value mono" style="color:${pendingCnt>0?'var(--gold)':'var(--navy)'};">${pendingCnt}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">點選「查看並批改」閱讀全文</div></div>
+            <div class="kpi-card"><div class="kpi-label">✅ 已批改通過</div><div class="kpi-value mono" style="color:var(--emerald);">${approvedCnt}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">達標自動核發課程學分</div></div>
+            <div class="kpi-card"><div class="kpi-label">↩️ 退回補交中</div><div class="kpi-value mono" style="color:var(--crimson);">${revCnt}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">等待學生依回饋補交</div></div>
+            <div class="kpi-card"><div class="kpi-label">📊 已評分平均</div><div class="kpi-value mono">${avgScore}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">共 ${subs.length} 份學生繳交作業</div></div>
+          </div>
+
+          <div class="card card-pad" style="margin-bottom:16px;padding:14px 16px;">
+            <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
+              <div class="flex-gap" style="flex-wrap:wrap;">
+                ${[
+                  ['', `全部 (${subs.length})`],
+                  ['SUBMITTED', `⏳ 待批改 (${pendingCnt})`],
+                  ['APPROVED', `✅ 已通過 (${approvedCnt})`],
+                  ['NEEDS_REVISION', `↩️ 需補交 (${revCnt})`],
+                ].map(([val, lbl]) => `<button data-tf-stat="${val}" class="btn btn-sm ${state.teacherStatusFilter===val?'btn-primary':'btn-secondary'}">${lbl}</button>`).join('')}
+              </div>
+              <div class="flex-gap" style="flex-wrap:wrap;">
+                <select id="teacherCourseSel" class="select" style="width:auto;min-width:190px;">
+                  <option value="">全部課程</option>
+                  ${state.courses.map(c => `<option value="${c.id}" ${String(state.teacherCourseFilter)===String(c.id)?'selected':''}>${c.code} · ${pick(c)}</option>`).join('')}
+                </select>
+                <input id="teacherSearchIn" type="text" class="input" style="width:210px;" placeholder="搜尋學生姓名、學號或內容…" value="${state.teacherSearch}" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>學生 / 學籍 / 地區</th>
+                  <th>課程與繳交時間</th>
+                  <th>上課達標率</th>
+                  <th>學生作業摘要與附件</th>
+                  <th>狀態 / 分數 / 教師回饋</th>
+                  <th style="text-align:right;">查看與批改</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:32px;">目前沒有符合條件的學生作業。</td></tr>` : filtered.map(x => `
+                  <tr>
+                    <td>
+                      <strong>${x.s.name}</strong>
+                      <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${x.s.code} · ${getTrack(x.s.track).tw}</div>
+                      <div style="font-size:12px;color:var(--ink-secondary);">${getRegion(x.s.country).flag} ${getRegion(x.s.country).name}</div>
+                    </td>
+                    <td>
+                      <span class="badge badge-navy mono">${x.c.code}</span>
+                      <div style="font-weight:600;font-size:13.5px;margin-top:3px;">${pick(x.c)}</div>
+                      ${x.cs.submittedAt ? `<div class="mono" style="font-size:11.5px;color:var(--ink-muted);">繳交：${fmtTz(x.cs.submittedAt, 'Asia/Taipei')}</div>` : ''}
+                    </td>
+                    <td class="mono">
+                      <span class="badge ${x.pct>=x.c.reqPct?'badge-emerald':'badge-gold'}">${x.pct}% / ${x.c.reqPct}%</span>
+                      ${x.inPersonCnt > 0 ? `<div style="font-size:11.5px;color:var(--emerald);margin-top:3px;">🏫 實體 ${x.inPersonCnt}/${x.c.lessons.length} 堂</div>` : ''}
+                      ${x.cs.awarded ? `<div style="font-size:11.5px;color:var(--emerald);font-weight:600;margin-top:2px;">✓ 已核發學分</div>` : ''}
+                    </td>
+                    <td style="max-width:260px;">
+                      <div style="font-size:13px;line-height:1.5;max-height:42px;overflow:hidden;">${x.cs.answer || '（僅附件提交）'}</div>
+                      ${x.cs.fileName ? `<div style="margin-top:5px;"><span class="badge badge-neutral">📎 ${x.cs.fileName}</span></div>` : ''}
+                    </td>
+                    <td style="max-width:230px;">
+                      <div class="flex-gap" style="margin-bottom:4px;">
+                        ${statusBadge(x.cs.status)}
+                        ${x.cs.score !== null && x.cs.score !== undefined ? `<span class="badge badge-gold mono">${x.cs.score} 分</span>` : ''}
+                      </div>
+                      <div style="font-size:12px;color:var(--ink-secondary);max-height:36px;overflow:hidden;">
+                        ${x.cs.feedback ? '💬 ' + x.cs.feedback : '<span style="color:var(--ink-muted);">尚未填寫教師回饋</span>'}
+                      </div>
+                    </td>
+                    <td style="text-align:right;">
+                      <button data-open-grade="${x.s.code}:${x.c.id}" class="btn btn-sm ${x.cs.status==='SUBMITTED'?'btn-primary':'btn-secondary'}">👁️ ${x.cs.status==='SUBMITTED'?'查看並批改':'檢視 / 修改回饋'}</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
           </div>
         </div>
       `;
@@ -1059,19 +1225,30 @@
           ` : ''}
 
           ${state.adminTab === 'grading' ? `
+            <div class="notice-gold" style="margin-bottom:14px;">
+              💡 授課教師也可直接由右上角切換至<strong>「👨‍🏫 教師系統（批改作業）」</strong>獨立工作台檢閱作業與撰寫回饋。
+            </div>
             <div class="card table-wrap">
               <table>
-                <thead><tr><th>學生 / 學籍</th><th>課程</th><th>影片觀看 %</th><th>作業內容</th><th>批改操作</th></tr></thead>
+                <thead><tr><th>學生 / 學籍</th><th>課程</th><th>影片觀看 %</th><th>作業內容與附件</th><th>狀態與教師回饋</th><th>批改操作</th></tr></thead>
                 <tbody>
                   ${subs.map(x => `<tr>
                     <td><strong>${x.s.name}</strong><div style="font-size:12px;color:var(--ink-muted);">${x.s.code} · ${getTrack(x.s.track).tw}</div></td>
                     <td><strong>${x.c.code}</strong> · ${pick(x.c)}</td>
                     <td class="mono"><span class="badge ${x.pct>=x.c.reqPct?'badge-emerald':'badge-gold'}">${x.pct}% / ${x.c.reqPct}%</span></td>
-                    <td style="max-width:260px;">${x.cs.answer}</td>
+                    <td style="max-width:250px;">
+                      <div style="font-size:13px;max-height:42px;overflow:hidden;">${x.cs.answer || '（附件繳交）'}</div>
+                      ${x.cs.fileName ? `<div style="margin-top:4px;"><span class="badge badge-neutral">📎 ${x.cs.fileName}</span></div>` : ''}
+                    </td>
+                    <td style="max-width:220px;">
+                      <div class="flex-gap" style="margin-bottom:3px;">
+                        <span class="badge ${x.cs.status==='APPROVED'?'badge-emerald':x.cs.status==='NEEDS_REVISION'?'badge-crimson':'badge-gold'}">${x.cs.status==='APPROVED'?'✓ 已通過':x.cs.status==='NEEDS_REVISION'?'↩️ 需補交':'⏳ 待批改'}</span>
+                        ${x.cs.score !== null && x.cs.score !== undefined ? `<span class="badge badge-gold mono">${x.cs.score}分</span>` : ''}
+                      </div>
+                      <div style="font-size:12px;color:var(--ink-secondary);max-height:34px;overflow:hidden;">${x.cs.feedback ? '💬 ' + x.cs.feedback : '尚未填寫回饋'}</div>
+                    </td>
                     <td>
-                      ${x.cs.status === 'APPROVED' ? `<span class="badge badge-emerald">✓ 已通過 (${x.cs.score}分)</span>` : `
-                        <button data-approve="${x.s.code}:${x.c.id}" class="btn btn-emerald btn-sm">評定通過並檢核學分</button>
-                      `}
+                      <button data-open-grade="${x.s.code}:${x.c.id}" class="btn btn-sm ${x.cs.status==='SUBMITTED'?'btn-primary':'btn-secondary'}">👁️ 查看與填寫回饋</button>
                     </td>
                   </tr>`).join('')}
                 </tbody>
@@ -1301,6 +1478,88 @@
           `;
         }
       }
+      if (state.gradeModal) {
+        const { stu, courseId } = state.gradeModal;
+        const s = state.students.find(x => x.code === stu);
+        const c = state.courses.find(x => x.id === courseId);
+        const cs = getCS(stu, courseId);
+        const pct = c ? getCoursePct(stu, c) : 0;
+        const inPersonCnt = c ? c.lessons.filter(l => getLP(stu, l.id).inPerson).length : 0;
+        const quickTpls = [
+          '反思深刻且能緊密結合職場與教會實務，論述條理清晰，予以高分通過！',
+          '內容完整達標，看見你在課程中的真實領受，鼓勵持續在職場中實踐見證。',
+          '架構良好，建議再補充具體的經文出處與個人職場應用案例後重新提交。',
+        ];
+        if (s && c) {
+          html += `
+            <div class="modal-backdrop" id="modalBg">
+              <div class="modal-panel" style="max-width:780px;max-height:90vh;overflow-y:auto;" onclick="event.stopPropagation()">
+                <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                  <div>
+                    <div class="flex-gap" style="margin-bottom:4px;">
+                      <span class="badge badge-navy mono">${c.code}</span>
+                      <span class="badge ${cs.status==='APPROVED'?'badge-emerald':cs.status==='NEEDS_REVISION'?'badge-crimson':'badge-gold'}">${cs.status==='APPROVED'?'✓ 已通過':cs.status==='NEEDS_REVISION'?'↩️ 需修改補交':'⏳ 待批改'}</span>
+                    </div>
+                    <h3>👁️ 學生作業檢閱與教師回饋：${s.name}（${s.code}）</h3>
+                  </div>
+                  <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:12px;background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;margin-bottom:14px;font-size:12.5px;">
+                  <div><div style="color:var(--ink-muted);">學籍與地區</div><strong>${getTrack(s.track).tw}</strong> · ${getRegion(s.country).flag} ${getRegion(s.country).name}</div>
+                  <div><div style="color:var(--ink-muted);">課程完課／實體進度</div><strong class="mono" style="color:${pct>=c.reqPct?'var(--emerald)':'var(--gold)'};">${pct}% / ${c.reqPct}%</strong>${inPersonCnt>0?`（含實體 ${inPersonCnt} 堂）`:''}</div>
+                  <div><div style="color:var(--ink-muted);">繳交時間</div><strong class="mono">${cs.submittedAt ? fmtTz(cs.submittedAt, 'Asia/Taipei') : '剛提交'}</strong></div>
+                </div>
+
+                <div style="margin-bottom:14px;">
+                  <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:5px;">📋 作業題目：${pick(c)}</div>
+                  <div style="padding:10px 12px;background:#f8f6f0;border:1px solid var(--border);border-radius:8px;font-size:13px;color:var(--ink-secondary);line-height:1.6;">${c.prompt}</div>
+                </div>
+
+                <div style="margin-bottom:16px;">
+                  <div style="font-size:13px;font-weight:700;color:var(--navy);margin-bottom:6px;">📄 學生繳交作業全文</div>
+                  <div style="padding:14px 16px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;white-space:pre-wrap;line-height:1.8;font-size:14px;min-height:80px;">${cs.answer || '（學生未填寫文字，請檢視下方附件）'}</div>
+                  ${cs.fileName ? `
+                    <div style="margin-top:10px;padding:10px 14px;background:var(--navy-soft);border-radius:8px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                      <strong style="font-size:13px;color:var(--navy);">📎 學生上傳附件：${cs.fileName}</strong>
+                      <div class="flex-gap">
+                        ${cs.fileDataUrl ? `<a href="${cs.fileDataUrl}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">👁️ 線上開啟預覽</a><a href="${cs.fileDataUrl}" download="${cs.fileName}" class="btn btn-primary btn-sm">⬇️ 下載檔案</a>` : ''}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div style="padding:16px;background:var(--bg-inset);border:1px solid var(--border);border-radius:10px;">
+                  <div class="flex-between" style="margin-bottom:10px;">
+                    <strong style="font-size:15px;color:var(--navy);">✏️ 教師評分與回饋</strong>
+                    ${cs.graderName ? `<span style="font-size:12px;color:var(--ink-muted);">上次批改：${cs.graderName}</span>` : ''}
+                  </div>
+                  <div class="form-field" style="max-width:190px;margin-bottom:10px;">
+                    <label class="form-label">作業評分 (0–100 分)</label>
+                    <input id="gmScore" type="number" min="0" max="100" class="input mono" value="${cs.score !== null && cs.score !== undefined ? cs.score : 92}" />
+                  </div>
+                  <div class="form-field" style="margin-bottom:10px;">
+                    <label class="form-label">📝 教師回饋（將直接顯示於學生教室的作業頁面）</label>
+                    <textarea id="gmFeedback" class="textarea" style="min-height:100px;" placeholder="輸入給學生的評語、鼓勵或修改建議…">${cs.feedback || ''}</textarea>
+                  </div>
+                  <div class="flex-gap" style="flex-wrap:wrap;margin-bottom:14px;">
+                    <span style="font-size:12px;color:var(--ink-muted);">快捷回饋：</span>
+                    ${quickTpls.map((tpl, i) => `<button type="button" data-qfb="${i}" class="btn btn-secondary btn-sm" style="font-size:11.5px;padding:3px 9px;">範本 ${i+1}</button>`).join('')}
+                  </div>
+                  <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
+                    <button id="gmReturnBtn" class="btn btn-danger btn-sm">↩️ 退回修改並送出回饋</button>
+                    <div class="flex-gap">
+                      <button id="cancelModal" class="btn btn-secondary">取消</button>
+                      <button id="gmApproveBtn" class="btn btn-emerald">✅ 核准通過並送出教師回饋</button>
+                    </div>
+                  </div>
+                  ${pct >= c.reqPct ? `<div style="margin-top:10px;font-size:12px;color:var(--emerald);font-weight:600;">🎓 該生上課進度已達 ${c.reqPct}% 門檻，核准通過後將立即自動核發 ${getEffectiveCourseCredits(s.code, c)} 學分。</div>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
       return html;
     }
 
@@ -1427,18 +1686,24 @@
       root.innerHTML = `
         ${renderNavbar()}
         <div id="toastHost">${state.toast ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${state.toast}</div></div>` : ''}</div>
-        ${state.view === 'classroom' ? renderClassroom() : state.actor === 'ADMIN' ? renderAdmin() : state.view === 'hall' ? renderCourseHall() : renderStudentDashboard()}
+        ${state.view === 'classroom' ? renderClassroom() : state.actor === 'TEACHER' ? renderTeacher() : state.actor === 'ADMIN' ? renderAdmin() : state.view === 'hall' ? renderCourseHall() : renderStudentDashboard()}
         ${renderModals()}
       `;
 
-      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = state.actor === 'ADMIN' ? 'dashboard' : 'hall'; render(); });
-      document.getElementById('actorSel')?.addEventListener('change', (e) => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = e.target.value; state.view = state.actor === 'ADMIN' ? 'dashboard' : 'hall'; render(); });
+      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'hall'; render(); });
+      document.getElementById('actorSel')?.addEventListener('change', (e) => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = e.target.value; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'hall'; render(); });
+      document.getElementById('jumpTeacherBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'TEACHER'; state.view = 'dashboard'; render(); });
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
       document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = b.dataset.sview; render(); }));
       document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
       document.getElementById('hallSearchIn')?.addEventListener('input', (e) => { state.hallSearch = e.target.value; render(); document.getElementById('hallSearchIn')?.focus(); });
       document.querySelectorAll('[data-htrack]').forEach(b => b.addEventListener('click', () => { state.hallTrack = b.dataset.htrack; render(); }));
       document.querySelectorAll('[data-hstat]').forEach(b => b.addEventListener('click', () => { state.hallStatus = b.dataset.hstat; render(); }));
+
+      // Teacher Portal filters
+      document.querySelectorAll('[data-tf-stat]').forEach(b => b.addEventListener('click', () => { state.teacherStatusFilter = b.dataset.tfStat; render(); }));
+      document.getElementById('teacherCourseSel')?.addEventListener('change', (e) => { state.teacherCourseFilter = e.target.value; render(); });
+      document.getElementById('teacherSearchIn')?.addEventListener('input', (e) => { state.teacherSearch = e.target.value; render(); document.getElementById('teacherSearchIn')?.focus(); });
 
       document.querySelectorAll('[data-open-course]').forEach(b => b.addEventListener('click', () => {
         state.driveTimerOn = false; state.videoPlaying = false;
@@ -1527,14 +1792,14 @@
         showToast(st === 'ENROLLED' ? '✅ 已核准該生修課權限！' : st === 'REJECTED' ? '已婉拒此選課申請。' : '已撤銷該生修課權限。');
       }));
 
-      // Student add, track switch, assignment submit, grade
+      // Student add, track switch, assignment submit (with optional attachment), teacher grading & feedback
       document.getElementById('addStuBtn')?.addEventListener('click', () => {
         const name = document.getElementById('nName')?.value?.trim(); if (!name) return;
         const country = document.getElementById('nCountry').value;
         const track = document.getElementById('nTrack').value;
         const r = getRegion(country);
         const code = `STD-2026-${String(state.students.length + 1).padStart(3, '0')}`;
-        state.students.unshift({ code, name, email: `${code.toLowerCase()}@student.edu`, track, country, tz: r.tz });
+        state.students.unshift({ code, name, email: `${code.toLowerCase()}@student.edu`, track, country, tz: r.tz, customReqCredits: null, creditAdj: 0, creditNote: '' });
         showToast(`✅ 已建置學生學籍：${name}（${getTrack(track).tw}）`);
       });
       document.querySelectorAll('[data-prom]').forEach(sel => sel.addEventListener('change', (e) => {
@@ -1542,17 +1807,68 @@
         if (s) { s.track = e.target.value; showToast(`已將 ${s.name} 的學籍變更為 ${getTrack(s.track).tw}`); }
       }));
       document.getElementById('submitAssignBtn')?.addEventListener('click', () => {
-        const txt = document.getElementById('assignText')?.value?.trim(); if (!txt) return showToast('請先輸入作業內容');
-        const stu = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
-        const cs = getCS(stu, state.courseId); cs.answer = txt; cs.status = 'SUBMITTED';
-        showToast('✅ 作業已繳交！');
+        const txt = document.getElementById('assignText')?.value?.trim() || '';
+        const fileIn = document.getElementById('assignFile');
+        const file = fileIn?.files?.[0] || null;
+        if (!txt && !file) return showToast('請先輸入作業內容或選擇上傳附件');
+        const stu = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'STD-2026-001' : state.actor;
+        const cs = getCS(stu, state.courseId);
+        const finishSubmit = (fName, fDataUrl) => {
+          cs.answer = txt;
+          if (fName) { cs.fileName = fName; cs.fileDataUrl = fDataUrl; }
+          cs.status = 'SUBMITTED';
+          cs.submittedAt = new Date().toISOString();
+          showToast('✅ 作業已繳交！可切換右上角「👨‍🏫 教師系統」查看全文並填寫教師回饋。');
+        };
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = () => finishSubmit(file.name, String(reader.result || ''));
+          reader.onerror = () => finishSubmit(file.name, '');
+          reader.readAsDataURL(file);
+        } else {
+          finishSubmit('', '');
+        }
       });
-      document.querySelectorAll('[data-approve]').forEach(b => b.addEventListener('click', () => {
-        const [stu, cid] = b.dataset.approve.split(':');
-        const cs = getCS(stu, Number(cid)); cs.status = 'APPROVED'; cs.score = 95; cs.feedback = '核准通過！';
-        const awarded = evaluateCredit(stu, Number(cid));
-        showToast(awarded ? '🎉 作業批改通過且影片達標，系統已自動核發學分！' : '✅ 作業已評定通過。');
+
+      // Open full student assignment viewer & teacher feedback modal
+      document.querySelectorAll('[data-open-grade]').forEach(b => b.addEventListener('click', () => {
+        const [stu, cid] = b.dataset.openGrade.split(':');
+        state.gradeModal = { stu, courseId: Number(cid) };
+        render();
       }));
+      const quickFeedbackTemplates = [
+        '反思深刻且能緊密結合職場與教會實務，論述條理清晰，予以高分通過！',
+        '內容完整達標，看見你在課程中的真實領受，鼓勵持續在職場中實踐見證。',
+        '架構良好，建議再補充具體的經文出處與個人職場應用案例後重新提交。',
+      ];
+      document.querySelectorAll('[data-qfb]').forEach(b => b.addEventListener('click', () => {
+        const ta = document.getElementById('gmFeedback');
+        if (ta) ta.value = quickFeedbackTemplates[Number(b.dataset.qfb)] || '';
+      }));
+      const submitTeacherGrade = (nextStatus) => {
+        if (!state.gradeModal) return;
+        const { stu, courseId } = state.gradeModal;
+        const cs = getCS(stu, courseId);
+        const s = state.students.find(x => x.code === stu);
+        const rawScore = document.getElementById('gmScore')?.value;
+        const fb = document.getElementById('gmFeedback')?.value?.trim() || '';
+        cs.status = nextStatus;
+        cs.score = rawScore === '' || rawScore === undefined ? null : Math.max(0, Math.min(100, Number(rawScore)));
+        cs.feedback = fb || (nextStatus === 'APPROVED' ? '表現良好，核准通過！' : '請依課程重點補充說明後重新提交。');
+        cs.graderName = state.actor === 'TEACHER' ? '采靈博士牧師（授課教師）' : '教務管理員';
+        cs.gradedAt = new Date().toISOString();
+        const awarded = nextStatus === 'APPROVED' ? evaluateCredit(stu, courseId) : false;
+        state.gradeModal = null;
+        if (nextStatus === 'APPROVED') {
+          showToast(awarded
+            ? `🎉 已批改通過並儲存教師回饋！「${s?.name}」達標，系統已自動核發學分！`
+            : `✅ 已批改通過並送出教師回饋給「${s?.name}」（學生端教室可立即看到您的回饋）。`);
+        } else {
+          showToast(`↩️ 已退回「${s?.name}」的作業並送出教師回饋，學生可依回饋修改重交。`);
+        }
+      };
+      document.getElementById('gmApproveBtn')?.addEventListener('click', () => submitTeacherGrade('APPROVED'));
+      document.getElementById('gmReturnBtn')?.addEventListener('click', () => submitTeacherGrade('NEEDS_REVISION'));
 
       // Admin individual student credits & course roster modal
       document.querySelectorAll('[data-open-roster]').forEach(b => b.addEventListener('click', () => {
@@ -1629,7 +1945,7 @@
       });
 
       // Modal close handlers
-      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; render(); };
+      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.gradeModal = null; render(); };
       document.getElementById('closeModal')?.addEventListener('click', closeAll);
       document.getElementById('cancelModal')?.addEventListener('click', closeAll);
       document.getElementById('modalBg')?.addEventListener('click', closeAll);
