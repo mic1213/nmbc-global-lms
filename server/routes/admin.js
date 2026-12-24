@@ -1,6 +1,6 @@
 import express from 'express';
 import { db } from '../db.js';
-import { hashPassword, requireAdmin, requireAuth } from '../auth.js';
+import { getLoginSettings, hashPassword, requireAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit, evaluateGraduationStatus } from '../creditEngine.js';
 import { getDriveStatus } from '../gdrive.js';
 
@@ -757,6 +757,150 @@ router.post('/settings/gdrive', async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: `Invalid JSON: ${err.message}` });
   }
+});
+
+// GET /api/admin/login-settings — 學員 / 管理員 / 教師 登入設定
+router.get('/login-settings', (_req, res) => {
+  res.json({ settings: getLoginSettings() });
+});
+
+// PUT /api/admin/login-settings — 更新三角色登入規則
+router.put('/login-settings', (req, res) => {
+  const b = req.body || {};
+  const cur = getLoginSettings();
+  const next = {
+    studentLoginEnabled: b.studentLoginEnabled !== undefined ? Boolean(b.studentLoginEnabled) : cur.studentLoginEnabled,
+    teacherLoginEnabled: b.teacherLoginEnabled !== undefined ? Boolean(b.teacherLoginEnabled) : cur.teacherLoginEnabled,
+    studentSingleDevice: b.studentSingleDevice !== undefined ? Boolean(b.studentSingleDevice) : cur.studentSingleDevice,
+    allowSelfRegister: false, // always admin-provisioned
+    minPasswordLength: Math.max(4, Math.min(20, Number(b.minPasswordLength ?? cur.minPasswordLength) || 6)),
+    sessionDays: Math.max(1, Math.min(30, Number(b.sessionDays ?? cur.sessionDays) || 7)),
+    adminCanSwitchTeacher: b.adminCanSwitchTeacher !== undefined ? Boolean(b.adminCanSwitchTeacher) : cur.adminCanSwitchTeacher,
+    loginBannerNote: String(b.loginBannerNote ?? cur.loginBannerNote ?? '').trim(),
+  };
+
+  db.prepare(`
+    INSERT INTO system_settings (key, value, updated_at)
+    VALUES ('login_settings', ?, datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+  `).run(JSON.stringify(next));
+
+  res.json({ ok: true, settings: next });
+});
+
+// GET /api/admin/accounts — 全平台帳號清單（管理員 / 教師 / 學員）
+router.get('/accounts', (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT u.id, u.student_code, u.email, u.full_name, u.role, u.country_code, u.timezone, u.status, u.notes, u.updated_at,
+             al.code AS level_code, al.name_zh_tw AS level_name_zh_tw
+      FROM users u
+      LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+      ORDER BY
+        CASE u.role WHEN 'admin' THEN 0 WHEN 'teacher' THEN 1 ELSE 2 END,
+        u.id ASC
+    `)
+    .all();
+  res.json({ accounts: rows });
+});
+
+// POST /api/admin/accounts — 新增教師或管理員帳號（或學員帳號）
+router.post('/accounts', (req, res) => {
+  const b = req.body || {};
+  const role = ['admin', 'teacher', 'student'].includes(b.role) ? b.role : 'teacher';
+  const fullName = String(b.full_name || '').trim();
+  const email = String(b.email || '').trim().toLowerCase();
+  const minLen = Math.max(4, Number(getLoginSettings().minPasswordLength) || 6);
+  const password = String(b.password || '').trim();
+
+  if (!fullName || !email) {
+    return res.status(400).json({ error: '請填寫姓名與登入 Email。' });
+  }
+  if (password.length < minLen) {
+    return res.status(400).json({ error: `初始密碼至少需 ${minLen} 個字元。` });
+  }
+
+  let code = String(b.student_code || '').trim().toUpperCase();
+  if (!code) {
+    const prefix = role === 'admin' ? 'ADM' : role === 'teacher' ? 'TCH' : 'STD';
+    const cnt = db.prepare('SELECT COUNT(*) AS c FROM users WHERE role = ?').get(role).c + 1;
+    code = `${prefix}-2026-${String(cnt).padStart(3, '0')}`;
+    while (db.prepare('SELECT id FROM users WHERE student_code = ?').get(code)) {
+      code = `${prefix}-2026-${String(Math.floor(100 + Math.random() * 899))}`;
+    }
+  }
+
+  const levelId =
+    role === 'student'
+      ? Number(b.academic_level_id) || db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get()?.id || null
+      : null;
+
+  try {
+    const info = db
+      .prepare(`
+        INSERT INTO users (student_code, email, password_hash, full_name, role, academic_level_id, country_code, timezone, preferred_lang, status, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+      `)
+      .run(
+        code,
+        email,
+        hashPassword(password),
+        fullName,
+        role,
+        levelId,
+        String(b.country_code || 'TW'),
+        String(b.timezone || 'Asia/Taipei'),
+        String(b.preferred_lang || 'zh-TW'),
+        String(b.notes || '').trim()
+      );
+
+    const created = db
+      .prepare('SELECT id, student_code, email, full_name, role, country_code, timezone, status, notes FROM users WHERE id = ?')
+      .get(info.lastInsertRowid);
+    res.status(201).json({ account: created });
+  } catch (err) {
+    res.status(400).json({ error: err.message?.includes('UNIQUE') ? '此 Email 或編號已存在。' : err.message });
+  }
+});
+
+// PATCH /api/admin/accounts/:id — 重設密碼、啟用／停權、或更新姓名與角色
+router.patch('/accounts/:id', (req, res) => {
+  const targetId = Number(req.params.id);
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
+  if (!target) return res.status(404).json({ error: '找不到此帳號。' });
+
+  const b = req.body || {};
+  const nextStatus = ['active', 'suspended', 'on_leave', 'graduated'].includes(b.status) ? b.status : target.status;
+  const nextRole = ['admin', 'teacher', 'student'].includes(b.role) ? b.role : target.role;
+  const nextName = b.full_name !== undefined ? String(b.full_name).trim() || target.full_name : target.full_name;
+  const nextNotes = b.notes !== undefined ? String(b.notes).trim() : target.notes;
+
+  if (targetId === req.user.id && (nextStatus === 'suspended' || nextRole !== 'admin')) {
+    return res.status(400).json({ error: '無法將目前登入中的管理員帳號停權或降級。' });
+  }
+
+  db.prepare(`
+    UPDATE users
+    SET full_name = ?, role = ?, status = ?, notes = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(nextName, nextRole, nextStatus, nextNotes, targetId);
+
+  if (b.new_password && String(b.new_password).trim().length > 0) {
+    const minLen = Math.max(4, Number(getLoginSettings().minPasswordLength) || 6);
+    const pw = String(b.new_password).trim();
+    if (pw.length < minLen) {
+      return res.status(400).json({ error: `新密碼至少需 ${minLen} 個字元。` });
+    }
+    db.prepare("UPDATE users SET password_hash = ?, active_session_id = '', updated_at = datetime('now') WHERE id = ?").run(
+      hashPassword(pw),
+      targetId
+    );
+  }
+
+  const updated = db
+    .prepare('SELECT id, student_code, email, full_name, role, country_code, timezone, status, notes FROM users WHERE id = ?')
+    .get(targetId);
+  res.json({ ok: true, account: updated });
 });
 
 export default router;

@@ -1,14 +1,33 @@
 import express from 'express';
 import { db } from '../db.js';
-import { createSessionId, getPublicUser, hashPassword, requireAuth, signToken, verifyPassword } from '../auth.js';
+import {
+  createSessionId,
+  getLoginSettings,
+  getPublicUser,
+  hashPassword,
+  requireAuth,
+  signToken,
+  verifyPassword,
+} from '../auth.js';
 
 const router = express.Router();
 
-// POST /api/auth/login — supports login with email OR student_code + single-device session rotation
+const ROLE_LABELS = {
+  student: '🎓 學員登入',
+  teacher: '👨‍🏫 教師登入',
+  admin: '🛡️ 管理員登入',
+};
+
+// GET /api/auth/login-settings — public login screen settings (role switches, banner note, min password len)
+router.get('/login-settings', (_req, res) => {
+  res.json({ settings: getLoginSettings() });
+});
+
+// POST /api/auth/login — supports 3-role login (student/teacher/admin) with email OR code + policy enforcement
 router.post('/login', (req, res) => {
-  const { identifier, password } = req.body || {};
+  const { identifier, password, portalRole } = req.body || {};
   if (!identifier || !password) {
-    return res.status(400).json({ error: 'Please enter email/student ID and password.' });
+    return res.status(400).json({ error: '請輸入帳號（學號／Email）與密碼。' });
   }
   const normalized = String(identifier).trim();
   const user = db
@@ -16,10 +35,25 @@ router.post('/login', (req, res) => {
     .get(normalized, normalized);
 
   if (!user || !verifyPassword(String(password), user.password_hash)) {
-    return res.status(401).json({ error: 'Invalid credentials.' });
+    return res.status(401).json({ error: '帳號或密碼錯誤，請重新確認。' });
   }
   if (user.status === 'suspended') {
-    return res.status(403).json({ error: 'This account has been suspended. Please contact Academic Affairs.' });
+    return res.status(403).json({ error: '此帳號已被管理員停權，請聯繫教務處。' });
+  }
+
+  // Optional strict role-tab validation
+  if (portalRole && ['student', 'teacher', 'admin'].includes(portalRole) && user.role !== portalRole) {
+    return res.status(403).json({
+      error: `此帳號屬於「${ROLE_LABELS[user.role] || user.role}」身分，請切換至「${ROLE_LABELS[user.role] || user.role}」分頁登入。`,
+    });
+  }
+
+  const loginCfg = getLoginSettings();
+  if (user.role === 'student' && !loginCfg.studentLoginEnabled) {
+    return res.status(403).json({ error: '教務處目前已暫停「學員登入」（系統維護中），請稍後再試。' });
+  }
+  if (user.role === 'teacher' && !loginCfg.teacherLoginEnabled) {
+    return res.status(403).json({ error: '教務處目前已暫停「教師系統登入」，請聯繫管理員。' });
   }
 
   // Rotate active_session_id so any previous device session is automatically invalidated
@@ -31,7 +65,7 @@ router.post('/login', (req, res) => {
 
   const token = signToken(user, sessionId);
   const publicUser = getPublicUser(user.id);
-  return res.json({ token, user: publicUser });
+  return res.json({ token, user: publicUser, loginSettings: loginCfg });
 });
 
 // GET /api/auth/me
@@ -50,10 +84,11 @@ router.get('/me', requireAuth, (req, res) => {
       total_watch_seconds: Number(studyRow?.watch_sec || 0),
       total_reading_seconds: Number(studyRow?.reading_sec || 0),
     },
+    loginSettings: getLoginSettings(),
   });
 });
 
-// PATCH /api/auth/preferences — student/admin can update UI language or timezone
+// PATCH /api/auth/preferences — student/teacher/admin can update UI language or timezone
 router.patch('/preferences', requireAuth, (req, res) => {
   const { preferred_lang, timezone } = req.body || {};
   const allowedLangs = ['zh-TW', 'zh-CN', 'en'];
@@ -69,12 +104,13 @@ router.patch('/preferences', requireAuth, (req, res) => {
 // POST /api/auth/change-password
 router.post('/change-password', requireAuth, (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
-  if (!currentPassword || !newPassword || String(newPassword).length < 6) {
-    return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  const minLen = Math.max(4, Number(getLoginSettings().minPasswordLength) || 6);
+  if (!currentPassword || !newPassword || String(newPassword).length < minLen) {
+    return res.status(400).json({ error: `新密碼至少需 ${minLen} 個字元。` });
   }
   const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
   if (!verifyPassword(String(currentPassword), row.password_hash)) {
-    return res.status(400).json({ error: 'Current password is incorrect.' });
+    return res.status(400).json({ error: '目前密碼不正確。' });
   }
   db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
     .run(hashPassword(String(newPassword)), req.user.id);

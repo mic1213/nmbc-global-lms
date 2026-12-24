@@ -66,6 +66,29 @@ function extractToken(req) {
   return null;
 }
 
+export const DEFAULT_LOGIN_SETTINGS = {
+  studentLoginEnabled: true,
+  teacherLoginEnabled: true,
+  studentSingleDevice: true,
+  allowSelfRegister: false,
+  minPasswordLength: 6,
+  sessionDays: 7,
+  adminCanSwitchTeacher: true,
+  loginBannerNote: '本平台採教務處統一建置帳號制（不開放公開註冊）；學員、授課教師與管理員請由對應分頁登入。',
+};
+
+export function getLoginSettings() {
+  try {
+    const row = db.prepare("SELECT value FROM system_settings WHERE key = 'login_settings'").get();
+    if (row?.value) {
+      return { ...DEFAULT_LOGIN_SETTINGS, ...JSON.parse(row.value) };
+    }
+  } catch {
+    // fallback to defaults
+  }
+  return { ...DEFAULT_LOGIN_SETTINGS };
+}
+
 export function requireAuth(req, res, next) {
   const token = extractToken(req);
   if (!token) {
@@ -80,8 +103,9 @@ export function requireAuth(req, res, next) {
     if (user.status === 'suspended') {
       return res.status(403).json({ error: 'Account is suspended. Please contact Academic Affairs.' });
     }
-    // Single-device login enforcement for students (prevents account sharing)
-    if (user.role === 'student' && user.active_session_id && payload.sid !== user.active_session_id) {
+    const loginCfg = getLoginSettings();
+    // Single-device login enforcement for students (configurable via Admin Login Settings)
+    if (loginCfg.studentSingleDevice && user.role === 'student' && user.active_session_id && payload.sid !== user.active_session_id) {
       return res.status(401).json({
         code: 'SESSION_REPLACED',
         error: '偵測到您的帳號已在另一台裝置登入，本裝置已自動登出（單一裝置防共用保護）。',

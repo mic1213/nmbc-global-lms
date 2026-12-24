@@ -30,6 +30,7 @@ import {
   getCountryMeta,
   getCountryName,
 } from '../utils/timezone.js';
+import LoginSettingsPanel from '../components/LoginSettingsPanel.jsx';
 
 const TRACK_LABELS = { BACH: '學士生', MAST: '碩士生', AUD: '旁聽生' };
 
@@ -493,6 +494,7 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
             label: `${t('tabGrading')}${overview?.kpis?.pendingAssignments ? ` (${overview.kpis.pendingAssignments})` : ''}`,
             icon: FileCheck2,
           },
+          { id: 'login_settings', label: '登入與帳號設定', icon: Lock },
           { id: 'guide', label: t('tabGlobalGuide'), icon: Globe },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -509,6 +511,9 @@ export default function AdminDashboard({ user, onPreviewCourse }) {
           );
         })}
       </div>
+
+      {/* TAB: LOGIN & ACCOUNT SETTINGS */}
+      {activeTab === 'login_settings' && <LoginSettingsPanel />}
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && overview && (

@@ -7,6 +7,32 @@ import { apiFetch } from '../utils/api.js';
 export default function Navbar({ user, onNavigate, currentView, onLogout, onUserUpdate }) {
   const { lang, setLang, t } = useI18n();
   const [clock, setClock] = useState('');
+  const [pwModal, setPwModal] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwErr, setPwErr] = useState('');
+  const [pwOk, setPwOk] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwErr('');
+    setPwOk('');
+    setPwSaving(true);
+    try {
+      await apiFetch('/api/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword: curPw, newPassword: newPw },
+      });
+      setPwOk('✅ 密碼已成功更新！');
+      setCurPw('');
+      setNewPw('');
+    } catch (err) {
+      setPwErr(err.message);
+    } finally {
+      setPwSaving(false);
+    }
+  };
 
   useEffect(() => {
     const tz = user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Taipei';
@@ -144,6 +170,21 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                 type="button"
                 className="btn btn-ghost btn-sm"
                 style={{ padding: '4px 6px' }}
+                onClick={() => {
+                  setPwModal(true);
+                  setPwErr('');
+                  setPwOk('');
+                  setCurPw('');
+                  setNewPw('');
+                }}
+                title="修改登入密碼"
+              >
+                🔑
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ padding: '4px 6px' }}
                 onClick={onLogout}
                 title={t('logout')}
               >
@@ -153,6 +194,62 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
           )}
         </nav>
       </div>
+
+      {pwModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(13,22,36,0.55)',
+            zIndex: 120,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setPwModal(false)}
+        >
+          <form
+            className="card card-pad"
+            style={{ width: '100%', maxWidth: 420 }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleChangePassword}
+          >
+            <h3 style={{ fontSize: 18, color: 'var(--navy)', marginBottom: 12 }}>🔑 修改登入密碼</h3>
+            {pwErr && <div className="alert-crimson" style={{ marginBottom: 10 }}>{pwErr}</div>}
+            {pwOk && <div className="alert-emerald" style={{ marginBottom: 10 }}>{pwOk}</div>}
+            <div className="form-field" style={{ marginBottom: 12 }}>
+              <label className="form-label">目前密碼</label>
+              <input
+                type="password"
+                required
+                className="input"
+                value={curPw}
+                onChange={(e) => setCurPw(e.target.value)}
+              />
+            </div>
+            <div className="form-field" style={{ marginBottom: 16 }}>
+              <label className="form-label">新密碼</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                className="input"
+                value={newPw}
+                onChange={(e) => setNewPw(e.target.value)}
+              />
+            </div>
+            <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setPwModal(false)}>
+                關閉
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={pwSaving}>
+                {pwSaving ? '儲存中…' : '更新密碼'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </header>
   );
 }

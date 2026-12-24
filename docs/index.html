@@ -162,7 +162,21 @@
     .form-field.full { grid-column: 1 / -1; }
     .form-label { font-size: 12.5px; font-weight: 600; color: var(--ink-secondary); }
 
+    .login-page { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+    .login-hero {
+      background: linear-gradient(155deg, #10223b 0%, #173257 62%, #1d4368 100%);
+      color: #f8fafc; padding: 48px 44px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .login-panel { background: var(--bg-page); padding: 38px 44px; display: flex; flex-direction: column; justify-content: center; }
+    .region-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 999px;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); font-size: 12.5px; color: #eef4fb;
+    }
+
     @media (max-width: 960px) {
+      .login-page { grid-template-columns: 1fr; }
+      .login-hero { padding: 28px 22px; }
+      .login-panel { padding: 26px 20px; }
       .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .classroom-grid { grid-template-columns: 1fr; }
@@ -215,9 +229,15 @@
 
     const state = {
       lang: 'zh-TW',
+      loggedIn: false,
+      currentUserCode: '',
       actor: 'STD-2026-001',
+      loginTab: 'student', // student | teacher | admin
+      loginInputId: 'STD-2026-001',
+      loginInputPw: 'student123',
+      loginError: '',
       view: 'hall', // hall | dashboard | transcript | classroom
-      adminTab: 'overview', // overview | students | enrollments | courses | grading | guide
+      adminTab: 'overview', // overview | students | enrollments | courses | grading | login_settings
       courseId: 15,
       lessonId: 1501,
       roomTab: 'learn',
@@ -233,6 +253,9 @@
       attendanceModal: null,
       videoModal: null,
       gradeModal: null,
+      pwModal: false,
+      resetPwModal: null,
+      accountRoleFilter: '',
       teacherStatusFilter: '',
       teacherCourseFilter: '',
       teacherSearch: '',
@@ -241,6 +264,19 @@
       videoPlaying: false,
       driveTestUrl: 'https://drive.google.com/file/d/1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y/view?usp=sharing',
       parsedDriveId: '',
+      loginSettings: {
+        studentLoginEnabled: true,
+        teacherLoginEnabled: true,
+        studentSingleDevice: true,
+        minPasswordLength: 6,
+        sessionDays: 7,
+        adminCanSwitchTeacher: true,
+        loginBannerNote: '本平台採教務處統一建置帳號制（不開放公開註冊）；學員、授課教師與管理員請由對應分頁登入。',
+      },
+      staffAccounts: [
+        { code: 'ADM-2026-001', name: '教務總管理員', email: 'admin@nmbc-lms.edu', altEmail: 'admin@meridian-lms.edu', password: 'admin123', role: 'admin', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
+        { code: 'TCH-2026-001', name: '采靈博士牧師（授課教師）', email: 'teacher@nmbc-lms.edu', altEmail: '', password: 'teacher123', role: 'teacher', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
+      ],
       // 1. 學籍分成 學士生 / 碩士生 / 旁聽生，後台可即時編輯畢業條件！
       tracks: [
         { code: 'BACH', tw: '學士生', cn: '学士生', en: 'Bachelor', reqCredits: 36, minCourses: 12, minHours: 20, requireAssign: true, allowCredits: true, note: '須修滿 36 學分、完成至少 12 門課程並通過每門課作業評核。' },
@@ -248,13 +284,13 @@
         { code: 'AUD', tw: '旁聽生', cn: '旁听生', en: 'Audit', reqCredits: 0, minCourses: 0, minHours: 10, requireAssign: false, allowCredits: false, note: '旁聽修業記錄觀看與閱讀時數（累計 10 小時核發研習證明），預設不計學位學分，後台可調整。' },
       ],
       students: [
-        { code: 'STD-2026-001', name: '林佳穎', email: 'jiaying.lin@student.edu', track: 'BACH', country: 'TW', tz: 'Asia/Taipei', customReqCredits: null, creditAdj: 3, creditNote: '先修課程抵免' },
-        { code: 'STD-2026-002', name: 'Emily Chen', email: 'emily.chen@student.edu', track: 'MAST', country: 'US', tz: 'America/New_York', customReqCredits: null, creditAdj: 0, creditNote: '' },
-        { code: 'STD-2026-003', name: '吳致遠 (Marcus)', email: 'marcus.wu@student.edu', track: 'BACH', country: 'CA', tz: 'America/Vancouver', customReqCredits: null, creditAdj: 0, creditNote: '' },
-        { code: 'STD-2026-004', name: 'Layla Al-Mansoor', email: 'layla@student.edu', track: 'MAST', country: 'AE', tz: 'Asia/Dubai', customReqCredits: 42, creditAdj: 6, creditNote: '杜拜海外先修抵免' },
-        { code: 'STD-2026-005', name: 'Oliver Bennett', email: 'oliver@student.edu', track: 'AUD', country: 'GB', tz: 'Europe/London', customReqCredits: null, creditAdj: 0, creditNote: '' },
-        { code: 'STD-2026-006', name: '佐藤健太', email: 'kenta.sato@student.edu', track: 'BACH', country: 'JP', tz: 'Asia/Tokyo', customReqCredits: null, creditAdj: 0, creditNote: '' },
-        { code: 'STD-2026-007', name: '张明远', email: 'mingyuan.zhang@student.edu', track: 'AUD', country: 'CN', tz: 'Asia/Shanghai', customReqCredits: null, creditAdj: 0, creditNote: '' },
+        { code: 'STD-2026-001', name: '林佳穎', email: 'jiaying.lin@student.edu', password: 'student123', status: 'active', track: 'BACH', country: 'TW', tz: 'Asia/Taipei', customReqCredits: null, creditAdj: 3, creditNote: '先修課程抵免' },
+        { code: 'STD-2026-002', name: 'Emily Chen', email: 'emily.chen@student.edu', password: 'student123', status: 'active', track: 'MAST', country: 'US', tz: 'America/New_York', customReqCredits: null, creditAdj: 0, creditNote: '' },
+        { code: 'STD-2026-003', name: '吳致遠 (Marcus)', email: 'marcus.wu@student.edu', password: 'student123', status: 'active', track: 'BACH', country: 'CA', tz: 'America/Vancouver', customReqCredits: null, creditAdj: 0, creditNote: '' },
+        { code: 'STD-2026-004', name: 'Layla Al-Mansoor', email: 'layla@student.edu', password: 'student123', status: 'active', track: 'MAST', country: 'AE', tz: 'Asia/Dubai', customReqCredits: 42, creditAdj: 6, creditNote: '杜拜海外先修抵免' },
+        { code: 'STD-2026-005', name: 'Oliver Bennett', email: 'oliver@student.edu', password: 'student123', status: 'active', track: 'AUD', country: 'GB', tz: 'Europe/London', customReqCredits: null, creditAdj: 0, creditNote: '' },
+        { code: 'STD-2026-006', name: '佐藤健太', email: 'kenta.sato@student.edu', password: 'student123', status: 'active', track: 'BACH', country: 'JP', tz: 'Asia/Tokyo', customReqCredits: null, creditAdj: 0, creditNote: '' },
+        { code: 'STD-2026-007', name: '张明远', email: 'mingyuan.zhang@student.edu', password: 'student123', status: 'active', track: 'AUD', country: 'CN', tz: 'Asia/Shanghai', customReqCredits: null, creditAdj: 0, creditNote: '' },
       ],
       // 國度生命力職場聖經學院課程學分表（官方 33 門課，共 130 個學分）
       courses: [
@@ -532,10 +568,150 @@
       }
     }, 1000);
 
+    function persistAuthStore() {
+      try {
+        localStorage.setItem('nmbc_login_settings_v1', JSON.stringify(state.loginSettings));
+        localStorage.setItem('nmbc_staff_accounts_v1', JSON.stringify(state.staffAccounts));
+        const stuAuth = {};
+        state.students.forEach(s => { stuAuth[s.code] = { password: s.password || 'student123', status: s.status || 'active' }; });
+        localStorage.setItem('nmbc_student_auth_v1', JSON.stringify(stuAuth));
+      } catch {}
+    }
+    try {
+      const savedCfg = JSON.parse(localStorage.getItem('nmbc_login_settings_v1') || 'null');
+      if (savedCfg) state.loginSettings = { ...state.loginSettings, ...savedCfg };
+      const savedStaff = JSON.parse(localStorage.getItem('nmbc_staff_accounts_v1') || 'null');
+      if (Array.isArray(savedStaff) && savedStaff.length) state.staffAccounts = savedStaff;
+      const savedStuAuth = JSON.parse(localStorage.getItem('nmbc_student_auth_v1') || '{}');
+      state.students.forEach(s => {
+        if (savedStuAuth[s.code]) {
+          s.password = savedStuAuth[s.code].password || s.password || 'student123';
+          s.status = savedStuAuth[s.code].status || s.status || 'active';
+        }
+      });
+      const sess = JSON.parse(sessionStorage.getItem('nmbc_active_session_v1') || 'null');
+      if (sess && sess.code) {
+        state.loggedIn = true;
+        state.currentUserCode = sess.code;
+        state.actor = sess.actor;
+        state.view = sess.view || (sess.actor === 'ADMIN' || sess.actor === 'TEACHER' ? 'dashboard' : 'hall');
+      }
+    } catch {}
+
+    function getAllAccounts() {
+      return [
+        ...state.staffAccounts.map(a => ({ ...a, _src: 'staff' })),
+        ...state.students.map(s => ({ ...s, role: 'student', _src: 'student' })),
+      ];
+    }
+    function getCurrentAccount() {
+      const code = state.currentUserCode;
+      if (code) {
+        const found = getAllAccounts().find(a => a.code === code);
+        if (found) return found;
+      }
+      if (state.actor === 'ADMIN') return state.staffAccounts.find(a => a.role === 'admin') || state.staffAccounts[0];
+      if (state.actor === 'TEACHER') return state.staffAccounts.find(a => a.role === 'teacher') || state.staffAccounts[1];
+      return state.students.find(s => s.code === state.actor) || state.students[0];
+    }
+
+    function renderLoginPage() {
+      const tabs = [
+        { role: 'student', label: '🎓 學員登入', ph: '學號（如 STD-2026-001）或 Email', hint: '全球學員專屬入口：支援學士生／碩士生／旁聽生，具單一裝置登入保護。' },
+        { role: 'teacher', label: '👨‍🏫 教師登入', ph: '教師編號（如 TCH-2026-001）或 Email', hint: '授課教師專屬入口：登入後直接進入「作業批改與教師回饋系統」。' },
+        { role: 'admin', label: '🛡️ 管理員登入', ph: '管理員 Email（如 admin@nmbc-lms.edu）', hint: '教務管理後台：控管學籍、畢業學分、33 門正式課表、實體面授與登入設定。' },
+      ];
+      const active = tabs.find(x => x.role === state.loginTab) || tabs[0];
+      const roleClosed = (state.loginTab === 'student' && !state.loginSettings.studentLoginEnabled)
+        || (state.loginTab === 'teacher' && !state.loginSettings.teacherLoginEnabled);
+      const quickList = getAllAccounts().filter(a => a.role === state.loginTab).slice(0, 5);
+
+      return `
+        <div class="login-page">
+          <section class="login-hero">
+            <div>
+              <div class="flex-gap" style="margin-bottom:28px;">
+                <img src="./assets/nmbc-logo.png" alt="NMBC Logo" style="width:46px;height:46px;object-fit:contain;border-radius:10px;background:#fff;padding:4px;" />
+                <div>
+                  <div class="serif" style="font-size:20px;font-weight:700;color:#fff;">${t('brand')}</div>
+                  <div style="font-size:11.5px;letter-spacing:0.1em;color:#cbd5e1;">${t('sub')}</div>
+                </div>
+              </div>
+              <h1 class="serif" style="font-size:34px;line-height:1.25;color:#fff;margin-bottom:14px;">全球跨時區聖經學院<br/>數位學習與學分平台</h1>
+              <p style="color:#d5dfec;font-size:15px;max-width:460px;line-height:1.75;">
+                整合 33 門正式學分課程（共 130 學分）、Google Drive 課堂錄影、上方置中半透明浮水印、實體面授勾選與教師批改回饋系統。
+              </p>
+              <div class="flex-gap" style="margin-top:22px;">
+                ${['🇹🇼 台灣','🇺🇸 美國','🇨🇦 加拿大','🇦🇪 杜拜','🇬🇧 英國','🇯🇵 日本','🇨🇳 中國大陸'].map(r => `<span class="region-pill">${r}</span>`).join('')}
+              </div>
+            </div>
+            <div style="margin-top:36px;padding-top:18px;border-top:1px solid rgba(255,255,255,0.16);font-size:13px;color:#cfdbe9;display:grid;gap:8px;">
+              <div>🔒 <strong>三角色分流登入</strong>：學員入口、教師批改系統、教務管理後台權限分離</div>
+              <div>🛡️ <strong>登入安全保護</strong>：${state.loginSettings.studentSingleDevice ? '學員單一裝置防共用已啟用' : '多裝置登入模式'}・密碼至少 ${state.loginSettings.minPasswordLength} 碼・不開放公開註冊</div>
+            </div>
+          </section>
+
+          <main class="login-panel">
+            <div style="max-width:460px;width:100%;margin:0 auto;">
+              <div class="flex-between" style="margin-bottom:18px;">
+                <span class="badge badge-navy">NMBC 三角色登入入口</span>
+                <div class="lang-box">
+                  ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px;">
+                ${tabs.map(tb => `
+                  <button type="button" data-login-tab="${tb.role}" class="btn btn-sm ${state.loginTab===tb.role?'btn-primary':'btn-secondary'}" style="justify-content:center;padding:10px 6px;font-weight:700;">
+                    ${tb.label}
+                  </button>
+                `).join('')}
+              </div>
+
+              <h2 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:8px;">${active.label}</h2>
+              <div class="notice-gold" style="margin-bottom:14px;font-size:12.5px;">
+                ${state.loginSettings.loginBannerNote || active.hint}
+              </div>
+
+              ${roleClosed ? `<div class="notice-crimson" style="margin-bottom:14px;">⛔ 教務處目前已暫停「${active.label}」（系統維護中），請聯繫管理員。</div>` : ''}
+              ${state.loginError ? `<div class="notice-crimson" style="margin-bottom:14px;">⚠️ ${state.loginError}</div>` : ''}
+
+              <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
+                <div class="form-field">
+                  <label class="form-label">登入帳號（編號或 Email）</label>
+                  <input id="loginIdIn" type="text" required class="input mono" value="${state.loginInputId}" placeholder="${active.ph}" />
+                </div>
+                <div class="form-field">
+                  <label class="form-label">登入密碼</label>
+                  <input id="loginPwIn" type="password" required class="input mono" value="${state.loginInputPw}" placeholder="請輸入密碼" />
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;" ${roleClosed?'disabled':''}>
+                  🔐 登入（${active.label}） →
+                </button>
+              </form>
+
+              <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--border);">
+                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">⚡ 快速填入測試帳號（點擊一鍵填入並登入）</div>
+                <div style="display:grid;gap:7px;">
+                  ${quickList.map(acc => `
+                    <button type="button" data-qlogin="${acc.code}" class="btn btn-secondary btn-sm" style="justify-content:space-between;width:100%;">
+                      <span>${acc.role==='admin'?'🛡️':acc.role==='teacher'?'👨‍🏫':getRegion(acc.country).flag} ${acc.name}${acc.track?` (${pick(getTrack(acc.track))})`:''}</span>
+                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email} / ${acc.password}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      `;
+    }
+
     function renderNavbar() {
       const isAdmin = state.actor === 'ADMIN';
       const isTeacher = state.actor === 'TEACHER';
       const isStaff = isAdmin || isTeacher;
+      const curAcc = getCurrentAccount();
       const stu = !isStaff ? state.students.find(s => s.code === state.actor) : null;
       const tz = stu ? stu.tz : 'Asia/Taipei';
       const reg = stu ? getRegion(stu.country) : REGIONS[0];
@@ -557,15 +733,18 @@
                 <button data-sview="transcript" class="btn btn-sm ${state.view==='transcript'?'btn-primary':'btn-ghost'}">🎓 ${t('transcript')}</button>
               ` : isTeacher ? `
                 <span class="badge badge-gold">👨‍🏫 教師批改系統</span>
+                ${curAcc?.role === 'admin' ? `<button id="backAdminBtn" class="btn btn-sm btn-secondary">🛡️ 返回教務後台</button>` : ''}
               ` : `
-                <button id="jumpTeacherBtn" class="btn btn-sm btn-secondary">👨‍🏫 切換教師批改</button>
+                <span class="badge badge-navy">🛡️ 教務管理後台</span>
+                ${state.loginSettings.adminCanSwitchTeacher ? `<button id="jumpTeacherBtn" class="btn btn-sm btn-secondary">👨‍🏫 切換教師批改</button>` : ''}
               `}
-              <select id="actorSel" class="select" style="width:auto;padding:5px 10px;font-size:13px;font-weight:600;">
-                <option value="ADMIN" ${isAdmin ? 'selected' : ''}>🛡️ ${t('adminRole')}</option>
-                <option value="TEACHER" ${isTeacher ? 'selected' : ''}>👨‍🏫 教師系統（采靈博士牧師・批改作業）</option>
-                ${state.students.map(s => `<option value="${s.code}" ${state.actor === s.code ? 'selected' : ''}>${getRegion(s.country).flag} ${s.name} (${pick(getTrack(s.track))})</option>`).join('')}
-              </select>
+              <span class="badge badge-neutral" style="padding:5px 10px;">
+                <strong>${curAcc?.name || ''}</strong>
+                <span class="mono" style="font-size:11px;opacity:0.75;">${curAcc?.code || ''}</span>
+              </span>
               <span class="badge badge-neutral mono">${reg.flag} ${fmtClock(tz)}</span>
+              <button id="openPwBtn" class="btn btn-secondary btn-sm" title="修改登入密碼">🔑 改密碼</button>
+              <button id="logoutBtn" class="btn btn-secondary btn-sm" title="登出並切換身分">🚪 登出</button>
               <div class="lang-box">
                 ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
               </div>
@@ -1094,6 +1273,7 @@
             <button data-atab="enrollments" class="tab-btn ${state.adminTab==='enrollments'?'active':''}">✅ 選課審核與名單 (${pendingEnroll})</button>
             <button data-atab="courses" class="tab-btn ${state.adminTab==='courses'?'active':''}">🔐 課程權限與 Drive 影片</button>
             <button data-atab="grading" class="tab-btn ${state.adminTab==='grading'?'active':''}">📝 作業批改 (${pendingGrade})</button>
+            <button data-atab="login_settings" class="tab-btn ${state.adminTab==='login_settings'?'active':''}">🔑 登入與帳號設定</button>
           </div>
 
           ${state.adminTab === 'overview' ? `
@@ -1293,6 +1473,121 @@
               </table>
             </div>
           ` : ''}
+
+          ${state.adminTab === 'login_settings' ? (() => {
+            const allAccs = getAllAccounts();
+            const filteredAccs = allAccs.filter(a => !state.accountRoleFilter || a.role === state.accountRoleFilter);
+            const ls = state.loginSettings;
+            const roleBadge = (r) => r === 'admin'
+              ? '<span class="badge badge-navy">🛡️ 管理員</span>'
+              : r === 'teacher'
+              ? '<span class="badge badge-gold">👨‍🏫 授課教師</span>'
+              : '<span class="badge badge-neutral">🎓 學員</span>';
+            return `
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <div class="card card-pad">
+                  <div class="flex-between" style="margin-bottom:14px;">
+                    <h3 style="font-size:17px;color:var(--navy);">🔐 學員 / 管理員 / 教師 登入安全規則設定</h3>
+                    <button id="saveLoginSettingsBtn" class="btn btn-primary btn-sm">✓ 儲存登入設定</button>
+                  </div>
+                  <div class="form-grid" style="gap:12px;">
+                    <label class="card" style="padding:12px 14px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:var(--bg-inset);">
+                      <input id="lsStuOn" type="checkbox" ${ls.studentLoginEnabled?'checked':''} style="margin-top:3px;" />
+                      <div><strong>🎓 開放學員登入（學生入口）</strong><div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">關閉後學員端將暫停登入（進入維護模式），管理員不受影響。</div></div>
+                    </label>
+                    <label class="card" style="padding:12px 14px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:var(--bg-inset);">
+                      <input id="lsSingleDev" type="checkbox" ${ls.studentSingleDevice?'checked':''} style="margin-top:3px;" />
+                      <div><strong>🔒 學員單一裝置登入保護</strong><div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">防止帳號共用：同一學員於新裝置登入時自動踢除舊裝置連線。</div></div>
+                    </label>
+                    <label class="card" style="padding:12px 14px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:var(--bg-inset);">
+                      <input id="lsTchOn" type="checkbox" ${ls.teacherLoginEnabled?'checked':''} style="margin-top:3px;" />
+                      <div><strong>👨‍🏫 開放教師系統登入（批改與回饋）</strong><div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">控制授課教師是否可使用專屬帳號登入作業批改工作台。</div></div>
+                    </label>
+                    <label class="card" style="padding:12px 14px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:var(--bg-inset);">
+                      <input id="lsAdmTch" type="checkbox" ${ls.adminCanSwitchTeacher?'checked':''} style="margin-top:3px;" />
+                      <div><strong>🛡️ 管理員可免重登切換「教師批改」</strong><div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">開啟後教務管理員可於頂部導覽列一鍵切換協助批改作業。</div></div>
+                    </label>
+                    <div class="form-field">
+                      <label class="form-label">密碼最低長度要求（字元）</label>
+                      <input id="lsMinPw" type="number" min="4" max="20" class="input mono" value="${ls.minPasswordLength}" />
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">登入憑證有效天數 (Session TTL)</label>
+                      <input id="lsSessDays" type="number" min="1" max="30" class="input mono" value="${ls.sessionDays}" />
+                    </div>
+                    <div class="form-field full">
+                      <label class="form-label">登入頁面公告說明（三角色登入前皆可見）</label>
+                      <input id="lsBanner" type="text" class="input" value="${ls.loginBannerNote || ''}" />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card card-pad">
+                  <h3 style="font-size:17px;color:var(--navy);margin-bottom:12px;">➕ 新增 教師 / 管理員 帳號（建立後可立即登出測試）</h3>
+                  <div class="form-grid" style="gap:10px;">
+                    <div class="form-field">
+                      <label class="form-label">帳號角色</label>
+                      <select id="newStaffRole" class="select">
+                        <option value="teacher">👨‍🏫 授課教師（教師系統）</option>
+                        <option value="admin">🛡️ 教務管理員（後台全權限）</option>
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">姓名 *</label>
+                      <input id="newStaffName" type="text" class="input" placeholder="例如：朱植森院長 / 李老師" />
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">登入 Email *</label>
+                      <input id="newStaffEmail" type="email" class="input mono" placeholder="teacher2@nmbc-lms.edu" />
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">初始密碼 *（至少 ${ls.minPasswordLength} 碼）</label>
+                      <input id="newStaffPw" type="text" class="input mono" placeholder="例如：nmbc2026" />
+                    </div>
+                  </div>
+                  <div style="margin-top:12px;text-align:right;">
+                    <button id="createStaffBtn" class="btn btn-primary btn-sm">➕ 建立登入帳號</button>
+                  </div>
+                </div>
+
+                <div class="card card-pad">
+                  <div class="flex-between" style="margin-bottom:12px;">
+                    <h3 style="font-size:17px;color:var(--navy);">👥 全平台登入帳號管理（管理員 / 教師 / 學員）</h3>
+                    <div class="flex-gap">
+                      ${[
+                        ['', `全部 (${allAccs.length})`],
+                        ['admin', `🛡️ 管理員 (${allAccs.filter(a=>a.role==='admin').length})`],
+                        ['teacher', `👨‍🏫 教師 (${allAccs.filter(a=>a.role==='teacher').length})`],
+                        ['student', `🎓 學員 (${allAccs.filter(a=>a.role==='student').length})`],
+                      ].map(([val, lbl]) => `<button data-acc-filt="${val}" class="btn btn-sm ${state.accountRoleFilter===val?'btn-primary':'btn-secondary'}">${lbl}</button>`).join('')}
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead><tr><th>角色</th><th>姓名 / 編號</th><th>登入 Email</th><th>目前密碼</th><th>狀態</th><th style="text-align:right;">密碼與權限</th></tr></thead>
+                      <tbody>
+                        ${filteredAccs.map(acc => `
+                          <tr>
+                            <td>${roleBadge(acc.role)}</td>
+                            <td><strong>${acc.name}</strong><div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.code}${acc.track?` · ${getTrack(acc.track).tw}`:''}</div></td>
+                            <td class="mono" style="font-size:12.5px;">${acc.email}</td>
+                            <td class="mono" style="font-size:12px;color:var(--ink-muted);">${acc.password || 'student123'}</td>
+                            <td><span class="badge ${acc.status==='suspended'?'badge-crimson':'badge-emerald'}">${acc.status==='suspended'?'⛔ 已停權':'✓ 啟用中'}</span></td>
+                            <td style="text-align:right;">
+                              <div class="flex-gap" style="justify-content:flex-end;">
+                                <button data-open-resetpw="${acc.code}" class="btn btn-secondary btn-sm">🔑 重設密碼</button>
+                                ${acc.code !== getCurrentAccount()?.code ? `<button data-toggle-suspend="${acc.code}" class="btn btn-sm ${acc.status==='suspended'?'btn-emerald':'btn-danger'}">${acc.status==='suspended'?'恢復啟用':'停權'}</button>` : '<span class="badge badge-neutral">目前登入</span>'}
+                              </div>
+                            </td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            `;
+          })() : ''}
         </div>
       `;
     }
@@ -1598,6 +1893,51 @@
           `;
         }
       }
+      if (state.pwModal) {
+        const cur = getCurrentAccount();
+        html += `
+          <div class="modal-backdrop" id="modalBg">
+            <div class="modal-panel" style="max-width:440px;" onclick="event.stopPropagation()">
+              <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                <h3>🔑 修改登入密碼（${cur?.name || ''}）</h3>
+                <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div class="form-field"><label class="form-label">目前密碼</label><input id="curPwIn" type="password" class="input mono" placeholder="輸入目前密碼" /></div>
+                <div class="form-field"><label class="form-label">新密碼（至少 ${state.loginSettings.minPasswordLength} 碼）</label><input id="newPwIn" type="password" class="input mono" placeholder="輸入新密碼" /></div>
+              </div>
+              <div class="flex-gap" style="justify-content:flex-end;margin-top:16px;">
+                <button id="cancelModal" class="btn btn-secondary">取消</button>
+                <button id="saveOwnPwBtn" class="btn btn-primary">確認更新密碼</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      if (state.resetPwModal) {
+        const target = getAllAccounts().find(a => a.code === state.resetPwModal);
+        if (target) {
+          html += `
+            <div class="modal-backdrop" id="modalBg">
+              <div class="modal-panel" style="max-width:440px;" onclick="event.stopPropagation()">
+                <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                  <h3>🔑 重設帳號密碼：${target.name}</h3>
+                  <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+                </div>
+                <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:12px;">帳號：<span class="mono">${target.code} / ${target.email}</span></div>
+                <div class="form-field">
+                  <label class="form-label">輸入新密碼（至少 ${state.loginSettings.minPasswordLength} 碼）</label>
+                  <input id="adminResetPwIn" type="text" class="input mono" placeholder="例如：nmbc2026" />
+                </div>
+                <div class="flex-gap" style="justify-content:flex-end;margin-top:16px;">
+                  <button id="cancelModal" class="btn btn-secondary">取消</button>
+                  <button id="confirmResetPwBtn" class="btn btn-primary">確認重設密碼</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
       return html;
     }
 
@@ -1721,6 +2061,71 @@
 
     function render() {
       const root = document.getElementById('root');
+      if (!state.loggedIn) {
+        root.innerHTML = renderLoginPage();
+        document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
+        document.querySelectorAll('[data-login-tab]').forEach(b => b.addEventListener('click', () => {
+          const r = b.dataset.loginTab;
+          state.loginTab = r;
+          state.loginError = '';
+          const first = getAllAccounts().find(a => a.role === r);
+          state.loginInputId = first ? (r === 'student' ? first.code : first.email) : '';
+          state.loginInputPw = first ? (first.password || 'student123') : '';
+          render();
+        }));
+        const doLogin = (idRaw, pwRaw) => {
+          const idNorm = String(idRaw || '').trim().toLowerCase();
+          const pwNorm = String(pwRaw || '');
+          const acc = getAllAccounts().find(a =>
+            a.code.toLowerCase() === idNorm ||
+            a.email.toLowerCase() === idNorm ||
+            (a.altEmail && a.altEmail.toLowerCase() === idNorm)
+          );
+          if (!acc || String(acc.password || 'student123') !== pwNorm) {
+            state.loginInputId = idRaw; state.loginInputPw = pwRaw;
+            state.loginError = '帳號或密碼錯誤，請重新確認。';
+            return render();
+          }
+          if (acc.status === 'suspended') {
+            state.loginInputId = idRaw; state.loginInputPw = pwRaw;
+            state.loginError = '此帳號已被管理員停權，請聯繫教務處。';
+            return render();
+          }
+          const roleNames = { student: '🎓 學員登入', teacher: '👨‍🏫 教師登入', admin: '🛡️ 管理員登入' };
+          if (acc.role !== state.loginTab) {
+            state.loginInputId = idRaw; state.loginInputPw = pwRaw;
+            state.loginError = `此帳號屬於「${roleNames[acc.role]}」身分，請切換至「${roleNames[acc.role]}」分頁登入。`;
+            return render();
+          }
+          if (acc.role === 'student' && !state.loginSettings.studentLoginEnabled) {
+            state.loginError = '教務處目前已暫停「學員登入」（維護中），請稍後再試。';
+            return render();
+          }
+          if (acc.role === 'teacher' && !state.loginSettings.teacherLoginEnabled) {
+            state.loginError = '教務處目前已暫停「教師系統登入」，請聯繫管理員。';
+            return render();
+          }
+          state.loggedIn = true;
+          state.loginError = '';
+          state.currentUserCode = acc.code;
+          state.actor = acc.role === 'admin' ? 'ADMIN' : acc.role === 'teacher' ? 'TEACHER' : acc.code;
+          state.view = acc.role === 'student' ? 'hall' : 'dashboard';
+          try {
+            sessionStorage.setItem('nmbc_active_session_v1', JSON.stringify({ code: acc.code, actor: state.actor, view: state.view }));
+          } catch {}
+          showToast(`✅ 歡迎登入，${acc.name}！`);
+        };
+        document.getElementById('loginForm')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          doLogin(document.getElementById('loginIdIn')?.value, document.getElementById('loginPwIn')?.value);
+        });
+        document.querySelectorAll('[data-qlogin]').forEach(b => b.addEventListener('click', () => {
+          const acc = getAllAccounts().find(a => a.code === b.dataset.qlogin);
+          if (acc) doLogin(acc.role === 'student' ? acc.code : acc.email, acc.password || 'student123');
+        }));
+        return;
+      }
+
       root.innerHTML = `
         ${renderNavbar()}
         <div id="toastHost">${state.toast ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${state.toast}</div></div>` : ''}</div>
@@ -1729,8 +2134,15 @@
       `;
 
       document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'hall'; render(); });
-      document.getElementById('actorSel')?.addEventListener('change', (e) => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = e.target.value; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'hall'; render(); });
       document.getElementById('jumpTeacherBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'TEACHER'; state.view = 'dashboard'; render(); });
+      document.getElementById('backAdminBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'ADMIN'; state.view = 'dashboard'; render(); });
+      document.getElementById('openPwBtn')?.addEventListener('click', () => { state.pwModal = true; render(); });
+      document.getElementById('logoutBtn')?.addEventListener('click', () => {
+        state.driveTimerOn = false; state.videoPlaying = false;
+        state.loggedIn = false; state.currentUserCode = ''; state.loginError = '';
+        try { sessionStorage.removeItem('nmbc_active_session_v1'); } catch {}
+        render();
+      });
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
       document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = b.dataset.sview; render(); }));
       document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
@@ -1982,8 +2394,82 @@
         showToast('✅ 已更新課程影片來源！點選「▶ 試看播放影片」即可立即預覽。');
       });
 
+      // Admin Login Settings & 3-Role Account Management handlers
+      document.getElementById('saveLoginSettingsBtn')?.addEventListener('click', () => {
+        state.loginSettings.studentLoginEnabled = Boolean(document.getElementById('lsStuOn')?.checked);
+        state.loginSettings.studentSingleDevice = Boolean(document.getElementById('lsSingleDev')?.checked);
+        state.loginSettings.teacherLoginEnabled = Boolean(document.getElementById('lsTchOn')?.checked);
+        state.loginSettings.adminCanSwitchTeacher = Boolean(document.getElementById('lsAdmTch')?.checked);
+        state.loginSettings.minPasswordLength = Math.max(4, Math.min(20, Number(document.getElementById('lsMinPw')?.value) || 6));
+        state.loginSettings.sessionDays = Math.max(1, Math.min(30, Number(document.getElementById('lsSessDays')?.value) || 7));
+        state.loginSettings.loginBannerNote = String(document.getElementById('lsBanner')?.value || '').trim();
+        persistAuthStore();
+        showToast('✅ 已儲存「學員／管理員／教師」登入安全規則！（登出後登入頁立即生效）');
+      });
+      document.getElementById('createStaffBtn')?.addEventListener('click', () => {
+        const role = document.getElementById('newStaffRole')?.value || 'teacher';
+        const name = String(document.getElementById('newStaffName')?.value || '').trim();
+        const email = String(document.getElementById('newStaffEmail')?.value || '').trim().toLowerCase();
+        const pw = String(document.getElementById('newStaffPw')?.value || '').trim();
+        const minLen = state.loginSettings.minPasswordLength || 6;
+        if (!name || !email) return showToast('⚠️ 請填寫姓名與登入 Email。');
+        if (pw.length < minLen) return showToast(`⚠️ 初始密碼至少需 ${minLen} 個字元。`);
+        if (getAllAccounts().some(a => a.email.toLowerCase() === email)) return showToast('⚠️ 此 Email 已存在。');
+        const prefix = role === 'admin' ? 'ADM' : 'TCH';
+        const cnt = state.staffAccounts.filter(a => a.role === role).length + 1;
+        const code = `${prefix}-2026-${String(cnt).padStart(3, '0')}`;
+        state.staffAccounts.push({ code, name, email, altEmail: '', password: pw, role, status: 'active', country: 'TW', tz: 'Asia/Taipei' });
+        persistAuthStore();
+        showToast(`✅ 已新增${role==='admin'?'管理員':'授課教師'}帳號：${name}（${email} / ${pw}），可立即登出測試登入！`);
+      });
+      document.querySelectorAll('[data-acc-filt]').forEach(b => b.addEventListener('click', () => {
+        state.accountRoleFilter = b.dataset.accFilt; render();
+      }));
+      document.querySelectorAll('[data-open-resetpw]').forEach(b => b.addEventListener('click', () => {
+        state.resetPwModal = b.dataset.openResetpw; render();
+      }));
+      document.getElementById('confirmResetPwBtn')?.addEventListener('click', () => {
+        const pw = String(document.getElementById('adminResetPwIn')?.value || '').trim();
+        const minLen = state.loginSettings.minPasswordLength || 6;
+        if (pw.length < minLen) return showToast(`⚠️ 新密碼至少需 ${minLen} 個字元。`);
+        const code = state.resetPwModal;
+        const staff = state.staffAccounts.find(a => a.code === code);
+        const stu = state.students.find(s => s.code === code);
+        if (staff) staff.password = pw;
+        if (stu) stu.password = pw;
+        persistAuthStore();
+        state.resetPwModal = null;
+        showToast(`🔑 已重設「${(staff || stu)?.name}」的新密碼為 ${pw}！`);
+      });
+      document.querySelectorAll('[data-toggle-suspend]').forEach(b => b.addEventListener('click', () => {
+        const code = b.dataset.toggleSuspend;
+        const staff = state.staffAccounts.find(a => a.code === code);
+        const stu = state.students.find(s => s.code === code);
+        const target = staff || stu;
+        if (!target) return;
+        target.status = target.status === 'suspended' ? 'active' : 'suspended';
+        persistAuthStore();
+        showToast(target.status === 'suspended' ? `⛔ 已停權帳號：${target.name}（該帳號將無法登入）` : `✅ 已恢復啟用帳號：${target.name}`);
+      }));
+      document.getElementById('saveOwnPwBtn')?.addEventListener('click', () => {
+        const curPw = String(document.getElementById('curPwIn')?.value || '');
+        const newPw = String(document.getElementById('newPwIn')?.value || '').trim();
+        const minLen = state.loginSettings.minPasswordLength || 6;
+        const curAcc = getCurrentAccount();
+        if (!curAcc) return;
+        if (String(curAcc.password || 'student123') !== curPw) return showToast('⚠️ 目前密碼不正確。');
+        if (newPw.length < minLen) return showToast(`⚠️ 新密碼至少需 ${minLen} 個字元。`);
+        const staff = state.staffAccounts.find(a => a.code === curAcc.code);
+        const stu = state.students.find(s => s.code === curAcc.code);
+        if (staff) staff.password = newPw;
+        if (stu) stu.password = newPw;
+        persistAuthStore();
+        state.pwModal = false;
+        showToast('✅ 您的登入密碼已成功更新！');
+      });
+
       // Modal close handlers
-      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.gradeModal = null; render(); };
+      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
       document.getElementById('closeModal')?.addEventListener('click', closeAll);
       document.getElementById('cancelModal')?.addEventListener('click', closeAll);
       document.getElementById('modalBg')?.addEventListener('click', closeAll);
