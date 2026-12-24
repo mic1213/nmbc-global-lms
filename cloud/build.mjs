@@ -3,10 +3,10 @@ import { Script } from 'node:vm'
 const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:key}=process.env
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url)||!/^sb_publishable_[\w-]{15,}$/.test(key))
   throw Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Never use a secret key.')
-let html=readFileSync('docs/preview/index.html','utf8')
+let html=readFileSync('docs/index.html','utf8').replaceAll('./assets/','../assets/')
 function replace(start,end,body=''){
   const i=html.indexOf(start),j=html.indexOf(end,i+start.length)
-  if(i===-1||j===-1)throw Error('Preview template changed: '+start)
+  if(i===-1||j===-1)throw Error('Home template changed: '+start)
   html=html.slice(0,i)+body+html.slice(j)
 }
 replace('staffAccounts: [','// 1. 學籍','staffAccounts: [],\n      ')
@@ -38,7 +38,8 @@ replace("document.getElementById('saveLoginSettingsBtn')",'// Modal close handle
 html=html.replace('migrate().catch(authError);','boot();')
   .replace("loginInputId: 'STD-2026-001'","loginInputId: ''")
   .replaceAll('nmbc_ui_preview_','nmbc_cloud_')
-  .replaceAll('線上預覽','雲端登入')
+  .replaceAll('在线学习','在线预览').replaceAll('Online Learning','Live Preview')
+  .replaceAll('線上學習','雲端登入')
   .replace('<head>','<head><meta name="referrer" content="no-referrer">')
   .replace('${renderNavbar()}', '${renderNavbar()}<div class="container" style="padding-top:10px">雲端帳號已驗證。課程、選課與成績仍為本機示範資料。</div>')
 html=html.replace('<form id="loginForm"', '<div class="flex-gap" style="margin:14px 0">${tabs.map(tab=>`<button class="btn btn-sm ${state.loginTab===tab.role?"btn-primary":"btn-secondary"}" data-login-tab="${tab.role}">${tab.label}</button>`).join("")}</div><form id="loginForm"')

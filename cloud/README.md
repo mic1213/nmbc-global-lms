@@ -1,6 +1,6 @@
 # NMBC 雲端登入
 
-入口 https://mic1213.github.io/nmbc-global-lms/cloud/ 。雲端版使用 Supabase Auth，原首頁和 preview 保留供展示。學籍、選課、作業與進度仍為本機示範，不能用來存放正式學籍或限制付費教材。請勿轉入示範密碼。存取權杖只留在記憶體，重新整理後要再次登入。
+入口 https://mic1213.github.io/nmbc-global-lms/cloud/ 。雲端版使用 Supabase Auth，首頁保留供展示。學籍、選課、作業與進度仍為本機示範，不能用來存放正式學籍或限制付費教材。請勿轉入示範密碼。存取權杖只留在記憶體，重新整理後要再次登入。
 
 ## Google 登入設定
 
@@ -15,7 +15,7 @@
 
 使用 supabase/migrations 建立名單。僅 service_role 可讀寫名單。nmbc-accounts 函式會向 Auth 查驗每次的身分及受控名單，不採信 user_metadata。部署時使用 supabase functions deploy nmbc-accounts --no-verify-jwt，預設站址可透過 NMBC_SITE_URL 覆寫。
 
-在儲存庫根目錄執行以下命令。只使用 sb_publishable_ 開頭的公開金鑰。更新 docs/preview 後要再次建置並驗證雲端版。
+在儲存庫根目錄執行以下命令。只使用 sb_publishable_ 開頭的公開金鑰。更新 docs/index.html 後要再次建置並驗證雲端版。
 
 ~~~sh
 node cloud/accounts.test.js
