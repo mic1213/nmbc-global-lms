@@ -234,7 +234,7 @@
       actor: 'STD-2026-001',
       loginTab: 'student', // student | teacher | admin
       loginInputId: 'STD-2026-001',
-      loginInputPw: 'student123',
+      
       loginError: '',
       view: 'hall', // hall | dashboard | transcript | classroom
       adminTab: 'overview', // overview | students | enrollments | courses | grading | login_settings
@@ -568,12 +568,75 @@
       }
     }, 1000);
 
+    // Local demo only. Account metadata and password verifiers are stored separately.
+    const authPrefix='nmbc_';
+    const sessionKey=authPrefix+'active_session_v1';
+    const keyFor=code=>authPrefix+'verifier_'+code;
+    const demoAccounts=new Map([...state.students,...state.staffAccounts].map(a=>[a.code,a.password]));
+    const secretRecord=code=>JSON.parse(localStorage.getItem(keyFor(code))||'null');
+    const isDemo=code=>demoAccounts.has(code)&&!secretRecord(code);
+    const encodeBytes=b=>btoa(String.fromCharCode(...b));
+    async function derive(secret,salt){
+      const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),'PBKDF2',false,['deriveBits']);
+      return encodeBytes(new Uint8Array(await crypto.subtle.deriveBits({
+        name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0))
+      },key,256)));
+    }
+    async function writeSecret(code,secret,expires=0,previous=secretRecord(code)){
+      const salt=encodeBytes(crypto.getRandomValues(new Uint8Array(16)));
+      const digest=await derive(secret,salt);
+      if(secretRecord(code)?.salt!==previous?.salt) throw Error('changed');
+      localStorage.setItem(keyFor(code),JSON.stringify({salt,digest,expires}));
+      return salt;
+    }
+    async function matches(code,secret,record){
+      if(!record)return demoAccounts.get(code)===secret;
+      return await derive(secret,record.salt)===record.digest && (!record.expires||Date.now()<record.expires)
+        && secretRecord(code)?.salt===record.salt;
+    }
+    function invalidate(){
+      sessionStorage.removeItem(sessionKey);
+      location.reload();
+    }
+    window.addEventListener('storage',e=>{
+      if(state.loggedIn&&e.key===keyFor(state.currentUserCode))invalidate();
+      else if(!state.loggedIn&&e.key?.startsWith(authPrefix+'verifier_'))render();
+    });
+    async function migrate(){
+      for(const a of [...state.staffAccounts,...state.students]){
+        if(a.password && a.password!==demoAccounts.get(a.code)&&!secretRecord(a.code))
+          await writeSecret(a.code,a.password);
+        delete a.password;
+      }
+      persistAuthStore();
+      const session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');
+      if(session && (session.version!==(secretRecord(session.code)?.salt||'demo') ||
+         !getAllAccounts().some(a=>a.code===session.code&&a.status==='active'))){
+        sessionStorage.removeItem(sessionKey);
+        state.loggedIn=false;state.currentUserCode='';
+      }
+      render();
+    }
+    function requestPassword(){
+      return new Promise(resolve=>{
+        const dialog=document.createElement('dialog');
+        dialog.style.cssText='margin:auto;border:0;border-radius:14px;padding:24px;width:min(92vw,390px)';
+        dialog.innerHTML='<form method="dialog" style="display:grid;gap:14px"><h3>設定個人密碼</h3><label>新密碼（至少 '+state.loginSettings.minPasswordLength+' 碼）<input class="input" type="password" autocomplete="new-password" required></label><label>再次輸入<input class="input" type="password" autocomplete="new-password" required></label><button class="btn btn-primary" value="ok">儲存並登入</button><button class="btn" formnovalidate value="cancel">取消</button></form>';
+        document.body.append(dialog);
+        const [first,second]=dialog.querySelectorAll('input');
+        first.minLength=state.loginSettings.minPasswordLength;
+        second.oninput=first.oninput=()=>second.setCustomValidity(first.value===second.value?'':'兩次輸入不一致');
+        dialog.onclose=()=>{const result=dialog.returnValue==='ok'?first.value:null;dialog.remove();resolve(result)};
+        dialog.showModal();
+      });
+    }
+    function authError(){alert('無法完成操作，請確認瀏覽器允許儲存資料並重新整理。')}
     function persistAuthStore() {
       try {
         localStorage.setItem('nmbc_login_settings_v1', JSON.stringify(state.loginSettings));
-        localStorage.setItem('nmbc_staff_accounts_v1', JSON.stringify(state.staffAccounts));
+        localStorage.setItem('nmbc_staff_accounts_v1', JSON.stringify(state.staffAccounts, (k,v)=>k==="password"?undefined:v));
         const stuAuth = {};
-        state.students.forEach(s => { stuAuth[s.code] = { password: s.password || 'student123', status: s.status || 'active' }; });
+        state.students.forEach(s => { stuAuth[s.code] = { status: s.status || 'active' }; });
         localStorage.setItem('nmbc_student_auth_v1', JSON.stringify(stuAuth));
       } catch {}
     }
@@ -624,7 +687,7 @@
       const active = tabs.find(x => x.role === state.loginTab) || tabs[0];
       const roleClosed = (state.loginTab === 'student' && !state.loginSettings.studentLoginEnabled)
         || (state.loginTab === 'teacher' && !state.loginSettings.teacherLoginEnabled);
-      const quickList = getAllAccounts().filter(a => a.role === state.loginTab).slice(0, 5);
+      const quickList = getAllAccounts().filter(a => a.role === state.loginTab && isDemo(a.code)).slice(0, 5);
 
       return `
         <div class="login-page">
@@ -676,14 +739,14 @@
               ${roleClosed ? `<div class="notice-crimson" style="margin-bottom:14px;">⛔ 教務處目前已暫停「${active.label}」（系統維護中），請聯繫管理員。</div>` : ''}
               ${state.loginError ? `<div class="notice-crimson" style="margin-bottom:14px;">⚠️ ${state.loginError}</div>` : ''}
 
-              <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
+              <p style="font-size:13px;margin-bottom:12px">本機示範，請勿使用真實密碼。若有重設碼，請填入密碼欄，登入後設定個人密碼。</p><form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
                 <div class="form-field">
                   <label class="form-label">登入帳號（編號或 Email）</label>
-                  <input id="loginIdIn" type="text" required class="input mono" value="${state.loginInputId}" placeholder="${active.ph}" />
+                  <input id="loginIdIn" type="text" required class="input mono" autocomplete="username" placeholder="${active.ph}" />
                 </div>
                 <div class="form-field">
                   <label class="form-label">登入密碼</label>
-                  <input id="loginPwIn" type="password" required class="input mono" value="${state.loginInputPw}" placeholder="請輸入密碼" />
+                  <input id="loginPwIn" type="password" required class="input mono" autocomplete="current-password" placeholder="請輸入密碼" />
                 </div>
                 <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;" ${roleClosed?'disabled':''}>
                   🔐 登入（${active.label}） →
@@ -696,7 +759,7 @@
                   ${quickList.map(acc => `
                     <button type="button" data-qlogin="${acc.code}" class="btn btn-secondary btn-sm" style="justify-content:space-between;width:100%;">
                       <span>${acc.role==='admin'?'🛡️':acc.role==='teacher'?'👨‍🏫':getRegion(acc.country).flag} ${acc.name}${acc.track?` (${pick(getTrack(acc.track))})`:''}</span>
-                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email} / ${acc.password}</span>
+                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email}</span>
                     </button>
                   `).join('')}
                 </div>
@@ -1542,7 +1605,7 @@
                     </div>
                     <div class="form-field">
                       <label class="form-label">初始密碼 *（至少 ${ls.minPasswordLength} 碼）</label>
-                      <input id="newStaffPw" type="text" class="input mono" placeholder="例如：nmbc2026" />
+                      <input id="newStaffPw" type="password" autocomplete="new-password" class="input mono" placeholder="請設定初始密碼" />
                     </div>
                   </div>
                   <div style="margin-top:12px;text-align:right;">
@@ -1564,18 +1627,18 @@
                   </div>
                   <div class="table-wrap">
                     <table>
-                      <thead><tr><th>角色</th><th>姓名 / 編號</th><th>登入 Email</th><th>目前密碼</th><th>狀態</th><th style="text-align:right;">密碼與權限</th></tr></thead>
+                      <thead><tr><th>角色</th><th>姓名 / 編號</th><th>登入 Email</th><th>狀態</th><th style="text-align:right;">密碼與權限</th></tr></thead>
                       <tbody>
                         ${filteredAccs.map(acc => `
                           <tr>
                             <td>${roleBadge(acc.role)}</td>
                             <td><strong>${acc.name}</strong><div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.code}${acc.track?` · ${getTrack(acc.track).tw}`:''}</div></td>
                             <td class="mono" style="font-size:12.5px;">${acc.email}</td>
-                            <td class="mono" style="font-size:12px;color:var(--ink-muted);">${acc.password || 'student123'}</td>
+                            
                             <td><span class="badge ${acc.status==='suspended'?'badge-crimson':'badge-emerald'}">${acc.status==='suspended'?'⛔ 已停權':'✓ 啟用中'}</span></td>
                             <td style="text-align:right;">
                               <div class="flex-gap" style="justify-content:flex-end;">
-                                <button data-open-resetpw="${acc.code}" class="btn btn-secondary btn-sm">🔑 重設密碼</button>
+                                ${acc.role!=='admin' ? `<button data-open-resetpw="${acc.code}" class="btn btn-secondary btn-sm">🔑 重設密碼</button>` : ''}
                                 ${acc.code !== getCurrentAccount()?.code ? `<button data-toggle-suspend="${acc.code}" class="btn btn-sm ${acc.status==='suspended'?'btn-emerald':'btn-danger'}">${acc.status==='suspended'?'恢復啟用':'停權'}</button>` : '<span class="badge badge-neutral">目前登入</span>'}
                               </div>
                             </td>
@@ -1926,12 +1989,10 @@
                 </div>
                 <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:12px;">帳號：<span class="mono">${target.code} / ${target.email}</span></div>
                 <div class="form-field">
-                  <label class="form-label">輸入新密碼（至少 ${state.loginSettings.minPasswordLength} 碼）</label>
-                  <input id="adminResetPwIn" type="text" class="input mono" placeholder="例如：nmbc2026" />
-                </div>
+                  確認本人身分後再操作。產生重設碼後，舊密碼立即失效。重設碼只顯示一次，限 15 分鐘內在此瀏覽器登入並由本人設定新密碼。</div>
                 <div class="flex-gap" style="justify-content:flex-end;margin-top:16px;">
                   <button id="cancelModal" class="btn btn-secondary">取消</button>
-                  <button id="confirmResetPwBtn" class="btn btn-primary">確認重設密碼</button>
+                  <button id="confirmResetPwBtn" class="btn btn-primary">產生一次性重設碼</button>
                 </div>
               </div>
             </div>
@@ -2062,7 +2123,7 @@
     function render() {
       const root = document.getElementById('root');
       if (!state.loggedIn) {
-        root.innerHTML = renderLoginPage();
+        root.innerHTML = renderLoginPage(); document.getElementById("loginIdIn").value=state.loginInputId||"";
         document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
         document.querySelectorAll('[data-login-tab]').forEach(b => b.addEventListener('click', () => {
           const r = b.dataset.loginTab;
@@ -2070,10 +2131,11 @@
           state.loginError = '';
           const first = getAllAccounts().find(a => a.role === r);
           state.loginInputId = first ? (r === 'student' ? first.code : first.email) : '';
-          state.loginInputPw = first ? (first.password || 'student123') : '';
+          
           render();
         }));
-        const doLogin = (idRaw, pwRaw) => {
+        const doLogin = async (idRaw, pwRaw) => {
+          try {
           const idNorm = String(idRaw || '').trim().toLowerCase();
           const pwNorm = String(pwRaw || '');
           const acc = getAllAccounts().find(a =>
@@ -2081,19 +2143,20 @@
             a.email.toLowerCase() === idNorm ||
             (a.altEmail && a.altEmail.toLowerCase() === idNorm)
           );
-          if (!acc || String(acc.password || 'student123') !== pwNorm) {
-            state.loginInputId = idRaw; state.loginInputPw = pwRaw;
-            state.loginError = '帳號或密碼錯誤，請重新確認。';
+          const record=acc && secretRecord(acc.code);
+          if (!acc || !await matches(acc.code,pwNorm,record)) {
+            state.loginInputId = idRaw; 
+            state.loginError = '帳號、密碼不正確或重設碼已失效。';
             return render();
           }
           if (acc.status === 'suspended') {
-            state.loginInputId = idRaw; state.loginInputPw = pwRaw;
+            state.loginInputId = idRaw; 
             state.loginError = '此帳號已被管理員停權，請聯繫教務處。';
             return render();
           }
           const roleNames = { student: '🎓 學員登入', teacher: '👨‍🏫 教師登入', admin: '🛡️ 管理員登入' };
           if (acc.role !== state.loginTab) {
-            state.loginInputId = idRaw; state.loginInputPw = pwRaw;
+            state.loginInputId = idRaw; 
             state.loginError = `此帳號屬於「${roleNames[acc.role]}」身分，請切換至「${roleNames[acc.role]}」分頁登入。`;
             return render();
           }
@@ -2105,15 +2168,25 @@
             state.loginError = '教務處目前已暫停「教師系統登入」，請聯繫管理員。';
             return render();
           }
+          let version=record?.salt||'demo';
+          if(record?.expires){
+            const next=await requestPassword();
+            if(!next)return render();
+            if(next===pwNorm || next.length<state.loginSettings.minPasswordLength || Date.now()>=record.expires){
+              state.loginError='請在期限內設定符合長度且不同於重設碼的新密碼。';return render();
+            }
+            version=await writeSecret(acc.code,next,0,record);
+          }
           state.loggedIn = true;
           state.loginError = '';
           state.currentUserCode = acc.code;
           state.actor = acc.role === 'admin' ? 'ADMIN' : acc.role === 'teacher' ? 'TEACHER' : acc.code;
           state.view = acc.role === 'student' ? 'hall' : 'dashboard';
           try {
-            sessionStorage.setItem('nmbc_active_session_v1', JSON.stringify({ code: acc.code, actor: state.actor, view: state.view }));
+            sessionStorage.setItem('nmbc_active_session_v1', JSON.stringify({ version, code: acc.code, actor: state.actor, view: state.view }));
           } catch {}
           showToast(`✅ 歡迎登入，${acc.name}！`);
+          } catch {authError()}
         };
         document.getElementById('loginForm')?.addEventListener('submit', (e) => {
           e.preventDefault();
@@ -2121,7 +2194,7 @@
         });
         document.querySelectorAll('[data-qlogin]').forEach(b => b.addEventListener('click', () => {
           const acc = getAllAccounts().find(a => a.code === b.dataset.qlogin);
-          if (acc) doLogin(acc.role === 'student' ? acc.code : acc.email, acc.password || 'student123');
+          if (acc && isDemo(acc.code)) doLogin(acc.code,demoAccounts.get(acc.code));
         }));
         return;
       }
@@ -2406,7 +2479,8 @@
         persistAuthStore();
         showToast('✅ 已儲存「學員／管理員／教師」登入安全規則！（登出後登入頁立即生效）');
       });
-      document.getElementById('createStaffBtn')?.addEventListener('click', () => {
+      document.getElementById('createStaffBtn')?.addEventListener('click', async () => {
+        if(getCurrentAccount()?.role!=='admin')return;
         const role = document.getElementById('newStaffRole')?.value || 'teacher';
         const name = String(document.getElementById('newStaffName')?.value || '').trim();
         const email = String(document.getElementById('newStaffEmail')?.value || '').trim().toLowerCase();
@@ -2418,9 +2492,10 @@
         const prefix = role === 'admin' ? 'ADM' : 'TCH';
         const cnt = state.staffAccounts.filter(a => a.role === role).length + 1;
         const code = `${prefix}-2026-${String(cnt).padStart(3, '0')}`;
-        state.staffAccounts.push({ code, name, email, altEmail: '', password: pw, role, status: 'active', country: 'TW', tz: 'Asia/Taipei' });
+        try{await writeSecret(code,pw)}catch{return authError()}
+        state.staffAccounts.push({ code, name, email, altEmail: '', role, status: 'active', country: 'TW', tz: 'Asia/Taipei' });
         persistAuthStore();
-        showToast(`✅ 已新增${role==='admin'?'管理員':'授課教師'}帳號：${name}（${email} / ${pw}），可立即登出測試登入！`);
+        showToast(`✅ 已新增${role==='admin'?'管理員':'授課教師'}帳號：${name}（${email}），可立即登出測試登入！`);
       });
       document.querySelectorAll('[data-acc-filt]').forEach(b => b.addEventListener('click', () => {
         state.accountRoleFilter = b.dataset.accFilt; render();
@@ -2428,18 +2503,18 @@
       document.querySelectorAll('[data-open-resetpw]').forEach(b => b.addEventListener('click', () => {
         state.resetPwModal = b.dataset.openResetpw; render();
       }));
-      document.getElementById('confirmResetPwBtn')?.addEventListener('click', () => {
-        const pw = String(document.getElementById('adminResetPwIn')?.value || '').trim();
-        const minLen = state.loginSettings.minPasswordLength || 6;
-        if (pw.length < minLen) return showToast(`⚠️ 新密碼至少需 ${minLen} 個字元。`);
-        const code = state.resetPwModal;
-        const staff = state.staffAccounts.find(a => a.code === code);
-        const stu = state.students.find(s => s.code === code);
-        if (staff) staff.password = pw;
-        if (stu) stu.password = pw;
-        persistAuthStore();
-        state.resetPwModal = null;
-        showToast(`🔑 已重設「${(staff || stu)?.name}」的新密碼為 ${pw}！`);
+      document.getElementById('confirmResetPwBtn')?.addEventListener('click', async e => {
+        const code=state.resetPwModal;
+        const target=getAllAccounts().find(a=>a.code===code);
+        if(getCurrentAccount()?.role!=='admin'||!['student','teacher'].includes(target?.role)) return;
+        e.currentTarget.disabled=true;
+        try{
+          const token=encodeBytes(crypto.getRandomValues(new Uint8Array(12))).replaceAll('/','_').replaceAll('+','-');
+          await writeSecret(code,token,Date.now()+900000);
+          state.resetPwModal=null;
+          render();
+          alert('一次性重設碼（只顯示一次）\n'+token+'\n請登出後讓本人在此瀏覽器以帳號和重設碼登入，15 分鐘內完成密碼設定。');
+        }catch{authError();render()}
       });
       document.querySelectorAll('[data-toggle-suspend]').forEach(b => b.addEventListener('click', () => {
         const code = b.dataset.toggleSuspend;
@@ -2451,21 +2526,22 @@
         persistAuthStore();
         showToast(target.status === 'suspended' ? `⛔ 已停權帳號：${target.name}（該帳號將無法登入）` : `✅ 已恢復啟用帳號：${target.name}`);
       }));
-      document.getElementById('saveOwnPwBtn')?.addEventListener('click', () => {
-        const curPw = String(document.getElementById('curPwIn')?.value || '');
-        const newPw = String(document.getElementById('newPwIn')?.value || '').trim();
-        const minLen = state.loginSettings.minPasswordLength || 6;
-        const curAcc = getCurrentAccount();
-        if (!curAcc) return;
-        if (String(curAcc.password || 'student123') !== curPw) return showToast('⚠️ 目前密碼不正確。');
-        if (newPw.length < minLen) return showToast(`⚠️ 新密碼至少需 ${minLen} 個字元。`);
-        const staff = state.staffAccounts.find(a => a.code === curAcc.code);
-        const stu = state.students.find(s => s.code === curAcc.code);
-        if (staff) staff.password = newPw;
-        if (stu) stu.password = newPw;
-        persistAuthStore();
-        state.pwModal = false;
-        showToast('✅ 您的登入密碼已成功更新！');
+      document.getElementById('saveOwnPwBtn')?.addEventListener('click', async e => {
+        const code=state.currentUserCode;
+        const current=document.getElementById('curPwIn').value;
+        const next=document.getElementById('newPwIn').value;
+        if(!code||!state.loggedIn)return;
+        if(next.length<state.loginSettings.minPasswordLength||next===current)return showToast('請使用符合最低長度且不同於原密碼的新密碼。');
+        e.currentTarget.disabled=true;
+        try{
+          const record=secretRecord(code);
+          if(!await matches(code,current,record))return showToast('目前密碼不正確。');
+          const version=await writeSecret(code,next,0,record);
+          const sess=JSON.parse(sessionStorage.getItem(sessionKey));
+          if(sess?.code===code)sessionStorage.setItem(sessionKey,JSON.stringify({...sess,version}));
+          state.pwModal=false;
+          showToast('密碼已更新，請使用個人密碼登入。');
+        }catch{authError();render()}
       });
 
       // Modal close handlers
@@ -2477,7 +2553,7 @@
       if (state.view === 'classroom' && state.roomTab === 'learn') bindVideoEvents();
     }
 
-    render();
+    migrate().catch(authError);
   </script>
 </body>
 </html>
