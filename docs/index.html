@@ -218,8 +218,8 @@
       actor: 'STD-2026-001',
       view: 'hall', // hall | dashboard | transcript | classroom
       adminTab: 'overview', // overview | students | enrollments | courses | grading | guide
-      courseId: 1,
-      lessonId: 101,
+      courseId: 15,
+      lessonId: 1501,
       roomTab: 'learn',
       hallSearch: '',
       hallTrack: 'ALL',
@@ -256,97 +256,108 @@
         { code: 'STD-2026-006', name: '佐藤健太', email: 'kenta.sato@student.edu', track: 'BACH', country: 'JP', tz: 'Asia/Tokyo', customReqCredits: null, creditAdj: 0, creditNote: '' },
         { code: 'STD-2026-007', name: '张明远', email: 'mingyuan.zhang@student.edu', track: 'AUD', country: 'CN', tz: 'Asia/Shanghai', customReqCredits: null, creditAdj: 0, creditNote: '' },
       ],
+      // 國度生命力職場聖經學院課程學分表（官方 33 門課，共 130 個學分）
       courses: [
-        {
-          id: 1, code: 'COR-101', category: '聖經研究', credits: 3.0, reqPct: 80, cover: './assets/cover-1.svg',
+        [1, 'NMBC-01', '基督精兵', '基督精兵', 'Good Soldiers of Christ', 4, '門徒建造', './assets/cover-1.svg'],
+        [2, 'NMBC-02', '認識聖靈', '认识圣灵', 'Knowing the Holy Spirit', 2, '聖靈與恩賜', './assets/cover-2.svg'],
+        [3, 'NMBC-03', '從舊約看聖靈工作', '从旧约看圣灵工作', 'Holy Spirit in the Old Testament', 6, '聖靈與恩賜', './assets/cover-2.svg'],
+        [4, 'NMBC-04', '從新約看聖靈工作', '从新约看圣灵工作', 'Holy Spirit in the New Testament', 6, '聖靈與恩賜', './assets/cover-2.svg'],
+        [5, 'NMBC-05', '四卷書信（1.加拉太書 2.以弗所書 3.腓立比書 4.歌羅西書）', '四卷书信（1.加拉太书 2.以弗所书 3.腓立比书 4.歌罗西书）', 'Four Epistles (Gal, Eph, Phil, Col)', 3, '聖經研究', './assets/cover-1.svg'],
+        [6, 'NMBC-06', '羅馬書', '罗马书', 'Book of Romans', 4, '聖經研究', './assets/cover-1.svg'],
+        [7, 'NMBC-07', '九大恩賜', '九大恩赐', 'The Nine Spiritual Gifts', 5, '聖靈與恩賜', './assets/cover-2.svg'],
+        [8, 'NMBC-08', '其他恩賜與職事', '其他恩赐与职事', 'Other Gifts and Ministries', 2, '聖靈與恩賜', './assets/cover-2.svg'],
+        [9, 'NMBC-09', '聖靈的果子', '圣灵的果子', 'Fruit of the Holy Spirit', 3, '聖靈與恩賜', './assets/cover-2.svg'],
+        [10, 'NMBC-10', '活出生命力1-3冊', '活出生命力1-3册', 'Living Out Kingdom Vitality (Vol. 1-3)', 15, '門徒建造', './assets/cover-3.svg'],
+        [11, 'NMBC-11', '突破屬靈領受力分辨力洞察力', '突破属灵领受力分辨力洞察力', 'Spiritual Reception, Discernment & Insight', 5, '聖靈與恩賜', './assets/cover-2.svg'],
+        [12, 'NMBC-12', '國度治理的權柄與法則', '国度治理的权柄与法则', 'Authority & Principles of Kingdom Governance', 5, '國度治理', './assets/cover-3.svg'],
+        [13, 'NMBC-13', '雅各書', '雅各书', 'Book of James', 1, '聖經研究', './assets/cover-1.svg'],
+        [14, 'NMBC-14', '從使徒行傳看聖靈工作', '从使徒行传看圣灵工作', 'Holy Spirit in Acts', 4, '聖經研究', './assets/cover-1.svg'],
+        [15, 'COR-101', '哥林多前書（2025_09：從哥林多前書看教會運作）', '哥林多前书（2025_09：从哥林多前书看教会运作）', '1 Corinthians: Church Operations', 3, '聖經研究', './assets/cover-1.svg'],
+        [16, 'NMBC-16', '哥林多後書', '哥林多后书', '2 Corinthians', 2, '聖經研究', './assets/cover-1.svg'],
+        [17, 'NMBC-17', '五大職分', '五大职分', 'The Fivefold Ministry', 4, '國度治理', './assets/cover-3.svg'],
+        [18, 'NMBC-18', '魔鬼學', '魔鬼学', 'Demonology & Spiritual Warfare', 7, '神學研究', './assets/cover-2.svg'],
+        [19, 'NMBC-19', '末世論', '末世论', 'Eschatology', 2, '神學研究', './assets/cover-2.svg'],
+        [20, 'NMBC-20', '現代真理學', '现代真理学', 'Modern Truth Studies', 3, '神學研究', './assets/cover-2.svg'],
+        [21, 'NMBC-21', '天使學', '天使学', 'Angelology', 2, '神學研究', './assets/cover-2.svg'],
+        [22, 'NMBC-22', '啟示錄', '启示录', 'Book of Revelation', 2, '聖經研究', './assets/cover-1.svg'],
+        [23, 'NMBC-23', '靈恩學', '灵恩学', 'Charismatic Theology', 2, '聖靈與恩賜', './assets/cover-2.svg'],
+        [24, 'NMBC-24', '靈恩問題解答與研究', '灵恩问题解答与研究', 'Charismatic Q&A & Research', 4, '聖靈與恩賜', './assets/cover-2.svg'],
+        [25, 'NMBC-25', '靈恩實踐神學Ⅰ', '灵恩实践神学Ⅰ', 'Practical Charismatic Theology I', 2, '實踐神學', './assets/cover-3.svg'],
+        [26, 'NMBC-26', '靈恩實踐神學Ⅱ', '灵恩实践神学Ⅱ', 'Practical Charismatic Theology II', 2, '實踐神學', './assets/cover-3.svg'],
+        [27, 'NMBC-27', '靈恩實踐神學Ⅲ', '灵恩实践神学Ⅲ', 'Practical Charismatic Theology III', 2, '實踐神學', './assets/cover-3.svg'],
+        [28, 'NMBC-28', '靈恩講道法', '灵恩讲道法', 'Charismatic Homiletics', 3, '實踐神學', './assets/cover-3.svg'],
+        [29, 'NMBC-29', '五卷書信（1.帖前後 2.彼前後 3.猶大書）', '五卷书信（1.帖前后 2.彼前后 3.犹大书）', 'Five Epistles (1-2 Thess, 1-2 Pet, Jude)', 5, '聖經研究', './assets/cover-1.svg'],
+        [30, 'NMBC-30', '以色列', '以色列', 'Israel Studies', 1, '國度治理', './assets/cover-3.svg'],
+        [31, 'NMBC-31', '牧會與宣教課程', '牧会与宣教课程', 'Pastoral Ministry & Missions', 6, '牧會宣教', './assets/cover-3.svg'],
+        [32, 'NMBC-32', '希伯來書', '希伯来书', 'Book of Hebrews', 3, '聖經研究', './assets/cover-1.svg'],
+        [33, 'NMBC-33', '實習（1.講道 2.宣教 3.委身）', '实习（1.讲道 2.宣教 3.委身）', 'Practicum (Preaching, Missions, Commitment)', 10, '實習實踐', './assets/cover-3.svg'],
+      ].map(([num, code, tw, cn, en, credits, category, cover]) => {
+        const pad = String(num).padStart(2, '0');
+        if (num === 15) {
+          return {
+            id: 15, num: 15, code, category, credits, reqPct: 80, cover,
+            allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
+            tw: `15. ${tw}`, cn: `15. ${cn}`, en: `15. ${en}`,
+            desc: 'NMBC 職場聖經學院正式課程（項次 15・3 學分）：已綁定共用雲端硬碟《2025_09_哥林多前書1》三堂真實課堂錄影，套用上方置中半透明學號浮水印。',
+            instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-01-31T15:59:00.000Z',
+            prompt: '請在完整觀看「從哥林多前書看教會運作 (一)」三堂課影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告。',
+            lessons: [
+              { id: 1501, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y', videoPending: false, dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 1.mp4》（849.7 MB），探討哥林多教會背景與合一基礎。' },
+              { id: 1502, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '14HuNd8rtsasTVjiI0hkB-3Dgt32CiArs', videoPending: false, dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 2.mp4》（750.0 MB），探討權柄、秩序與同工配搭原則。' },
+              { id: 1503, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '1b8pi5TGwm8DEkhElu_f9HZfuzOoR9QCZ', videoPending: false, dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 3.mp4》（1.00 GB），探討屬靈恩賜運作與職場見證。' },
+            ],
+          };
+        }
+        return {
+          id: num, num, code, category, credits, reqPct: 80, cover,
           allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
-          tw: '2025_09 哥林多前書 (一)：從哥林多前書看教會運作',
-          cn: '2025_09 哥林多前书 (一)：从哥林多前书看教会运作',
-          en: '2025_09 1 Corinthians (Part 1): Church Operations',
-          desc: 'NMBC 職場聖經學院核心課程：直接串接共用雲端硬碟《2025_09_哥林多前書1》三堂真實課堂錄影，套用上方置中半透明學號浮水印與修課時數追蹤。',
-          instructor: 'NMBC 職場聖經學院 講師團', dueUtc: '2027-01-31T15:59:00.000Z',
-          prompt: '請在完整觀看「從哥林多前書看教會運作 (一)」三堂課影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告。',
+          tw: `${pad}. ${tw}`, cn: `${pad}. ${cn}`, en: `${pad}. ${en}`,
+          desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）。課程影片候補中，管理員可於後台隨時綁定 Google Drive 影片或勾選實體面授。`,
+          instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-06-30T15:59:00.000Z',
+          prompt: `請在完成《${tw}》（${credits} 學分）課程修習後，結合教會或職場處境撰寫實踐反思報告。`,
           lessons: [
-            { id: 101, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y', dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 1.mp4》（849.7 MB），探討哥林多教會背景與合一基礎。停留於本頁閱讀時系統自動累計閱讀時數。' },
-            { id: 102, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '14HuNd8rtsasTVjiI0hkB-3Dgt32CiArs', dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 2.mp4》（750.0 MB），探討權柄、秩序與同工配搭原則。' },
-            { id: 103, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '1b8pi5TGwm8DEkhElu_f9HZfuzOoR9QCZ', dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 3.mp4》（1.00 GB），探討屬靈恩賜運作與職場見證。' },
+            { id: num * 100 + 1, title: `${tw} — 第 1 堂（影片候補）`, src: '', poster: '', gdriveId: '', videoPending: true, dur: 30, reading: `本單元依據《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分）建檔。目前為影片候補狀態，待管理員綁定 Google Drive 錄影後即可線上觀看，或由教務處勾選實體面授出席認列學分。` },
           ],
-        },
-        {
-          id: 2, code: 'GLB-101', category: '職場領導', credits: 3.0, reqPct: 80, cover: './assets/cover-2.svg',
-          allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
-          tw: '全球跨文化領導力與治理', cn: '全球跨文化领导力与治理', en: 'Global Cross-Cultural Leadership',
-          desc: '深入探討亞太、歐美與中東地區的跨文化溝通框架與遠距團隊治理策略。',
-          instructor: 'Prof. Wen-Hao Chang', dueUtc: '2026-12-28T23:59:00.000Z',
-          prompt: '挑選一組跨國團隊案例，運用高／低語境溝通模型撰寫分析報告。',
-          lessons: [
-            { id: 201, title: '第一講：跨文化語境與全球視野導論', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '', dur: 30, reading: '比較高語境與低語境文化的協作模型。' },
-            { id: 202, title: '第二講：多時區領導力與信任建立', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '', dur: 30, reading: '橫跨全球多時區團隊的非同步共識實務。' },
-          ],
-        },
-        {
-          id: 3, code: 'RES-202', category: '碩士研究', credits: 2.5, reqPct: 80, cover: './assets/cover-2.svg',
-          allowedTracks: ['MAST'], allowSelfApply: true,
-          tw: '現代研究方法與文獻評析（碩士班專題）', cn: '现代研究方法与文献评析（硕士班专题）', en: 'Modern Research Methodology (Master Seminar)',
-          desc: '碩士學籍限定課程：質化與量化研究設計、學術文獻評述與論文架構撰寫（學士／旁聽預設鎖定，可由後台開放或特批指派）。',
-          instructor: 'Dr. Eleanor Vance', dueUtc: '2027-01-15T23:59:00.000Z',
-          prompt: '擬定碩士研究問題、研究方法設計與三篇文獻評述摘要。',
-          lessons: [
-            { id: 301, title: '第一講：提出具國際價值的研究問題', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '', dur: 30, reading: 'FINER 研究命題檢核法與跨語系文獻綜述。' },
-          ],
-        },
-        {
-          id: 4, code: 'DIG-305', category: '數位協作', credits: 2.0, reqPct: 80, cover: './assets/cover-3.svg',
-          allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
-          tw: '數位時代的國際知識系統與協作', cn: '数字时代的国际知识系统与协作', en: 'Global Knowledge Systems & Collaboration',
-          desc: '涵蓋分散式知識管理、多時區非同步工作流與全球數位宣教協作架構。全學籍開放申請選修。',
-          instructor: 'Prof. Kenji Takahashi', dueUtc: '2027-01-20T12:00:00.000Z',
-          prompt: '設計一套橫跨台北、杜拜、倫敦與紐約的非同步學習與協作制度。',
-          lessons: [
-            { id: 401, title: '第一講：全球與中國大陸數位學習系統架構', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '', dur: 30, reading: 'AES-128 加密 HLS 分片與香港 CN2 GIA / 阿里雲雙軌架構解析。' },
-          ],
-        },
-      ],
+        };
+      }),
       // 2. 選課權限與申請紀錄 (status: ENROLLED | PENDING | REJECTED | REVOKED)
       enrollments: [
-        { id: 1, courseId: 1, stu: 'STD-2026-001', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '學士班開學統一配課', customCredits: null, studyMode: 'hybrid' },
-        { id: 2, courseId: 2, stu: 'STD-2026-001', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '學士班核心必修', customCredits: null, studyMode: 'online' },
-        { id: 3, courseId: 1, stu: 'STD-2026-002', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '碩士班必修', customCredits: null, studyMode: 'online' },
-        { id: 4, courseId: 2, stu: 'STD-2026-002', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '碩士班配課', customCredits: null, studyMode: 'online' },
-        { id: 5, courseId: 3, stu: 'STD-2026-002', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '碩士專題必修', customCredits: null, studyMode: 'online' },
-        { id: 6, courseId: 4, stu: 'STD-2026-002', status: 'PENDING', source: 'student_apply', reason: '希望學習跨時區數位協作，協助紐約教會與亞洲團隊連線服事。', note: '', customCredits: null, studyMode: 'online' },
-        { id: 7, courseId: 1, stu: 'STD-2026-003', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '溫哥華遠距班配課', customCredits: null, studyMode: 'online' },
-        { id: 8, courseId: 2, stu: 'STD-2026-003', status: 'PENDING', source: 'student_apply', reason: '目前在北美職場帶領跨國專案，申請選修跨文化領導力。', note: '', customCredits: null, studyMode: 'online' },
-        { id: 9, courseId: 1, stu: 'STD-2026-004', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '杜拜碩士配課', customCredits: null, studyMode: 'online' },
-        { id: 10, courseId: 2, stu: 'STD-2026-004', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '杜拜碩士配課', customCredits: null, studyMode: 'online' },
-        { id: 11, courseId: 4, stu: 'STD-2026-004', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '杜拜碩士配課', customCredits: null, studyMode: 'online' },
-        { id: 12, courseId: 1, stu: 'STD-2026-005', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '倫敦旁聽配課', customCredits: null, studyMode: 'online' },
-        { id: 13, courseId: 2, stu: 'STD-2026-006', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '東京學士配課', customCredits: null, studyMode: 'online' },
-        { id: 14, courseId: 1, stu: 'STD-2026-006', status: 'PENDING', source: 'student_apply', reason: '希望透過哥林多前書學習教會建造與同工配搭。', note: '', customCredits: null, studyMode: 'online' },
-        { id: 15, courseId: 1, stu: 'STD-2026-007', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '上海旁聽配課', customCredits: null, studyMode: 'online' },
-        { id: 16, courseId: 4, stu: 'STD-2026-007', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '上海旁聽配課', customCredits: null, studyMode: 'online' },
+        { id: 1, courseId: 15, stu: 'STD-2026-001', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '學士班必修（已綁定真實影片）', customCredits: null, studyMode: 'hybrid' },
+        { id: 2, courseId: 1, stu: 'STD-2026-001', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '學士班核心必修', customCredits: null, studyMode: 'in_person' },
+        { id: 3, courseId: 15, stu: 'STD-2026-002', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '碩士班必修', customCredits: null, studyMode: 'online' },
+        { id: 4, courseId: 1, stu: 'STD-2026-002', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '碩士班配課', customCredits: null, studyMode: 'online' },
+        { id: 5, courseId: 7, stu: 'STD-2026-002', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '聖靈恩賜必修', customCredits: null, studyMode: 'online' },
+        { id: 6, courseId: 17, stu: 'STD-2026-002', status: 'PENDING', source: 'student_apply', reason: '希望裝備五大職分運作，協助紐約教會與職場團隊配搭服事。', note: '', customCredits: null, studyMode: 'online' },
+        { id: 7, courseId: 15, stu: 'STD-2026-003', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '溫哥華遠距班配課', customCredits: null, studyMode: 'online' },
+        { id: 8, courseId: 12, stu: 'STD-2026-003', status: 'PENDING', source: 'student_apply', reason: '目前在北美職場帶領團隊，申請選修國度治理的權柄與法則。', note: '', customCredits: null, studyMode: 'online' },
+        { id: 9, courseId: 15, stu: 'STD-2026-004', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '杜拜碩士配課', customCredits: null, studyMode: 'online' },
+        { id: 10, courseId: 1, stu: 'STD-2026-004', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '杜拜碩士配課', customCredits: null, studyMode: 'in_person' },
+        { id: 11, courseId: 17, stu: 'STD-2026-004', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '杜拜碩士配課', customCredits: null, studyMode: 'in_person' },
+        { id: 12, courseId: 15, stu: 'STD-2026-005', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '倫敦旁聽配課', customCredits: null, studyMode: 'online' },
+        { id: 13, courseId: 1, stu: 'STD-2026-006', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '東京學士配課', customCredits: null, studyMode: 'online' },
+        { id: 14, courseId: 15, stu: 'STD-2026-006', status: 'PENDING', source: 'student_apply', reason: '希望透過哥林多前書學習教會建造與同工配搭。', note: '', customCredits: null, studyMode: 'online' },
+        { id: 15, courseId: 15, stu: 'STD-2026-007', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '上海旁聽配課', customCredits: null, studyMode: 'online' },
+        { id: 16, courseId: 10, stu: 'STD-2026-007', status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '上海旁聽配課', customCredits: null, studyMode: 'online' },
       ],
       lessonProgress: {
         // 林佳穎第 1 堂實體面授已勾選示範（免線上補看！）
-        'STD-2026-001:101': { max: 0, unique: 0, read: 0, inPerson: true },
-        'STD-2026-001:201': { max: 30, unique: 30, read: 420, inPerson: false },
-        'STD-2026-001:202': { max: 28, unique: 28, read: 380, inPerson: false },
-        'STD-2026-002:101': { max: 28, unique: 28, read: 300, inPerson: false },
-        'STD-2026-002:102': { max: 27, unique: 27, read: 240, inPerson: false },
-        'STD-2026-002:103': { max: 26, unique: 26, read: 260, inPerson: false },
-        'STD-2026-003:101': { max: 29, unique: 29, read: 310, inPerson: false },
-        'STD-2026-003:102': { max: 26, unique: 26, read: 250, inPerson: false },
-        'STD-2026-003:103': { max: 25, unique: 25, read: 220, inPerson: false },
-        'STD-2026-004:201': { max: 30, unique: 30, read: 500, inPerson: false },
-        'STD-2026-004:202': { max: 30, unique: 30, read: 420, inPerson: false },
-        'STD-2026-004:401': { max: 29, unique: 29, read: 360, inPerson: false },
+        'STD-2026-001:1501': { max: 0, unique: 0, read: 0, inPerson: true },
+        'STD-2026-001:101': { max: 0, unique: 0, read: 420, inPerson: true },
+        'STD-2026-002:1501': { max: 28, unique: 28, read: 300, inPerson: false },
+        'STD-2026-002:1502': { max: 27, unique: 27, read: 240, inPerson: false },
+        'STD-2026-002:1503': { max: 26, unique: 26, read: 260, inPerson: false },
+        'STD-2026-003:1501': { max: 29, unique: 29, read: 310, inPerson: false },
+        'STD-2026-003:1502': { max: 26, unique: 26, read: 250, inPerson: false },
+        'STD-2026-003:1503': { max: 25, unique: 25, read: 220, inPerson: false },
+        'STD-2026-004:101': { max: 0, unique: 0, read: 500, inPerson: true },
+        'STD-2026-004:1701': { max: 0, unique: 0, read: 360, inPerson: true },
       },
       courseState: {
-        'STD-2026-001:2': { status: 'APPROVED', score: 94, feedback: '案例結構嚴謹，能清楚運用高／低語境溝通模型分析跨國團隊衝突，表現優異！', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-18T06:20:00.000Z', gradedAt: '2026-12-19T02:15:00.000Z', fileName: '', fileDataUrl: '', answer: '本次報告以台北研發團隊與倫敦行銷團隊的遠距協作為案例，運用高語境與低語境溝通框架剖析雙方在決策會議中的落差，並提出具體的每週非同步文件共識流程。', awarded: true },
-        'STD-2026-002:1': { status: 'SUBMITTED', score: null, feedback: '', graderName: '', submittedAt: '2026-12-22T14:30:00.000Z', gradedAt: '', fileName: 'EmilyChen_COR101_Reflection.txt', fileDataUrl: 'data:text/plain;charset=utf-8,' + encodeURIComponent('NMBC COR-101 Reflection Report — Emily Chen (New York)\n\n1. Unity in Christ (1 Cor 1:10): Leading a multicultural team in NYC requires anchoring identity in Christ rather than personal factions.\n2. Order and Mutual Submission: Spiritual authority in the workplace means empowering teammates rather than dominating.\n3. Spiritual Gifts in Action: Recognizing diverse strengths across time zones builds resilient kingdom impact.'), answer: '在完成哥林多前書 (一) 三堂課後，深刻體會保羅對教會合一與秩序的看重。在紐約金融職場帶領跨族裔團隊時，最容易出現本位主義與分黨心態；透過本課學習「彼此成全的屬靈權柄」，我開始在週會中建立透明傾聽與恩賜互補的同工文化。（完整英文詳版請點選下方附件預覽）', awarded: false },
-        'STD-2026-003:1': { status: 'SUBMITTED', score: null, feedback: '', graderName: '', submittedAt: '2026-12-23T04:10:00.000Z', gradedAt: '', fileName: '', fileDataUrl: '', answer: '溫哥華職場與教會服事反思：哥林多教會面對恩賜豐富卻缺乏愛的張力，與我們現代企業追求績效卻忽略關係極為相似。本週我在部門內試行「先肯定恩賜、再討論流程」的溝通方式，團隊信任度明顯提升。', awarded: false },
-        'STD-2026-004:2': { status: 'APPROVED', score: 96, feedback: 'Outstanding MENA perspective with clear cross-cultural governance practices.', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-15T11:00:00.000Z', gradedAt: '2026-12-16T09:10:00.000Z', fileName: '', fileDataUrl: '', answer: 'Cross-cultural leadership analysis from Dubai managing hybrid teams across EMEA and APAC.', awarded: true },
-        'STD-2026-004:4': { status: 'APPROVED', score: 92, feedback: 'Practical async workflow tailored for multi-timezone ministry teams.', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-17T08:40:00.000Z', gradedAt: '2026-12-18T03:00:00.000Z', fileName: '', fileDataUrl: '', answer: 'Multi-timezone handoff SLA and distributed knowledge base blueprint.', awarded: true },
+        'STD-2026-001:1': { status: 'APPROVED', score: 94, feedback: '反思結構嚴謹，能將基督精兵的品格落實於台北職場與團隊治理，表現優異！', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-18T06:20:00.000Z', gradedAt: '2026-12-19T02:15:00.000Z', fileName: '', fileDataUrl: '', answer: '本次《基督精兵》心得報告整理了職場屬靈爭戰與紀律操練的三個核心原則，並結合本季團隊專案實踐見證。', awarded: true },
+        'STD-2026-002:15': { status: 'SUBMITTED', score: null, feedback: '', graderName: '', submittedAt: '2026-12-22T14:30:00.000Z', gradedAt: '', fileName: 'EmilyChen_COR101_Reflection.txt', fileDataUrl: 'data:text/plain;charset=utf-8,' + encodeURIComponent('NMBC COR-101 Reflection Report — Emily Chen (New York)\n\n1. Unity in Christ (1 Cor 1:10): Leading a multicultural team in NYC requires anchoring identity in Christ rather than personal factions.\n2. Order and Mutual Submission: Spiritual authority in the workplace means empowering teammates rather than dominating.\n3. Spiritual Gifts in Action: Recognizing diverse strengths across time zones builds resilient kingdom impact.'), answer: '在完成哥林多前書 (一) 三堂課後，深刻體會保羅對教會合一與秩序的看重。在紐約金融職場帶領跨族裔團隊時，最容易出現本位主義與分黨心態；透過本課學習「彼此成全的屬靈權柄」，我開始在週會中建立透明傾聽與恩賜互補的同工文化。（完整英文詳版請點選下方附件預覽）', awarded: false },
+        'STD-2026-003:15': { status: 'SUBMITTED', score: null, feedback: '', graderName: '', submittedAt: '2026-12-23T04:10:00.000Z', gradedAt: '', fileName: '', fileDataUrl: '', answer: '溫哥華職場與教會服事反思：哥林多教會面對恩賜豐富卻缺乏愛的張力，與我們現代企業追求績效卻忽略關係極為相似。本週我在部門內試行「先肯定恩賜、再討論流程」的溝通方式，團隊信任度明顯提升。', awarded: false },
+        'STD-2026-004:1': { status: 'APPROVED', score: 96, feedback: 'Outstanding MENA perspective with clear kingdom discipleship practices.', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-15T11:00:00.000Z', gradedAt: '2026-12-16T09:10:00.000Z', fileName: '', fileDataUrl: '', answer: 'Discipleship and resilience reflection from Dubai marketplace ministry.', awarded: true },
+        'STD-2026-004:17': { status: 'APPROVED', score: 92, feedback: 'Clear understanding of fivefold ministry collaboration across global teams.', graderName: '采靈博士牧師（授課教師）', submittedAt: '2026-12-17T08:40:00.000Z', gradedAt: '2026-12-18T03:00:00.000Z', fileName: '', fileDataUrl: '', answer: 'Fivefold Ministry application blueprint for hybrid international teams.', awarded: true },
       },
     };
 
@@ -607,11 +618,17 @@
             </div>
           </section>
 
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+            <span class="badge badge-navy">📚 國度生命力職場聖經學院正式課程表：共 ${state.courses.length} 門課・總計 ${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</span>
+            <span style="font-size:12.5px;color:var(--ink-muted);">目前顯示 ${filtered.length} 門課程（🎬 已有影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId)).length} 門・🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId)).length} 門）</span>
+          </div>
+
           <div class="course-grid">
             ${filtered.map(c => {
               const en = getEnrollment(stu.code, c.id);
               const eligible = c.allowedTracks.includes(stu.track);
               const enrolledCount = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
+              const hasRealVideo = c.lessons.some(l => l.gdriveId);
               return `
                 <article class="course-card">
                   <div class="course-cover">
@@ -622,8 +639,13 @@
                     </div>
                   </div>
                   <div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;flex:1;">
-                    <h3 class="serif" style="font-size:17px;line-height:1.35;">${pick(c)}</h3>
-                    <div style="font-size:12.5px;color:var(--ink-muted);">${c.instructor} · ${c.lessons.length} 單元 · ${enrolledCount} 人修課</div>
+                    <div class="flex-between" style="gap:6px;">
+                      <h3 class="serif" style="font-size:16.5px;line-height:1.35;">${pick(c)}</h3>
+                    </div>
+                    <div class="flex-gap" style="font-size:12px;color:var(--ink-muted);flex-wrap:wrap;">
+                      <span class="badge ${hasRealVideo?'badge-emerald':'badge-neutral'}">${hasRealVideo ? '🎬 已綁定影片' : '🎞️ 影片候補'}</span>
+                      <span>${c.instructor} · ${c.lessons.length} 單元 · ${enrolledCount} 人修課</span>
+                    </div>
                     <p style="font-size:13px;color:var(--ink-secondary);margin:0;flex:1;">${c.desc}</p>
                     <div style="padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
                       <div class="flex-gap">
@@ -822,6 +844,15 @@
               ${state.roomTab === 'learn' ? `
                 ${lp.inPerson ? `<div class="notice-emerald" style="margin-bottom:14px;">🏫 教務處已勾選您完成本堂課「實體面授出席」（自動計為 100% 達標，無需再線上補看影片；下方影片仍保留供您隨時複習）。</div>` : ''}
                 <div class="card" style="overflow:hidden;" oncontextmenu="return false;">
+                  ${lesson.videoPending && !lesson.gdriveId ? `
+                    <div style="background:#142236;color:#e2e8f0;padding:48px 24px;text-align:center;">
+                      <div style="font-size:36px;margin-bottom:10px;">🎞️</div>
+                      <h3 style="color:#f4d28b;font-size:18px;margin-bottom:8px;">本單元課程影片候補中</h3>
+                      <p style="font-size:13.5px;color:#cbd5e1;max-width:520px;margin:0 auto;line-height:1.7;">
+                        本課程已依據《國度生命力職場聖經學院課程學分表》建檔（${course.credits} 學分）。教務管理員可至「後台 → 課程權限與 Drive 影片 → 🎬 綁定 Drive 影片」隨時貼上 Google Drive 連結即可開始播放，或直接勾選「🏫 實體面授出席」認列完課。
+                      </p>
+                    </div>
+                  ` : `
                   <div class="video-stage" id="videoStage">
                     <div class="video-viewport">
                       ${lesson.gdriveId && !state.forceDemoVideo ? `
@@ -855,6 +886,7 @@
                     </div>
                     <div id="antiSkipWarn" class="notice-crimson" style="display:none;margin-top:8px;">⚠️ ${t('antiSkipBlocked')}</div>
                   </div>
+                  `}
                 </div>
                 <div class="card card-pad" style="margin-top:16px;">
                   <div class="flex-between" style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;flex-wrap:wrap;gap:8px;">
@@ -1195,27 +1227,33 @@
           ` : ''}
 
           ${state.adminTab === 'courses' ? `
-            <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="notice-emerald" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <span>📚 已依《國度生命力職場聖經學院課程學分表》同步全部 <strong>${state.courses.length} 門正式課程</strong>，總計 <strong>${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</strong></span>
+              <span class="mono" style="font-size:12.5px;">🎬 已綁定影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId)).length} 門 ｜ 🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId)).length} 門</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px;">
               ${state.courses.map(c => {
                 const enCnt = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
+                const hasRealVideo = c.lessons.some(l => l.gdriveId);
                 return `
-                  <div class="card card-pad">
-                    <div class="flex-between">
+                  <div class="card card-pad" style="padding:14px 18px;">
+                    <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
                       <div>
-                        <div class="flex-gap" style="margin-bottom:6px;">
+                        <div class="flex-gap" style="margin-bottom:6px;flex-wrap:wrap;">
                           <span class="badge badge-navy mono">${c.code}</span>
                           <span class="badge badge-gold">${c.credits} 學分</span>
-                          ${c.allowedTracks.map(tc => `<span class="badge badge-neutral">${getTrack(tc).tw}</span>`).join('')}
+                          <span class="badge badge-neutral">${c.category}</span>
+                          <span class="badge ${hasRealVideo?'badge-emerald':'badge-neutral'}">${hasRealVideo ? '🎬 已綁定 Drive 影片' : '🎞️ 影片候補'}</span>
                           <span class="badge ${c.allowSelfApply?'badge-emerald':'badge-crimson'}">${c.allowSelfApply?'開放大廳申請':'僅限後台指派'}</span>
                         </div>
-                        <h4 class="serif" style="font-size:18px;color:var(--navy);">${pick(c)}</h4>
+                        <h4 class="serif" style="font-size:17px;color:var(--navy);">${pick(c)}</h4>
                         <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">${c.instructor} · ${c.lessons.length} 單元 · 已核准修課 ${enCnt} 人</div>
                       </div>
-                      <div class="flex-gap">
+                      <div class="flex-gap" style="flex-wrap:wrap;">
                         <button data-open-attendance="${c.id}" class="btn btn-primary btn-sm">🏫 實體面授勾選</button>
                         <button data-open-videos="${c.id}" class="btn btn-secondary btn-sm">🎬 綁定 Drive 影片</button>
                         <button data-edit-access="${c.id}" class="btn btn-secondary btn-sm">🔐 控制修課對象</button>
-                        <button data-open-course="${c.id}" class="btn btn-emerald btn-sm">▶ 試看播放影片</button>
+                        <button data-open-course="${c.id}" class="btn btn-emerald btn-sm">▶ ${hasRealVideo ? '試看播放影片' : '開啟教室'}</button>
                       </div>
                     </div>
                   </div>

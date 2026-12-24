@@ -292,8 +292,20 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     return () => clearInterval(timer);
   }, [embedTimerRunning, lesson?.id, lesson?.video_source_type]);
 
-  if (!lesson || lesson.video_source_type === 'none') {
+  if (!lesson) {
     return null;
+  }
+
+  if (lesson.video_source_type === 'none') {
+    return (
+      <div className="card card-pad" style={{ background: '#142236', color: '#e2e8f0', textAlign: 'center', padding: '44px 24px' }}>
+        <div style={{ fontSize: 34, marginBottom: 10 }}>🎞️</div>
+        <h3 style={{ color: '#f4d28b', fontSize: 18, marginBottom: 8 }}>本單元課程影片候補中</h3>
+        <p style={{ fontSize: 13.5, color: '#cbd5e1', maxWidth: 520, margin: '0 auto', lineHeight: 1.7 }}>
+          本課程已依據《國度生命力職場聖經學院課程學分表》建檔。教務管理員可於後台「課程權限與 Drive 影片」隨時綁定 Google Drive 影片連結，或由教務處勾選「實體面授出席」直接認列完課。
+        </p>
+      </div>
+    );
   }
 
   // Mode B: Google Drive Preview Embed (iframe)

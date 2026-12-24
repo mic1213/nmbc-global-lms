@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
+import { NMBC_CURRICULUM } from './nmbcCurriculum.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, 'data');
@@ -197,8 +198,100 @@ export function initDatabase() {
 
   ensureThreeDegreeTracks();
   ensureNmbcCorinthiansCourse();
+  ensureOfficialNmbcCurriculum();
   ensureInitialEnrollments();
   ensureTeacherAccount();
+}
+
+function ensureOfficialNmbcCurriculum() {
+  const insertCourse = db.prepare(`
+    INSERT INTO courses (
+      code, title_zh_tw, title_zh_cn, title_en,
+      description_zh_tw, description_zh_cn, description_en,
+      instructor_name, category, credits, target_level_id, allowed_level_codes, allow_self_apply, cover_image,
+      required_watch_percent, assignment_required, assignment_title,
+      assignment_prompt, assignment_due_at, is_published
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, 80, 1, ?, ?, ?, 1)
+  `);
+  const insertLesson = db.prepare(`
+    INSERT INTO lessons (
+      course_id, sort_order, title_zh_tw, title_zh_cn, title_en,
+      video_source_type, gdrive_file_id, video_url, duration_seconds,
+      reading_content, required_reading_seconds
+    ) VALUES (?, 1, ?, ?, ?, 'none', '', '', 30, ?, 20)
+  `);
+
+  for (const item of NMBC_CURRICULUM) {
+    const existing = db.prepare('SELECT id, credits FROM courses WHERE code = ?').get(item.code);
+    if (existing) {
+      // Keep official credit count & category synced (do not overwrite COR-101 lessons/Drive bindings)
+      db.prepare('UPDATE courses SET credits = ?, category = ? WHERE id = ?').run(item.credits, item.category, existing.id);
+      if (item.code === 'COR-101') {
+        db.prepare('UPDATE courses SET title_zh_tw = ?, title_zh_cn = ? WHERE id = ?').run(
+          '15. 哥林多前書（2025_09：從哥林多前書看教會運作）',
+          '15. 哥林多前书（2025_09：从哥林多前书看教会运作）',
+          existing.id
+        );
+      }
+      continue;
+    }
+
+    const paddedNum = String(item.num).padStart(2, '0');
+    const titleTw = `${paddedNum}. ${item.titleTw}`;
+    const titleCn = `${paddedNum}. ${item.titleCn}`;
+    const descTw = `《國度生命力職場聖經學院課程學分表》項次 ${item.num}（${item.credits} 學分・${item.category}）。本課程影片候補中，管理員可隨時於後台綁定 Google Drive 課堂錄影或勾選實體面授。`;
+    const descCn = `《国度生命力职场圣经学院课程学分表》项次 ${item.num}（${item.credits} 学分・${item.category}）。本课程视频候补中，管理员可随时于后台绑定 Google Drive 课堂录像或勾选实体面授。`;
+    const descEn = `NMBC Official Curriculum #${item.num} (${item.credits} Credits · ${item.category}). Course videos pending upload; admins may bind Google Drive recordings or mark in-person attendance.`;
+
+    const info = insertCourse.run(
+      item.code,
+      titleTw,
+      titleCn,
+      `${paddedNum}. ${item.titleEn}`,
+      descTw,
+      descCn,
+      descEn,
+      '朱植森院長 / 鍾采靈院長',
+      item.category,
+      item.credits,
+      '["BACH","MAST","AUD"]',
+      item.cover || '/covers/cover-1.svg',
+      `${item.titleTw} 課後實踐與反思作業`,
+      `請在完成《${item.titleTw}》（${item.credits} 學分）課程修習後，結合教會或職場處境撰寫心得與實踐反思報告。`,
+      '2027-06-30T15:59:00.000Z'
+    );
+
+    insertLesson.run(
+      Number(info.lastInsertRowid),
+      `${item.titleTw} — 第 1 堂（影片候補）`,
+      `${item.titleCn} — 第 1 堂（视频候补）`,
+      `${item.titleEn} — Session 1 (Video Pending)`,
+      `### ${item.titleTw}（${item.credits} 學分）\n\n本單元依據《國度生命力職場聖經學院課程學分表》項次 ${item.num} 建檔。\n\n- **影片狀態**：影片候補中（管理員可於後台綁定 Google Drive 影片連結）\n- **實體面授**：若有實體上課，教務處可直接勾選實體面授出席認列學分。`
+    );
+  }
+
+  // Migrate legacy demo placeholder courses (GLB-101, RES-202, DIG-305) cleanly off the active catalog
+  const legacyMap = [
+    ['GLB-101', 'NMBC-01'],
+    ['RES-202', 'NMBC-07'],
+    ['DIG-305', 'NMBC-17'],
+  ];
+  for (const [oldCode, newCode] of legacyMap) {
+    const oldCourse = db.prepare('SELECT id FROM courses WHERE code = ?').get(oldCode);
+    const newCourse = db.prepare('SELECT id FROM courses WHERE code = ?').get(newCode);
+    if (oldCourse && newCourse) {
+      // Re-point enrollments & submissions if student not already in newCourse
+      const oldEnrolls = db.prepare('SELECT * FROM course_enrollments WHERE course_id = ?').all(oldCourse.id);
+      for (const e of oldEnrolls) {
+        const exists = db.prepare('SELECT id FROM course_enrollments WHERE course_id = ? AND user_id = ?').get(newCourse.id, e.user_id);
+        if (!exists) {
+          db.prepare('UPDATE course_enrollments SET course_id = ? WHERE id = ?').run(newCourse.id, e.id);
+        }
+      }
+      db.prepare('UPDATE assignment_submissions SET course_id = ? WHERE course_id = ?').run(newCourse.id, oldCourse.id);
+      db.prepare('DELETE FROM courses WHERE id = ?').run(oldCourse.id);
+    }
+  }
 }
 
 function ensureTeacherAccount() {
