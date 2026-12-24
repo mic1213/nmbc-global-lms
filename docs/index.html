@@ -184,7 +184,27 @@
     @media (max-width: 640px) {
       .course-grid, .form-grid { grid-template-columns: 1fr; }
     }
-  </style>
+  @media(max-width:960px){
+.login-hero {padding:16px 20px;min-height:0}
+.login-hero > div + div,.login-hero > div:first-child > :not(:first-child){display:none!important}
+.login-hero .flex-gap{margin:0!important}
+.login-panel{padding:18px}
+.login-panel input,.login-panel button{min-height:44px}
+.login-panel input{font-size:16px}
+}
+ .learning{max-width:900px;padding-block:24px 60px}
+.learning h1{font-size:24px;margin-bottom:16px}
+.focus-course{background:linear-gradient(115deg,#122844,#214c68);color:white;padding:clamp(20px,4vw,42px);border-radius:18px}
+.focus-course h2{margin:10px 0;font-size:clamp(22px,4vw,32px);color:white}
+.focus-course progress{width:100%;height:12px;accent-color:#efca83;display:block;margin:10px 0 22px}
+.focus-course .btn{background:#ffdf9f;color:#122844;min-height:46px}
+.overview{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.overview button{padding:18px 2px;color:var(--navy);cursor:pointer;font:inherit;font-size:14px}
+.overview button:hover{border-color:var(--navy)}
+.overview strong{display:block;font-size:clamp(17px,3vw,26px);margin-top:6px}
+.learning>p{font-size:14px;color:var(--ink-secondary)}
+@media(max-width:760px){.navbar{position:static}.nav-right{gap:4px}.nav-right .btn{min-height:44px}.nav-right [data-sview]{flex:auto;padding-inline:6px}}
+</style>
 </head>
 <body>
   <div id="root"></div>
@@ -348,7 +368,7 @@
           id: num, num, code, category, credits, reqPct: 80, cover,
           allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
           tw: `${pad}. ${tw}`, cn: `${pad}. ${cn}`, en: `${pad}. ${en}`,
-          desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）。課程影片候補中，管理員可於後台隨時綁定 Google Drive 影片或勾選實體面授。`,
+          desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）。錄影尚未上架。`,
           instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-06-30T15:59:00.000Z',
           prompt: `請在完成《${tw}》（${credits} 學分）課程修習後，結合教會或職場處境撰寫實踐反思報告。`,
           lessons: [
@@ -594,7 +614,7 @@
         state.loggedIn = true;
         state.currentUserCode = sess.code;
         state.actor = sess.actor;
-        state.view = sess.view || (sess.actor === 'ADMIN' || sess.actor === 'TEACHER' ? 'dashboard' : 'hall');
+        state.view = sess.view || (sess.actor === 'ADMIN' || sess.actor === 'TEACHER' ? 'dashboard' : 'home');
       }
     } catch {}
 
@@ -668,7 +688,7 @@
                 `).join('')}
               </div>
 
-              <h2 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:8px;">${active.label}</h2>
+              <h2 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:8px;">${active.label}</h2><p style="font-size:14px;color:#92400e">僅供體驗，請勿輸入真實密碼或個資。重新整理後，選課與進度可能重設。</p>
               <div class="notice-gold" style="margin-bottom:14px;font-size:12.5px;">
                 ${state.loginSettings.loginBannerNote || active.hint}
               </div>
@@ -678,25 +698,25 @@
 
               <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
                 <div class="form-field">
-                  <label class="form-label">登入帳號（編號或 Email）</label>
+                  <label class="form-label" for="loginIdIn">登入帳號（編號或 Email）</label>
                   <input id="loginIdIn" type="text" required class="input mono" value="${state.loginInputId}" placeholder="${active.ph}" />
                 </div>
                 <div class="form-field">
-                  <label class="form-label">登入密碼</label>
+                  <label class="form-label" for="loginPwIn">登入密碼</label>
                   <input id="loginPwIn" type="password" required class="input mono" value="${state.loginInputPw}" placeholder="請輸入密碼" />
                 </div>
                 <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;" ${roleClosed?'disabled':''}>
-                  🔐 登入（${active.label}） →
+                  登入 →
                 </button>
               </form>
 
               <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--border);">
-                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">⚡ 快速填入測試帳號（點擊一鍵填入並登入）</div>
+                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">⚡ 選擇測試身分，立即體驗</div>
                 <div style="display:grid;gap:7px;">
                   ${quickList.map(acc => `
                     <button type="button" data-qlogin="${acc.code}" class="btn btn-secondary btn-sm" style="justify-content:space-between;width:100%;">
                       <span>${acc.role==='admin'?'🛡️':acc.role==='teacher'?'👨‍🏫':getRegion(acc.country).flag} ${acc.name}${acc.track?` (${pick(getTrack(acc.track))})`:''}</span>
-                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email} / ${acc.password}</span>
+                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email}</span>
                     </button>
                   `).join('')}
                 </div>
@@ -728,7 +748,8 @@
             </div>
             <div class="nav-right">
               ${!isStaff ? `
-                <button data-sview="hall" class="btn btn-sm ${state.view==='hall'?'btn-primary':'btn-ghost'}">🧭 ${t('hall')}</button>
+                <button data-sview="home" class="btn btn-sm ${state.view==='home'?'btn-primary':'btn-ghost'}">${label('首頁','首页','Home')}</button>
+                <button data-sview="hall"  class="btn btn-sm ${state.view==='hall'?'btn-primary':'btn-ghost'}">🧭 ${t('hall')}</button>
                 <button data-sview="dashboard" class="btn btn-sm ${state.view==='dashboard'?'btn-primary':'btn-ghost'}">📚 ${t('courses')}</button>
                 <button data-sview="transcript" class="btn btn-sm ${state.view==='transcript'?'btn-primary':'btn-ghost'}">🎓 ${t('transcript')}</button>
               ` : isTeacher ? `
@@ -758,13 +779,14 @@
       const stu = state.students.find(s => s.code === state.actor);
       const tr = getTrack(stu.track);
       const filtered = state.courses.filter(c => {
+        if(state.videoOnly && !c.lessons.some(l=>l.gdriveId || l.src)) return false;
         const q = state.hallSearch.trim().toLowerCase();
         if (q && !`${c.code} ${c.tw} ${c.en} ${c.instructor} ${c.category}`.toLowerCase().includes(q)) return false;
         if (state.hallTrack !== 'ALL' && !c.allowedTracks.includes(state.hallTrack)) return false;
         const st = getEnrollment(stu.code, c.id).status;
         if (state.hallStatus === 'ENROLLED' && st !== 'ENROLLED') return false;
         if (state.hallStatus === 'PENDING' && st !== 'PENDING') return false;
-        if (state.hallStatus === 'AVAILABLE' && (st === 'ENROLLED' || st === 'PENDING')) return false;
+        if (state.hallStatus === 'AVAILABLE' && (!c.allowedTracks.includes(stu.track) || st === 'ENROLLED' || st === 'PENDING')) return false;
         return true;
       });
 
@@ -778,9 +800,9 @@
                   <span class="badge badge-gold">您的學籍：${pick(tr)} (${tr.code})</span>
                 </div>
                 <h1 class="serif" style="font-size:24px;color:var(--navy);">NMBC 課程大廳與線上選課</h1>
-                <p style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;">瀏覽全部開設課程，依學士生／碩士生／旁聽生學籍線上申請選課，核准後即可進入加密影片教室上課。</p>
+                <p style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;">選課核准後可進入教室。想看錄影，請勾選「只看有影片的課」。</p>
               </div>
-              <input id="hallSearchIn" class="input" style="max-width:280px;" placeholder="搜尋課程名稱、代碼、講師…" value="${state.hallSearch}" />
+              <input id="hallSearchIn" class="input" style="max-width:280px;" placeholder="搜尋課程名稱、代碼、講師…" value="${state.hallSearch.replaceAll('&','&amp;').replaceAll('"','&quot;')}" />
             </div>
 
             <div class="flex-between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);gap:10px;">
@@ -799,7 +821,11 @@
 
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
             <span class="badge badge-navy">📚 國度生命力職場聖經學院正式課程表：共 ${state.courses.length} 門課・總計 ${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</span>
-            <span style="font-size:12.5px;color:var(--ink-muted);">目前顯示 ${filtered.length} 門課程（🎬 已有影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId)).length} 門・🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId)).length} 門）</span>
+            <span style="font-size:12.5px;color:var(--ink-muted);">目前顯示 ${filtered.length} 門課程（🎬 已有影片 ${filtered.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門・🎞️ 尚無影片 ${filtered.filter(c=>!c.lessons.some(l=>l.gdriveId || l.src)).length} 門）</span>
+<label style="cursor:pointer;padding:10px"><input type="checkbox" id="videoOnly" ${state.videoOnly?'checked':''}> 只看有影片的課</label>
+<button class="btn btn-secondary" id="resetHall">清除搜尋與篩選</button>
+</div>
+<div role="status">${filtered.length?'':'找不到符合條件的課程，請清除篩選或換個關鍵字。'}
           </div>
 
           <div class="course-grid">
@@ -807,7 +833,7 @@
               const en = getEnrollment(stu.code, c.id);
               const eligible = c.allowedTracks.includes(stu.track);
               const enrolledCount = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
-              const hasRealVideo = c.lessons.some(l => l.gdriveId);
+              const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
               return `
                 <article class="course-card">
                   <div class="course-cover">
@@ -833,7 +859,7 @@
                       </div>
                       ${en.status === 'REJECTED' && en.note ? `<div class="notice-crimson" style="font-size:12px;padding:6px 10px;">教務回覆：${en.note}</div>` : ''}
                       ${en.status === 'ENROLLED' ? `
-                        <button data-open-course="${c.id}" class="btn btn-emerald" style="width:100%;">✓ 已核准修課・進入教室上課 →</button>
+                        <button data-open-course="${c.id}" class="btn btn-emerald" style="width:100%;">${hasRealVideo?'進入影音教室 →':'已核准・查看教材與作業 →'}</button>
                       ` : en.status === 'PENDING' ? `
                         <div class="flex-gap">
                           <span class="badge badge-gold" style="flex:1;justify-content:center;padding:7px;">⏳ 選課申請審核中</span>
@@ -856,6 +882,70 @@
       `;
     }
 
+    const label = (tw,cn,en) => pick({tw,cn,en});
+    const bookmarks = {};
+    let storageOK = true;
+    const progressKey = id => 'nmbc_preview_learning_v1_' + id;
+    for(const {code} of state.students){
+      try {
+        const saved = JSON.parse(localStorage.getItem(progressKey(code)));
+        if(!saved) continue;
+        bookmarks[code] = Number(saved.last);
+        for(const c of state.courses) for(const l of c.lessons){
+          const record = saved.lessons?.[l.id];
+          if(!record) continue;
+          const lp = getLP(code,l.id);
+          for(const field of ['max','unique','read']){
+            if(Number.isFinite(record[field])) lp[field] = Math.max(lp[field],Math.min(record[field],field==='read'?1e8:l.dur));
+          }
+        }
+      } catch { storageOK=false }
+    }
+    function saveLearning(){
+      const id=state.actor;
+      if(!state.loggedIn || !state.students.some(s=>s.code===id)) return;
+      const lessons={};
+      for(const c of state.courses) for(const l of c.lessons){
+        const {max,unique,read}=getLP(id,l.id);
+        if(max||unique||read) lessons[l.id]={max,unique,read};
+      }
+      try { localStorage.setItem(progressKey(id),JSON.stringify({last:bookmarks[id],lessons})); }
+      catch { storageOK=false }
+    }
+    window.addEventListener('pagehide',saveLearning);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden) saveLearning()});
+    setInterval(()=>{if(state.view==='classroom') saveLearning()},5000);
+
+    function learningHome(){
+      const id=state.actor, grad=getGradEval(id);
+      const enrolled=state.courses.filter(c=>getEnrollment(id,c.id).status==='ENROLLED');
+      const recent=enrolled.find(c=>c.lessons.some(l=>l.id===bookmarks[id]));
+      const available=c=>c.lessons.some(l=>l.src||l.gdriveId);
+      const course=recent || enrolled.find(c=>available(c)&&getCoursePct(id,c)<100) || enrolled[0];
+      const lesson=course?.lessons.find(l=>l.id===bookmarks[id]) || course?.lessons[0];
+      const pending=state.courses.filter(c=>getEnrollment(id,c.id).status==='PENDING').length;
+      const credits=grad.tr.allowCredits;
+      const value=credits?grad.earned:Number(grad.hours.toFixed(1));
+      const target=credits?grad.reqCredits:grad.tr.minHours;
+      const resume=recent?label('返回上次單元','返回上次单元','Resume lesson'):label('進入教室','进入教室','Open classroom');
+      return `<main class="container learning">
+        <h1 class="serif">${label('學習首頁','学习首页','Learning home')}</h1>
+        <section class="focus-course">
+          ${course?`<small>${course.code}　·　${label('第','第','Lesson ')}${course.lessons.indexOf(lesson)+1} / ${course.lessons.length}</small>
+          <h2>${pick(course)}</h2>
+          <p>${available(course)?label('課程進度','课程进度','Course progress'):label('尚無錄影，可先查看教材','暂无录像，可先查看教材','Materials only')} · ${getCoursePct(id,course)}%</p>
+          <progress aria-label="Course progress" max="100" value="${getCoursePct(id,course)}"></progress>
+          <button class="btn" data-open-course="${course.id}" data-resume="${lesson.id}">${resume} →</button>`:
+          `<h2>${label('尚無已核准課程','暂无已核准课程','No approved courses yet')}</h2><button class="btn" data-sview="hall">${t('hall')} →</button>`}
+        </section>
+        <div class="overview">
+          <button class="card" data-sview="dashboard">${t('courses')}<strong>${enrolled.length}</strong></button>
+          <button class="card" data-sview="hall" data-pending="1">${label('審核中','审核中','Pending')}<strong>${pending}</strong></button>
+          <button class="card" data-sview="transcript">${credits?label('已修學分','已修学分','Credits'):label('時數','时数','Hours')}<strong>${value}${target?' / '+target:''}</strong></button>
+        </div>
+        <p>${storageOK?label('單元位置及學習時間僅保存在此瀏覽器。','单元位置及学习时间仅保存在此浏览器。','Lesson and study time are saved in this browser only.'):label('無法保存進度','无法保存进度','Progress storage unavailable')}</p>
+      </main>`;
+    }
     function renderStudentDashboard() {
       const stu = state.students.find(s => s.code === state.actor);
       const reg = getRegion(stu.country);
@@ -1409,12 +1499,12 @@
           ${state.adminTab === 'courses' ? `
             <div class="notice-emerald" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
               <span>📚 已依《國度生命力職場聖經學院課程學分表》同步全部 <strong>${state.courses.length} 門正式課程</strong>，總計 <strong>${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</strong></span>
-              <span class="mono" style="font-size:12.5px;">🎬 已綁定影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId)).length} 門 ｜ 🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId)).length} 門</span>
+              <span class="mono" style="font-size:12.5px;">🎬 已綁定影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門 ｜ 🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId || l.src)).length} 門</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:12px;">
               ${state.courses.map(c => {
                 const enCnt = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
-                const hasRealVideo = c.lessons.some(l => l.gdriveId);
+                const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
                 return `
                   <div class="card card-pad" style="padding:14px 18px;">
                     <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
@@ -2060,6 +2150,8 @@
     }
 
     function render() {
+      if(state.loggedIn && state.view==='classroom') bookmarks[state.actor]=state.lessonId;
+      if(state.loggedIn && bookmarks[state.actor]) saveLearning();
       const root = document.getElementById('root');
       if (!state.loggedIn) {
         root.innerHTML = renderLoginPage();
@@ -2109,7 +2201,7 @@
           state.loginError = '';
           state.currentUserCode = acc.code;
           state.actor = acc.role === 'admin' ? 'ADMIN' : acc.role === 'teacher' ? 'TEACHER' : acc.code;
-          state.view = acc.role === 'student' ? 'hall' : 'dashboard';
+          state.view = acc.role === 'student' ? 'home' : 'dashboard';
           try {
             sessionStorage.setItem('nmbc_active_session_v1', JSON.stringify({ code: acc.code, actor: state.actor, view: state.view }));
           } catch {}
@@ -2129,24 +2221,37 @@
       root.innerHTML = `
         ${renderNavbar()}
         <div id="toastHost">${state.toast ? `<div class="container" style="padding-top:14px;"><div class="notice-emerald">${state.toast}</div></div>` : ''}</div>
-        ${state.view === 'classroom' ? renderClassroom() : state.actor === 'TEACHER' ? renderTeacher() : state.actor === 'ADMIN' ? renderAdmin() : state.view === 'hall' ? renderCourseHall() : renderStudentDashboard()}
+        ${state.view === 'classroom' ? renderClassroom() : state.actor === 'TEACHER' ? renderTeacher() : state.actor === 'ADMIN' ? renderAdmin() : state.view === 'home' ? learningHome() : state.view === 'hall' ? renderCourseHall() : renderStudentDashboard()}
         ${renderModals()}
       `;
 
-      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'hall'; render(); });
+      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'home'; render(); });
       document.getElementById('jumpTeacherBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'TEACHER'; state.view = 'dashboard'; render(); });
       document.getElementById('backAdminBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'ADMIN'; state.view = 'dashboard'; render(); });
       document.getElementById('openPwBtn')?.addEventListener('click', () => { state.pwModal = true; render(); });
       document.getElementById('logoutBtn')?.addEventListener('click', () => {
         state.driveTimerOn = false; state.videoPlaying = false;
-        state.loggedIn = false; state.currentUserCode = ''; state.loginError = '';
+        saveLearning(); Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'ALL',videoOnly:false}); state.loggedIn = false; state.currentUserCode = ''; state.loginError = '';
         try { sessionStorage.removeItem('nmbc_active_session_v1'); } catch {}
         render();
       });
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
-      document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = b.dataset.sview; render(); }));
+      document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; if(b.dataset.pending) Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'PENDING',videoOnly:false});
+        state.view = b.dataset.sview; render(); window.scrollTo(0,0); }));
       document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
-      document.getElementById('hallSearchIn')?.addEventListener('input', (e) => { state.hallSearch = e.target.value; render(); document.getElementById('hallSearchIn')?.focus(); });
+      document.getElementById('videoOnly')?.addEventListener('change',e=>{state.videoOnly=e.target.checked;render();document.getElementById('videoOnly')?.focus({preventScroll:true})});
+      document.getElementById('resetHall')?.addEventListener('click',()=>{Object.assign(state,{videoOnly:false,hallSearch:'',hallTrack:'ALL',hallStatus:'ALL'});render()});
+      const search=document.getElementById('hallSearchIn');
+      const updateSearch=()=>{
+        const pos=search.selectionStart;
+        state.hallSearch=search.value;
+        render();
+        const next=document.getElementById('hallSearchIn');
+        next.focus({preventScroll:true});
+        next.setSelectionRange(pos,pos);
+      };
+      search?.addEventListener('input',e=>{if(!e.isComposing)updateSearch()});
+      search?.addEventListener('compositionend',updateSearch);
       document.querySelectorAll('[data-htrack]').forEach(b => b.addEventListener('click', () => { state.hallTrack = b.dataset.htrack; render(); }));
       document.querySelectorAll('[data-hstat]').forEach(b => b.addEventListener('click', () => { state.hallStatus = b.dataset.hstat; render(); }));
 
@@ -2159,7 +2264,7 @@
         state.driveTimerOn = false; state.videoPlaying = false;
         state.courseId = Number(b.dataset.openCourse);
         const c = state.courses.find(x => x.id === state.courseId);
-        state.lessonId = c.lessons[0].id;
+        state.lessonId = c.lessons.find(l=>l.id===Number(b.dataset.resume))?.id ?? c.lessons[0].id; window.scrollTo(0,0);
         state.roomTab = 'learn'; state.view = 'classroom'; render();
       }));
       document.getElementById('backDash')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = 'dashboard'; render(); });
