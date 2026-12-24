@@ -18,6 +18,7 @@ function profile(p){
 async function login(event){
   event.preventDefault()
   const form=event.currentTarget
+  state.emailOpen=true
   const role=state.loginTab
   const email=form.querySelector('#loginIdIn').value.trim()
   const password=form.querySelector('#loginPwIn').value
@@ -25,9 +26,18 @@ async function login(event){
   form.querySelector('#loginPwIn').value=''
   try{
     const auth=await call('/auth/v1/token?grant_type=password',{email,password})
+    if(form.isConnected)await enter(auth,role)
+  }catch(e){
+    session=null;me=null;roster=[];state.loggedIn=false
+    state.loginError=e.message==='role'?'請選擇正確的登入身分。':'登入未完成，請確認 Email、密碼及學院帳號狀態。'
+    render()
+  }
+}
+async function enter(auth,role){
     const person=profile(await call('/functions/v1/nmbc-accounts',{action:'me'},auth.access_token))
-    if(person.role!==role || !form.isConnected)throw Error('role')
-    session=auth
+    if(role && person.role!==role)throw Error('role')
+    role=person.role
+    session={access_token:auth.access_token}
     me=person
     if(role==='admin')roster=(await accounts('list')).accounts.map(profile)
     state.students=role==='student'?[me]:roster.filter(p=>p.role==='student')
@@ -40,18 +50,54 @@ async function login(event){
     state.loginError=''
     setTimeout(()=>location.reload(),Math.min(86400,Number(auth.expires_in)||3600)*1000)
     render()
-  }catch(e){
-    session=null;me=null;roster=[];state.loggedIn=false
-    state.loginError=e.message==='role'?'請選擇正確的登入身分。':'登入未完成，請確認 Email、密碼及學院帳號狀態。'
+}
+async function googleLogin(){
+  const button=document.getElementById('googleLogin')
+  button.disabled=true
+  try{
+    const settings=await call('/auth/v1/settings',undefined,null,'GET')
+    if(!settings.external?.google)throw Error()
+    const encode=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+    const verifier=encode(crypto.getRandomValues(new Uint8Array(48)))
+    const challenge=encode(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)))
+    sessionStorage.setItem('nmbc_pkce',verifier)
+    const query=new URLSearchParams({provider:'google',redirect_to:location.origin+location.pathname,
+      code_challenge:challenge,code_challenge_method:'s256',prompt:'select_account'})
+    location.assign(host+'/auth/v1/authorize?'+query)
+  }catch{
+    state.loginError='Google 登入尚未啟用或連線失敗，請聯絡教務處。'
     render()
   }
 }
 function directory(){
   return `<section class="card card-pad"><h2>雲端帳號管理</h2><p>確認本人身分後，只能寄至已驗證的帳號信箱。</p>
+  <form id="allowAccount" class="flex-gap" style="margin:18px 0">
+  <select class="input" name="role" aria-label="角色"><option value="student">學員</option><option value="teacher">教師</option></select>
+  <input class="input" name="name" required maxlength="80" placeholder="姓名">
+  <input class="input" name="email" type="email" required placeholder="本人用來登入 Google 的 Email">
+  <input class="input" name="code" required placeholder="唯一編號，例如 STD-2026-001 或 TCH-2026-001">
+  <select class="input" name="track" aria-label="學制"><option value="AUD">旁聽或教師</option><option value="BACH">學士</option><option value="MAST">碩士</option></select>
+  <button class="btn btn-primary">加入 Google 登入名單（不寄信）</button></form>
   <div role="status" id="mailStatus"></div>
   ${roster.map(p=>`<div class="flex-between" style="padding:16px 0;border-bottom:1px solid #ddd;overflow-wrap:anywhere"><div><strong>${p.role==='student'?'學員':'教師'} · ${p.name}</strong><br>${p.code}　${p.email}</div>
-  <button class="btn btn-primary" data-mail="${p.id}">寄送密碼重設信</button></div>`).join('')||'目前沒有已啟用的學員或教師。'}</section>`
+  ${!p.id?'等待首次登入':p.emailLogin?`<button class="btn btn-primary" data-mail="${p.id}">寄送密碼重設信</button>`:'Google 登入，請由 Google 復原'}</div>`).join('')||'目前沒有已啟用的學員或教師。'}</section>`
 }
+document.addEventListener('submit',async event=>{
+  if(event.target.id!=='allowAccount')return
+  event.preventDefault()
+  const entry=Object.fromEntries(new FormData(event.target))
+  const button=event.target.querySelector('button')
+  if(!confirm('允許 '+entry.email+' 以'+(entry.role==='teacher'?'教師':'學員')+'身分登入？'))return
+  button.disabled=true
+  try{
+    const row=await call('/functions/v1/nmbc-accounts',{action:'allow',entry},session.access_token)
+    roster.push(profile(row))
+    render()
+  }catch(e){
+    button.disabled=false
+    document.querySelector('#mailStatus').textContent=e.message==='409'?'信箱或編號已使用。':'新增失敗，請核對編號與信箱。'
+  }
+})
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-mail]')
   if(!button||me?.role!=='admin')return
@@ -71,7 +117,23 @@ document.addEventListener('click',async event=>{
 async function logout(){
   try{await call('/auth/v1/logout?scope=local',{},session.access_token)}finally{location.reload()}
 }
-function boot(){
+async function boot(){
+  const query=new URLSearchParams(location.search)
+  if(query.has('code')||query.has('error')){
+    history.replaceState(null,'',location.pathname)
+    try{
+      const verifier=sessionStorage.getItem('nmbc_pkce')
+      sessionStorage.removeItem('nmbc_pkce')
+      if(!verifier||!query.has('code'))throw Error()
+      const auth=await call('/auth/v1/token?grant_type=pkce',{auth_code:query.get('code'),code_verifier:verifier})
+      await enter(auth)
+    }catch{
+      session=null;me=null;roster=[];state.loggedIn=false
+      state.loginError='Google 登入未完成。請確認使用已列入學院名單的帳號，並在原分頁重試。'
+      render()
+    }
+    return
+  }
   const fragment=new URLSearchParams(location.hash.slice(1))
   if(location.hash)history.replaceState(null,'',location.pathname)
   const token=fragment.get('access_token')

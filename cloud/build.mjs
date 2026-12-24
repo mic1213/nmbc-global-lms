@@ -14,20 +14,23 @@ replace('students: [','// 國度生命力','students: [],\n      ')
 replace('enrollments: [','\n    };','enrollments: [], lessonProgress: {}, courseState: {},')
 replace('// Local demo only','const layoutKey=',readFileSync('cloud/runtime.js','utf8')
   .replace('CLOUD_ORIGIN',url).replace('PUBLIC_KEY',key)+'\n')
+replace('<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px;">','${roleClosed ?','<h2 style="margin-bottom:18px">雲端帳號登入</h2>')
 replace('const quickList =','return `')
 replace('<p style="font-size:13px;margin-bottom:12px">本機示範','<form id="loginForm"',
-  '<p>忘記密碼？請聯絡教務處寄送重設信至已驗證的 Email。</p>')
+  '<p><button id="googleLogin" type="button" class="btn btn-primary" style="width:100%;min-height:48px;justify-content:center">使用 Google 帳號登入</button></p><p style="margin:12px 0">首次使用請由教務處加入名單。<a href="https://accounts.google.com/signin/recovery" target="_blank" rel="noreferrer">復原 Google 帳號</a></p><details><summary style="cursor:pointer">其他方式 · 學院 Email 密碼登入</summary><p>忘記密碼？請聯絡教務處。<\/p>')
 replace('<label class="form-label" for="loginIdIn">','</div>',
   '<label class="form-label" for="loginIdIn">Email</label><input class="input" id="loginIdIn" type="email" required autocomplete="username">')
-replace('</form>\n\n              <div style="margin-top:22px','</main>','</form></div>')
+replace('</form>\n\n              <div style="margin-top:22px','</main>','</form></details></div>')
 replace('<button id="openPwBtn"','<button id="logoutBtn"')
 replace("${state.adminTab === 'login_settings' ? (() => {",'\n      `;\n    }\n\n    function renderModals',
   "${state.adminTab === 'login_settings' ? directory() : ''}</div>")
 replace('if (state.pwModal) {','return html;')
 replace('const first = getAllAccounts()', 'return;\n      }\n\n      root.innerHTML',`
-          render();
+          state.emailOpen=true;render();
         }));
         document.getElementById('loginForm').onsubmit=login;
+        document.getElementById('googleLogin').onclick=googleLogin;
+        document.querySelector('#loginForm').closest('details').open=state.emailOpen||false;
         `)
 replace("document.getElementById('openPwBtn')","document.querySelectorAll('[data-lang]')",
   "document.getElementById('logoutBtn').onclick=logout;\n      ")
@@ -38,6 +41,7 @@ html=html.replace('migrate().catch(authError);','boot();')
   .replaceAll('線上預覽','雲端登入')
   .replace('<head>','<head><meta name="referrer" content="no-referrer">')
   .replace('${renderNavbar()}', '${renderNavbar()}<div class="container" style="padding-top:10px">雲端帳號已驗證。課程、選課與成績仍為本機示範資料。</div>')
+html=html.replace('<form id="loginForm"', '<div class="flex-gap" style="margin:14px 0">${tabs.map(tab=>`<button class="btn btn-sm ${state.loginTab===tab.role?"btn-primary":"btn-secondary"}" data-login-tab="${tab.role}">${tab.label}</button>`).join("")}</div><form id="loginForm"')
 if(/admin123|student123|teacher123|data-qlogin=|demoAccounts|secretRecord|persistAuthStore/.test(html))
   throw Error('Local authentication must not ship')
 new Script(html.split('<script>')[1].split('</script>')[0])
