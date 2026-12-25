@@ -1506,6 +1506,44 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       `;
     }
 
+    function exportStudies() {
+      if (!state.loggedIn || getCurrentAccount()?.role !== 'admin') return;
+      const scope = document.getElementById('studyScope').value;
+      const students = scope === 'all' ? state.students : [state.students[Number(scope)]];
+      if (!students.length || !students[0]) return;
+      const labels = {ENROLLED:'已核准', PENDING:'待審核', REJECTED:'已拒絕', REVOKED:'已撤銷',
+        NOT_ENROLLED:'未選課', NOT_SUBMITTED:'未繳交', SUBMITTED:'待批改', APPROVED:'已通過', NEEDS_REVISION:'需補交'};
+      const rows = [['學號','姓名','學籍','已取得總學分（含抵免）','課號','課程','選課狀態','進度','進度門檻','作業狀態','分數','繳交時間','批改時間','學分核發','取得學分']];
+      for (const s of students) {
+        const g = getGradEval(s.code);
+        const info = [s.code,s.name,g.tr.tw,g.earned];
+        const start = rows.length;
+        for (const c of state.courses) {
+          const en = getEnrollment(s.code,c.id), cs = getCS(s.code,c.id);
+          const pct = getCoursePct(s.code,c);
+          if (en.status === 'NOT_ENROLLED' && !pct && !cs.awarded && cs.status === 'NOT_SUBMITTED') continue;
+          const active = en.status === 'ENROLLED' || pct || cs.awarded || cs.status !== 'NOT_SUBMITTED';
+          rows.push([...info,c.code,c.tw,labels[en.status] || en.status,active ? pct+'%' : '',c.reqPct+'%',
+            active ? labels[cs.status] || cs.status : '',cs.score,cs.submittedAt,cs.gradedAt,
+            cs.awarded ? '已核發' : active ? '未核發' : '',cs.awarded ? getEffectiveCourseCredits(s.code,c) : 0]);
+        }
+        if (start === rows.length) rows.push([...info,'','','本頁無修課紀錄',...Array(8).fill('')]);
+      }
+      const quote = value => {
+        let v = String(value ?? '');
+        if (/^[\s\u0000-\u001f]*[=+@＝＋＠－-]/u.test(v)) v = "'" + v;
+        return '"' + v.replaceAll('"','""') + '"';
+      };
+      const csv = rows.map(row => row.map(quote).join(',')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+      a.download = 'NMBC_修課快照_' + (scope === 'all' ? '全體' : students[0].code) + '_' + new Date().toISOString().slice(0,10) + '.csv';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href),30000);
+    }
+
     function renderAdmin() {
       const pendingEnroll = state.enrollments.filter(e => e.status === 'PENDING').length;
       const subs = [];
@@ -1557,6 +1595,17 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
           ` : ''}
 
           ${state.adminTab === 'students' ? `
+            <section class="card card-pad" style="margin-bottom:18px">
+              <h3 style="font-size:16px">匯出修課紀錄</h3>
+              <p style="font-size:14px;margin:10px 0">只包含本頁目前載入的資料，未同步其他裝置。每門課一列，含選課、進度、作業、成績與學分。請妥善保管檔案。</p>
+              <div style="display:flex;flex-wrap:wrap;gap:10px">
+                <select id="studyScope" aria-label="選擇匯出學員" class="select" style="width:auto;max-width:100%">
+                  <option value="all">全體學員（${state.students.length}）</option>
+                  ${state.students.map((s,i)=>`<option value="${i}">${s.code} · ${s.name}</option>`).join('')}
+                </select>
+                <button id="studyExport" class="btn btn-primary" ${state.students.length ? '' : 'disabled'}>下載 CSV</button>
+              </div>
+            </section>
             <div class="card card-pad" style="margin-bottom:18px;">
               <h3 style="font-size:16px;margin-bottom:12px;">🎓 後台控制畢業條件（學士生 / 碩士生 / 旁聽生）</h3>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;">
@@ -2417,6 +2466,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
       document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; if(b.dataset.pending) Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'PENDING',videoOnly:false});
         state.view = b.dataset.sview; render(); window.scrollTo(0,0); }));
+      document.getElementById('studyExport')?.addEventListener('click', exportStudies);
       document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
       document.getElementById('videoOnly')?.addEventListener('change',e=>{state.videoOnly=e.target.checked;render();document.getElementById('videoOnly')?.focus({preventScroll:true})});
       document.getElementById('resetHall')?.addEventListener('click',()=>{Object.assign(state,{videoOnly:false,hallSearch:'',hallTrack:'ALL',hallStatus:'ALL'});render()});

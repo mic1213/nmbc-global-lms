@@ -92,6 +92,7 @@ document.addEventListener('submit',async event=>{
   try{
     const row=await call('/functions/v1/nmbc-accounts',{action:'allow',entry},session.access_token)
     roster.push(profile(row))
+    state.students=roster.filter(p=>p.role==="student")
     render()
   }catch(e){
     button.disabled=false
