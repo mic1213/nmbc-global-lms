@@ -39,14 +39,28 @@ export function buildDriveEmbedUrl(fileId) {
  * 2) Service Account JSON (GOOGLE_SERVICE_ACCOUNT_JSON or system_settings)
  * 3) Connected plugin token file if explicitly enabled via GOOGLE_DRIVE_TOKEN_FILE
  */
-let cachedSaToken = { token: '', expiresAt: 0 };
+let cachedSaToken = { token: '', expiresAt: 0, clientEmail: '' };
+
+function parseServiceAccountJson(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  const trimmed = String(raw).trim();
+  if (trimmed.startsWith('{')) return JSON.parse(trimmed);
+  // Support base64-encoded JSON for PaaS / Docker .env convenience
+  const decoded = Buffer.from(trimmed, 'base64').toString('utf8').trim();
+  return JSON.parse(decoded);
+}
 
 async function getServiceAccountAccessToken(saJsonString) {
   const now = Math.floor(Date.now() / 1000);
-  if (cachedSaToken.token && cachedSaToken.expiresAt > now + 60) {
-    return cachedSaToken.token;
+  const sa = parseServiceAccountJson(saJsonString);
+  if (
+    cachedSaToken.token &&
+    cachedSaToken.clientEmail === sa.client_email &&
+    cachedSaToken.expiresAt > now + 60
+  ) {
+    return { token: cachedSaToken.token, clientEmail: sa.client_email };
   }
-  const sa = typeof saJsonString === 'string' ? JSON.parse(saJsonString) : saJsonString;
   const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
   const claim = Buffer.from(
     JSON.stringify({
@@ -75,42 +89,49 @@ async function getServiceAccountAccessToken(saJsonString) {
     throw new Error(`Google OAuth token exchange failed (${tokenRes.status})`);
   }
   const data = await tokenRes.json();
-  cachedSaToken = { token: data.access_token, expiresAt: now + (data.expires_in || 3500) };
-  return data.access_token;
+  cachedSaToken = {
+    token: data.access_token,
+    expiresAt: now + (data.expires_in || 3500),
+    clientEmail: sa.client_email || '',
+  };
+  return { token: data.access_token, clientEmail: sa.client_email || '' };
 }
 
 export async function getDriveAccessToken() {
   if (process.env.GOOGLE_DRIVE_ACCESS_TOKEN) {
-    return { token: process.env.GOOGLE_DRIVE_ACCESS_TOKEN, source: 'env_access_token' };
+    return { token: process.env.GOOGLE_DRIVE_ACCESS_TOKEN, source: 'env_access_token', serviceAccountEmail: '' };
   }
 
-  if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
-    const token = await getServiceAccountAccessToken(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
-    return { token, source: 'env_service_account' };
+  const envSa = process.env.GOOGLE_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_SERVICE_ACCOUNT_JSON_BASE64;
+  if (envSa) {
+    const { token, clientEmail } = await getServiceAccountAccessToken(envSa);
+    return { token, source: 'env_service_account', serviceAccountEmail: clientEmail };
   }
 
   const settingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'gdrive_service_account_json'").get();
   if (settingRow && settingRow.value && settingRow.value.trim().startsWith('{')) {
-    const token = await getServiceAccountAccessToken(settingRow.value);
-    return { token, source: 'db_service_account' };
+    const { token, clientEmail } = await getServiceAccountAccessToken(settingRow.value);
+    return { token, source: 'db_service_account', serviceAccountEmail: clientEmail };
   }
 
   if (process.env.GOOGLE_DRIVE_TOKEN_FILE && fs.existsSync(process.env.GOOGLE_DRIVE_TOKEN_FILE)) {
     const parsed = JSON.parse(fs.readFileSync(process.env.GOOGLE_DRIVE_TOKEN_FILE, 'utf8'));
     if (parsed.access_token) {
-      return { token: parsed.access_token, source: 'token_file' };
+      return { token: parsed.access_token, source: 'token_file', serviceAccountEmail: '' };
     }
   }
 
-  return { token: '', source: 'none' };
+  return { token: '', source: 'none', serviceAccountEmail: '' };
 }
 
 export async function getDriveStatus() {
   try {
-    const { token, source } = await getDriveAccessToken();
+    const { token, source, serviceAccountEmail } = await getDriveAccessToken();
     return {
       configured: Boolean(token),
       source,
+      serviceAccountEmail: serviceAccountEmail || '',
+      sharedDriveSupported: true,
       embedAlwaysAvailable: true,
     };
   } catch (err) {
@@ -118,6 +139,7 @@ export async function getDriveStatus() {
       configured: false,
       source: 'error',
       error: err.message,
+      sharedDriveSupported: true,
       embedAlwaysAvailable: true,
     };
   }
@@ -133,7 +155,7 @@ export async function fetchDriveFileMetadata(fileId) {
       note: 'Google Drive API Service Account 未設定，可直接使用 Google Drive 嵌入模式，或設定 Service Account 啟用後端精準串流。',
     };
   }
-  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,videoMediaMetadata`;
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,videoMediaMetadata&supportsAllDrives=true`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -158,7 +180,7 @@ export async function streamDriveVideo(fileId, rangeHeader) {
   if (!token) {
     return { ok: false, status: 503, error: 'Google Drive API credentials not configured on server' };
   }
-  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`;
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
   const headers = { Authorization: `Bearer ${token}` };
   if (rangeHeader) {
     headers.Range = rangeHeader;

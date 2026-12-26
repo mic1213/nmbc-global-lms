@@ -19,12 +19,18 @@ initDatabase();
 ensureDemoLessonsEncryptedHls().catch((err) => console.error('[HLS boot error]', err));
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '4mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'Meridian Global LMS', timestamp: new Date().toISOString() });
+  res.json({
+    ok: true,
+    service: 'NMBC Global LMS',
+    storageMode: process.env.LMS_STORAGE_DIR ? 'persistent_volume' : 'local_default',
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // API routes

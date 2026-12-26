@@ -10,9 +10,10 @@ import { streamDriveVideo } from './gdrive.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const HLS_CACHE_DIR = path.join(__dirname, 'hls_cache');
+const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
+export const HLS_CACHE_DIR = STORAGE_ROOT ? path.join(STORAGE_ROOT, 'hls_cache') : path.join(__dirname, 'hls_cache');
 export const MEDIA_DIR = path.join(__dirname, 'media');
-const TMP_DIR = path.join(__dirname, 'tmp_transcode');
+const TMP_DIR = STORAGE_ROOT ? path.join(STORAGE_ROOT, 'tmp_transcode') : path.join(__dirname, 'tmp_transcode');
 
 fs.mkdirSync(HLS_CACHE_DIR, { recursive: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });

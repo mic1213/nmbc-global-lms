@@ -1,0 +1,15 @@
+.git
+.gitignore
+node_modules
+client/node_modules
+client/dist
+docs
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm
+server/hls_cache
+server/tmp_transcode
+server/uploads/*
+.env
+*.log
+.DS_Store

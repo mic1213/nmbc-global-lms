@@ -1,0 +1,14 @@
+# Caddy automatic HTTPS reverse proxy for NMBC Global LMS
+# Set LMS_DOMAIN in .env (e.g. lms.nmbc.org) to automatically provision Let's Encrypt SSL certificates.
+{$LMS_DOMAIN::80} {
+	encode gzip zstd
+
+	request_body {
+		max_size 32MB
+	}
+
+	reverse_proxy lms:3000 {
+		flush_interval -1
+		header_up X-Real-IP {remote_host}
+	}
+}

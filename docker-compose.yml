@@ -1,0 +1,38 @@
+services:
+  lms:
+    build: .
+    container_name: nmbc-global-lms
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - LMS_STORAGE_DIR=/data
+      - JWT_SECRET=${JWT_SECRET}
+      - PLAYBACK_SECRET=${PLAYBACK_SECRET}
+      - GOOGLE_SERVICE_ACCOUNT_JSON_BASE64=${GOOGLE_SERVICE_ACCOUNT_JSON_BASE64:-}
+    volumes:
+      - lms_data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: nmbc-lms-caddy
+    restart: unless-stopped
+    depends_on:
+      - lms
+    environment:
+      - LMS_DOMAIN=${LMS_DOMAIN:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  lms_data:
+  caddy_data:
+  caddy_config:

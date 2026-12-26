@@ -8,7 +8,8 @@ import { requireTeacherOrAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit } from '../creditEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
+const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
+const UPLOAD_DIR = STORAGE_ROOT ? path.join(STORAGE_ROOT, 'uploads') : path.join(__dirname, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const storage = multer.diskStorage({

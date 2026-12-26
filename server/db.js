@@ -6,7 +6,8 @@ import bcrypt from 'bcryptjs';
 import { NMBC_CURRICULUM } from './nmbcCurriculum.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, 'data');
+const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
+const DATA_DIR = STORAGE_ROOT ? path.join(STORAGE_ROOT, 'db') : path.join(__dirname, 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export const DB_PATH = path.join(DATA_DIR, 'lms.db');
