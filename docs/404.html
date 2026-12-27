@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <title>NMBC Global LMS</title>
+  <script>
+    (function () {
+      var path = location.pathname || '/';
+      var base = path.indexOf('/nmbc-global-lms') === 0 ? '/nmbc-global-lms' : '';
+      var rel = path.slice(base.length) || '/';
+      if (location.search) rel += location.search;
+      location.replace(base + '/?p=' + encodeURIComponent(rel));
+    })();
+  </script>
+</head>
+<body></body>
+</html>

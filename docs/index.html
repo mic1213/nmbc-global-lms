@@ -347,11 +347,13 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       loggedIn: false,
       currentUserCode: '',
       actor: 'STD-2026-001',
+      portalMode: 'student', // student (/login) | staff (/staff-cms)
       loginTab: 'student', // student | teacher | admin
       loginInputId: 'STD-2026-001',
+      intendedRoute: '/myclass',
       
       loginError: '',
-      view: 'hall', // hall | dashboard | transcript | classroom
+      view: 'dashboard', // home | hall | dashboard | transcript | classroom
       adminTab: 'overview', // overview | students | enrollments | courses | grading | login_settings
       courseId: 15,
       lessonId: 1501,
@@ -817,12 +819,157 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       const names=state.lang==='en'?['Auto','Desktop','Mobile']:state.lang==='zh-CN'?['自动','电脑版','手机版']:['自動','電腦版','手機版'];
       return `<select class="layout" aria-label="版面切換">${['auto','desktop','mobile'].map((m,i)=>`<option value="${m}" ${document.documentElement.dataset.layout===m?'selected':''}>${state.lang==='en'?'View':'版面'} · ${names[i]}</option>`).join('')}</select>`;
     }
+    // ===== Clean URL Router for GitHub Pages (/nmbc-global-lms/...) & Custom Domain (/...) =====
+    const BASE_PATH = location.pathname.startsWith('/nmbc-global-lms') ? '/nmbc-global-lms' : '';
+    (function restoreSpaRedirect() {
+      try {
+        const qs = new URLSearchParams(location.search);
+        const p = qs.get('p');
+        if (p && p.startsWith('/')) {
+          history.replaceState(null, '', BASE_PATH + p);
+        }
+      } catch {}
+    })();
+
+    function getRouteInfo() {
+      let rel = location.pathname || '/';
+      if (BASE_PATH && rel.startsWith(BASE_PATH)) rel = rel.slice(BASE_PATH.length) || '/';
+      if (!rel.startsWith('/')) rel = '/' + rel;
+      if (rel.length > 1 && rel.endsWith('/')) rel = rel.slice(0, -1);
+      const qs = new URLSearchParams(location.search);
+      return { path: rel, qs };
+    }
+
+    function pushRoute(routePath, { replace = false } = {}) {
+      const target = BASE_PATH + routePath;
+      if (location.pathname + location.search !== target) {
+        try {
+          if (replace) history.replaceState(null, '', target);
+          else history.pushState(null, '', target);
+        } catch {}
+      }
+    }
+
+    function routeForCurrentState() {
+      if (!state.loggedIn) {
+        return state.portalMode === 'staff' ? '/staff-cms' : '/login';
+      }
+      if (state.actor === 'ADMIN' || state.actor === 'TEACHER') {
+        return state.view === 'classroom' ? `/staff-cms?course=${state.courseId}` : '/staff-cms';
+      }
+      if (state.view === 'classroom') return `/myclass?course=${state.courseId}`;
+      if (state.view === 'hall') return '/course-hall';
+      if (state.view === 'transcript') return '/info';
+      if (state.view === 'home') return '/';
+      return '/myclass';
+    }
+
+    function applyRouteFromUrl({ normalize = true } = {}) {
+      const { path, qs } = getRouteInfo();
+      const isStaffUrl = path === '/staff-cms' || path.startsWith('/staff-cms/');
+      if (!state.loggedIn) {
+        if (isStaffUrl) {
+          state.portalMode = 'staff';
+          if (state.loginTab !== 'admin' && state.loginTab !== 'teacher') state.loginTab = 'admin';
+          const first = getAllAccounts().find(a => a.role === state.loginTab);
+          if (!state.loginInputId || state.loginInputId.startsWith('STD-')) {
+            state.loginInputId = first ? first.email : '';
+          }
+          document.title = '教務與教師入口 | NMBC 職場聖經學院';
+          if (normalize && path !== '/staff-cms') pushRoute('/staff-cms', { replace: true });
+        } else {
+          if (path === '/course-hall' || path === '/myclass' || path === '/info') {
+            state.intendedRoute = path + (location.search || '');
+          }
+          state.portalMode = 'student';
+          state.loginTab = 'student';
+          if (!state.loginInputId || state.loginInputId.includes('@nmbc-lms.edu') || state.loginInputId.includes('@meridian-lms.edu')) {
+            state.loginInputId = 'STD-2026-001';
+          }
+          document.title = '學員登入 | NMBC 職場聖經學院';
+          if (normalize && path !== '/login') pushRoute('/login', { replace: true });
+        }
+        return;
+      }
+
+      const isStaffUser = state.actor === 'ADMIN' || state.actor === 'TEACHER';
+      if (isStaffUser) {
+        const cid = Number(qs.get('course') || 0);
+        if (cid && state.courses.some(c => c.id === cid)) {
+          state.courseId = cid;
+          const c = state.courses.find(x => x.id === cid);
+          if (c?.lessons?.length && !c.lessons.some(l => l.id === state.lessonId)) state.lessonId = c.lessons[0].id;
+          state.view = 'classroom';
+        } else {
+          state.view = 'dashboard';
+        }
+        document.title = '教務與教師後台 | NMBC 職場聖經學院';
+        if (normalize) pushRoute(routeForCurrentState(), { replace: true });
+        return;
+      }
+
+      // Logged-in Student
+      if (path === '/course-hall') {
+        state.view = 'hall';
+        document.title = '課程大廳 | NMBC 職場聖經學院';
+      } else if (path === '/info') {
+        state.view = 'transcript';
+        document.title = '修業成績單 | NMBC 職場聖經學院';
+      } else if (path === '/myclass') {
+        const cid = Number(qs.get('course') || 0);
+        if (cid && state.courses.some(c => c.id === cid)) {
+          state.courseId = cid;
+          const c = state.courses.find(x => x.id === cid);
+          if (c?.lessons?.length && !c.lessons.some(l => l.id === state.lessonId)) state.lessonId = c.lessons[0].id;
+          state.view = 'classroom';
+        } else {
+          state.view = 'dashboard';
+        }
+        document.title = '我的課程 | NMBC 職場聖經學院';
+      } else if (path === '/') {
+        state.view = 'home';
+        document.title = '學習首頁 | NMBC 職場聖經學院';
+      } else {
+        state.view = 'dashboard';
+        document.title = '我的課程 | NMBC 職場聖經學院';
+        if (normalize) pushRoute('/myclass', { replace: true });
+      }
+    }
+
+    function navigateState({ replace = false } = {}) {
+      pushRoute(routeForCurrentState(), { replace });
+      if (!state.loggedIn) {
+        document.title = state.portalMode === 'staff' ? '教務與教師入口 | NMBC 職場聖經學院' : '學員登入 | NMBC 職場聖經學院';
+      } else if (state.actor === 'ADMIN' || state.actor === 'TEACHER') {
+        document.title = '教務與教師後台 | NMBC 職場聖經學院';
+      } else if (state.view === 'hall') {
+        document.title = '課程大廳 | NMBC 職場聖經學院';
+      } else if (state.view === 'transcript') {
+        document.title = '修業成績單 | NMBC 職場聖經學院';
+      } else if (state.view === 'home') {
+        document.title = '學習首頁 | NMBC 職場聖經學院';
+      } else {
+        document.title = '我的課程 | NMBC 職場聖經學院';
+      }
+    }
+
+    window.addEventListener('popstate', () => {
+      state.driveTimerOn = false;
+      state.videoPlaying = false;
+      applyRouteFromUrl({ normalize: false });
+      render();
+    });
+
     function renderLoginPage() {
-      const tabs = [
-        { role: 'student', label: '🎓 學員登入', ph: '學號（如 STD-2026-001）或 Email', hint: '全球學員專屬入口：支援學士生／碩士生／旁聽生，具單一裝置登入保護。' },
-        { role: 'teacher', label: '👨‍🏫 教師登入', ph: '教師編號（如 TCH-2026-001）或 Email', hint: '授課教師專屬入口：登入後直接進入「作業批改與教師回饋系統」。' },
-        { role: 'admin', label: '🛡️ 管理員登入', ph: '管理員 Email（如 admin@nmbc-lms.edu）', hint: '教務管理後台：控管學籍、畢業學分、33 門正式課表、實體面授與登入設定。' },
+      const isStaffPortal = state.portalMode === 'staff';
+      const allTabs = [
+        { role: 'student', label: '🎓 學員登入', ph: '學號（如 STD-2026-001）或 Email', hint: '全球學員專屬入口（/login）：支援學士生／碩士生／旁聽生，具單一裝置登入保護。' },
+        { role: 'admin', label: '🛡️ 管理員登入', ph: '管理員 Email（如 admin@nmbc-lms.edu）', hint: '教務管理後台（/staff-cms）：控管學籍、畢業學分、33 門正式課表、實體面授與登入設定。' },
+        { role: 'teacher', label: '👨‍🏫 教師登入', ph: '教師編號（如 TCH-2026-001）或 Email', hint: '授課教師專屬入口（/staff-cms）：登入後直接進入「作業批改與教師回饋系統」。' },
       ];
+      const tabs = isStaffPortal ? allTabs.filter(x => x.role !== 'student') : allTabs.filter(x => x.role === 'student');
+      if (isStaffPortal && state.loginTab === 'student') state.loginTab = 'admin';
+      if (!isStaffPortal && state.loginTab !== 'student') state.loginTab = 'student';
       const active = tabs.find(x => x.role === state.loginTab) || tabs[0];
       const roleClosed = (state.loginTab === 'student' && !state.loginSettings.studentLoginEnabled)
         || (state.loginTab === 'teacher' && !state.loginSettings.teacherLoginEnabled);
@@ -836,32 +983,36 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                 <img src="./assets/nmbc-logo.png" alt="NMBC Logo" style="width:46px;height:46px;object-fit:contain;border-radius:10px;background:#fff;padding:4px;" />
                 <div>
                   <div class="serif" style="font-size:20px;font-weight:700;color:#fff;">${t('brand')}</div>
-                  <div style="font-size:11.5px;letter-spacing:0.1em;color:#cbd5e1;">${t('sub')}</div>
+                  <div style="font-size:11.5px;letter-spacing:0.1em;color:#cbd5e1;">${isStaffPortal ? 'STAFF & FACULTY CMS PORTAL' : t('sub')}</div>
                 </div>
               </div>
-              <h1 class="serif" style="font-size:34px;line-height:1.25;color:#fff;margin-bottom:14px;">扎根聖經<em>，</em><br/>活出職場影響力<em>。</em></h1>
-<p style="color:#f5d89d;letter-spacing:.2em">FAITH　×　WORK</p></div></section>
+              <h1 class="serif" style="font-size:34px;line-height:1.25;color:#fff;margin-bottom:14px;">${isStaffPortal ? '教務管理與<em>教師</em><br/>專屬後台入口<em>。</em>' : '扎根聖經<em>，</em><br/>活出職場影響力<em>。</em>'}</h1>
+<p style="color:#f5d89d;letter-spacing:.2em">${isStaffPortal ? 'STAFF CMS · /staff-cms' : 'FAITH　×　WORK'}</p></div></section>
 
           <main class="login-panel">
             <div style="max-width:460px;width:100%;margin:0 auto;">
               <div class="flex-between" style="margin-bottom:18px;">
-                ${layoutMenu()}
-                <div class="lang-box">
-                  ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
+                <span class="badge ${isStaffPortal ? 'badge-gold' : 'badge-navy'}">${isStaffPortal ? '🛡️ 教務與教師後台 · /staff-cms' : '🎓 NMBC 學員專屬入口 · /login'}</span>
+                <div class="flex-gap">
+                  ${layoutMenu()}
+                  <div class="lang-box">
+                    ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
+                  </div>
                 </div>
               </div>
 
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px;">
+              ${isStaffPortal ? `
+              <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:18px;">
                 ${tabs.map(tb => `
-                  <button type="button" data-login-tab="${tb.role}" class="btn btn-sm ${state.loginTab===tb.role?'btn-primary':'btn-secondary'}" style="justify-content:center;padding:10px 6px;font-weight:700;">
-                    ${tb.label.split(' ')[1]}
+                  <button type="button" data-login-tab="${tb.role}" class="btn btn-sm ${state.loginTab===tb.role?'btn-primary':'btn-secondary'}" style="justify-content:center;padding:10px 8px;font-weight:700;">
+                    ${tb.label}
                   </button>
                 `).join('')}
-              </div>
+              </div>` : ''}
 
-              <h2 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:8px;">${active.label.split(' ')[1]}</h2><p style="font-size:14px;color:#92400e">僅供體驗，請勿輸入真實密碼或個資。</p>
+              <h2 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:8px;">${active.label}</h2><p style="font-size:14px;color:#92400e">僅供體驗，請勿輸入真實密碼或個資。</p>
               <div class="notice-gold" style="margin-bottom:14px;font-size:12.5px;">
-                ${state.loginSettings.loginBannerNote || active.hint}
+                ${!isStaffPortal && state.loginSettings.loginBannerNote ? state.loginSettings.loginBannerNote : active.hint}
               </div>
 
               ${roleClosed ? `<div class="notice-crimson" style="margin-bottom:14px;">⛔ 教務處目前已暫停「${active.label}」（系統維護中），請聯繫管理員。</div>` : ''}
@@ -877,12 +1028,19 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                   <input id="loginPwIn" type="password" required class="input mono" autocomplete="current-password" placeholder="請輸入密碼" />
                 </div>
                 <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;" ${roleClosed?'disabled':''}>
-                  登入 →
+                  登入（${active.label}） →
                 </button>
               </form>
 
+              ${isStaffPortal ? `
+              <div style="margin-top:14px;text-align:center;">
+                <button type="button" id="goStudentPortalBtn" class="btn btn-ghost btn-sm" style="color:var(--ink-muted);font-size:12.5px;">
+                  ← 切換回學員登入頁（/login）
+                </button>
+              </div>` : ''}
+
               <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--border);">
-                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">⚡ 選擇測試身分，立即體驗</div>
+                <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">⚡ 選擇測試身分，立即體驗（${active.label}）</div>
                 <div style="display:grid;gap:7px;">
                   ${quickList.map(acc => `
                     <button type="button" data-qlogin="${acc.code}" class="btn btn-secondary btn-sm" style="justify-content:space-between;width:100%;">
@@ -2404,7 +2562,13 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
           const roleNames = { student: '🎓 學員登入', teacher: '👨‍🏫 教師登入', admin: '🛡️ 管理員登入' };
           if (acc.role !== state.loginTab) {
             state.loginInputId = idRaw; 
-            state.loginError = `此帳號屬於「${roleNames[acc.role]}」身分，請切換至「${roleNames[acc.role]}」分頁登入。`;
+            if (state.portalMode !== 'staff') {
+              state.loginError = '此帳號並非學員帳號，請由教務／教師專屬入口登入。';
+            } else if (acc.role === 'student') {
+              state.loginError = '此帳號為「🎓 學員」身分，請前往學員入口（/login）登入。';
+            } else {
+              state.loginError = `此帳號屬於「${roleNames[acc.role]}」身分，請切換至「${roleNames[acc.role]}」分頁登入。`;
+            }
             return render();
           }
           if (acc.role === 'student' && !state.loginSettings.studentLoginEnabled) {
@@ -2428,13 +2592,28 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
           state.loginError = '';
           state.currentUserCode = acc.code;
           state.actor = acc.role === 'admin' ? 'ADMIN' : acc.role === 'teacher' ? 'TEACHER' : acc.code;
-          state.view = acc.role === 'student' ? 'home' : 'dashboard';
+          if (acc.role === 'student') {
+            const dest = state.intendedRoute || '/myclass';
+            pushRoute(dest, { replace: true });
+            applyRouteFromUrl({ normalize: true });
+          } else {
+            state.view = 'dashboard';
+            navigateState({ replace: true });
+          }
           try {
             sessionStorage.setItem('nmbc_ui_preview_active_session_v1', JSON.stringify({ version, code: acc.code, actor: state.actor, view: state.view }));
           } catch {}
           showToast(`✅ 歡迎登入，${acc.name}！`);
           } catch {authError()}
         };
+        document.getElementById('goStudentPortalBtn')?.addEventListener('click', () => {
+          state.portalMode = 'student';
+          state.loginTab = 'student';
+          state.loginInputId = 'STD-2026-001';
+          state.loginError = '';
+          navigateState();
+          render();
+        });
         document.getElementById('loginForm')?.addEventListener('submit', (e) => {
           e.preventDefault();
           doLogin(document.getElementById('loginIdIn')?.value, document.getElementById('loginPwIn')?.value);
@@ -2453,19 +2632,25 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         ${renderModals()}
       `;
 
-      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'home'; render(); });
-      document.getElementById('jumpTeacherBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'TEACHER'; state.view = 'dashboard'; render(); });
-      document.getElementById('backAdminBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'ADMIN'; state.view = 'dashboard'; render(); });
+      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'home'; navigateState(); render(); });
+      document.getElementById('jumpTeacherBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'TEACHER'; state.view = 'dashboard'; navigateState(); render(); });
+      document.getElementById('backAdminBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'ADMIN'; state.view = 'dashboard'; navigateState(); render(); });
       document.getElementById('openPwBtn')?.addEventListener('click', () => { state.pwModal = true; render(); });
       document.getElementById('logoutBtn')?.addEventListener('click', () => {
+        const wasStaff = state.actor === 'ADMIN' || state.actor === 'TEACHER';
         state.driveTimerOn = false; state.videoPlaying = false;
         saveLearning(); Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'ALL',videoOnly:false}); state.loggedIn = false; state.currentUserCode = ''; state.loginError = '';
+        state.portalMode = wasStaff ? 'staff' : 'student';
+        state.loginTab = wasStaff ? 'admin' : 'student';
+        state.loginInputId = wasStaff ? 'admin@nmbc-lms.edu' : 'STD-2026-001';
+        state.intendedRoute = '/myclass';
         try { sessionStorage.removeItem('nmbc_ui_preview_active_session_v1'); } catch {}
+        navigateState({ replace: true });
         render();
       });
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
       document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; if(b.dataset.pending) Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'PENDING',videoOnly:false});
-        state.view = b.dataset.sview; render(); window.scrollTo(0,0); }));
+        state.view = b.dataset.sview; navigateState(); render(); window.scrollTo(0,0); }));
       document.getElementById('studyExport')?.addEventListener('click', exportStudies);
       document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
       document.getElementById('videoOnly')?.addEventListener('change',e=>{state.videoOnly=e.target.checked;render();document.getElementById('videoOnly')?.focus({preventScroll:true})});
@@ -2494,9 +2679,9 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         state.courseId = Number(b.dataset.openCourse);
         const c = state.courses.find(x => x.id === state.courseId);
         state.lessonId = c.lessons.find(l=>l.id===Number(b.dataset.resume || b.dataset.bookmark))?.id ?? c.lessons[0].id; window.scrollTo(0,0);
-        state.roomTab = 'learn'; state.view = 'classroom'; render();
+        state.roomTab = 'learn'; state.view = 'classroom'; navigateState(); render();
       }));
-      document.getElementById('backDash')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = 'dashboard'; render(); });
+      document.getElementById('backDash')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = 'dashboard'; navigateState(); render(); });
       document.querySelectorAll('[data-rtab]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.roomTab = b.dataset.rtab; render(); }));
       document.querySelectorAll('[data-sel-lesson]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.lessonId = Number(b.dataset.selLesson); state.roomTab = 'learn'; render(); }));
 
