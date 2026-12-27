@@ -1,9 +1,34 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import multer from 'multer';
 import { db } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit, safeParseJson } from '../creditEngine.js';
 import { buildDriveEmbedUrl, extractGoogleDriveFileId, fetchDriveFileMetadata } from '../gdrive.js';
 import { getHlsStatus } from '../hlsEngine.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
+const MATERIALS_DIR = STORAGE_ROOT
+  ? path.join(STORAGE_ROOT, 'uploads', 'materials')
+  : path.join(__dirname, '..', 'uploads', 'materials');
+fs.mkdirSync(MATERIALS_DIR, { recursive: true });
+
+const materialStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, MATERIALS_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').slice(0, 14);
+    const unique = `mat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}${ext}`;
+    cb(null, unique);
+  },
+});
+
+const uploadMaterial = multer({
+  storage: materialStorage,
+  limits: { fileSize: 30 * 1024 * 1024 }, // 30MB max per handout/material
+});
 
 const router = express.Router();
 
@@ -24,6 +49,7 @@ router.get('/', requireAuth, (req, res) => {
         al.name_zh_cn AS target_level_name_zh_cn,
         al.name_en AS target_level_name_en,
         (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) AS lesson_count,
+        (SELECT COUNT(*) FROM course_materials m WHERE m.course_id = c.id) AS material_count,
         (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'ENROLLED') AS enrolled_count,
         (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'PENDING') AS pending_count
       FROM courses c
@@ -177,6 +203,15 @@ router.get('/:id', requireAuth, (req, res) => {
     `)
     .all(courseId, req.user.id);
 
+  const materials = db
+    .prepare(`
+      SELECT id, course_id, category, title, description, file_name, file_size, external_url, created_at
+      FROM course_materials
+      WHERE course_id = ?
+      ORDER BY id ASC
+    `)
+    .all(courseId);
+
   res.json({
     course: {
       ...course,
@@ -188,6 +223,7 @@ router.get('/:id', requireAuth, (req, res) => {
     accessDenied: false,
     enrollment: enrollmentRow || { status: 'ENROLLED' },
     lessons: enrichedLessons,
+    materials,
     progress,
     submissions,
   });
@@ -448,6 +484,119 @@ router.post('/parse-gdrive', requireAuth, requireAdmin, async (req, res) => {
       },
     });
   }
+});
+
+// GET /api/courses/:courseId/materials — list lecture handouts & supplementary materials
+router.get('/:courseId/materials', requireAuth, (req, res) => {
+  const courseId = Number(req.params.courseId);
+  if (req.user.role === 'student') {
+    const en = db
+      .prepare("SELECT id FROM course_enrollments WHERE course_id = ? AND user_id = ? AND status = 'ENROLLED'")
+      .get(courseId, req.user.id);
+    if (!en) return res.status(403).json({ error: '尚未取得本課程修課權限。' });
+  }
+  const materials = db
+    .prepare(`
+      SELECT id, course_id, category, title, description, file_name, file_size, external_url, created_at
+      FROM course_materials
+      WHERE course_id = ?
+      ORDER BY id ASC
+    `)
+    .all(courseId);
+  res.json({ materials });
+});
+
+// POST /api/courses/:courseId/materials — admin uploads handout file and/or adds supplementary link
+router.post('/:courseId/materials', requireAuth, requireAdmin, uploadMaterial.single('file'), (req, res) => {
+  const courseId = Number(req.params.courseId);
+  const course = db.prepare('SELECT id FROM courses WHERE id = ?').get(courseId);
+  if (!course) return res.status(404).json({ error: '找不到此課程。' });
+
+  const b = req.body || {};
+  const category = ['handout', 'supplement', 'link'].includes(b.category) ? b.category : 'handout';
+  const title = String(b.title || '').trim();
+  const description = String(b.description || '').trim();
+  const externalUrl = String(b.external_url || '').trim();
+  const file = req.file;
+
+  if (!title) {
+    if (file?.path) { try { fs.unlinkSync(file.path); } catch {} }
+    return res.status(400).json({ error: '請填寫講義或補充資料標題。' });
+  }
+  if (!file && !externalUrl) {
+    return res.status(400).json({ error: '請上傳檔案或填寫外部／Google Drive 連結（至少擇一）。' });
+  }
+
+  // Normalize original UTF-8 filename from multipart upload
+  let originalName = '';
+  if (file?.originalname) {
+    try {
+      originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+    } catch {
+      originalName = file.originalname;
+    }
+  }
+
+  const info = db
+    .prepare(`
+      INSERT INTO course_materials (course_id, category, title, description, file_name, file_path, file_size, external_url, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      courseId,
+      category,
+      title,
+      description,
+      originalName,
+      file ? file.filename : '',
+      file ? Number(file.size || 0) : 0,
+      externalUrl,
+      req.user.id
+    );
+
+  const created = db
+    .prepare('SELECT id, course_id, category, title, description, file_name, file_size, external_url, created_at FROM course_materials WHERE id = ?')
+    .get(info.lastInsertRowid);
+  res.status(201).json({ material: created });
+});
+
+// GET /api/courses/:courseId/materials/:materialId/download — authorized file download
+router.get('/:courseId/materials/:materialId/download', requireAuth, (req, res) => {
+  const courseId = Number(req.params.courseId);
+  const materialId = Number(req.params.materialId);
+  if (req.user.role === 'student') {
+    const en = db
+      .prepare("SELECT id FROM course_enrollments WHERE course_id = ? AND user_id = ? AND status = 'ENROLLED'")
+      .get(courseId, req.user.id);
+    if (!en) return res.status(403).json({ error: '尚未取得本課程修課權限。' });
+  }
+  const mat = db
+    .prepare('SELECT * FROM course_materials WHERE id = ? AND course_id = ?')
+    .get(materialId, courseId);
+  if (!mat || !mat.file_path) return res.status(404).json({ error: '找不到可下載的講義檔案。' });
+
+  const absPath = path.join(MATERIALS_DIR, path.basename(mat.file_path));
+  if (!fs.existsSync(absPath)) return res.status(404).json({ error: '講義檔案不存在於伺服器磁碟。' });
+
+  const dlName = mat.file_name || path.basename(absPath);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(dlName)}`);
+  res.sendFile(absPath);
+});
+
+// DELETE /api/courses/:courseId/materials/:materialId — admin removes material & disk file
+router.delete('/:courseId/materials/:materialId', requireAuth, requireAdmin, (req, res) => {
+  const courseId = Number(req.params.courseId);
+  const materialId = Number(req.params.materialId);
+  const mat = db
+    .prepare('SELECT * FROM course_materials WHERE id = ? AND course_id = ?')
+    .get(materialId, courseId);
+  if (!mat) return res.status(404).json({ error: '找不到此筆資料。' });
+  if (mat.file_path) {
+    const absPath = path.join(MATERIALS_DIR, path.basename(mat.file_path));
+    try { if (fs.existsSync(absPath)) fs.unlinkSync(absPath); } catch {}
+  }
+  db.prepare('DELETE FROM course_materials WHERE id = ? AND course_id = ?').run(materialId, courseId);
+  res.json({ ok: true });
 });
 
 export default router;

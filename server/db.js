@@ -182,12 +182,27 @@ export function initDatabase() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS course_materials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+      category TEXT NOT NULL DEFAULT 'handout' CHECK(category IN ('handout', 'supplement', 'link')),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      file_name TEXT NOT NULL DEFAULT '',
+      file_path TEXT NOT NULL DEFAULT '',
+      file_size INTEGER NOT NULL DEFAULT 0,
+      external_url TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_lesson_progress_user ON lesson_progress(user_id);
     CREATE INDEX IF NOT EXISTS idx_study_logs_user ON study_logs(user_id, recorded_at);
     CREATE INDEX IF NOT EXISTS idx_submissions_course_user ON assignment_submissions(course_id, user_id);
     CREATE INDEX IF NOT EXISTS idx_credits_user ON course_credits(user_id);
     CREATE INDEX IF NOT EXISTS idx_enrollments_user ON course_enrollments(user_id, status);
     CREATE INDEX IF NOT EXISTS idx_enrollments_course ON course_enrollments(course_id, status);
+    CREATE INDEX IF NOT EXISTS idx_materials_course ON course_materials(course_id);
   `);
 
   runSafeMigrations();
@@ -202,6 +217,39 @@ export function initDatabase() {
   ensureOfficialNmbcCurriculum();
   ensureInitialEnrollments();
   ensureTeacherAccount();
+  ensureInitialCourseMaterials();
+}
+
+function ensureInitialCourseMaterials() {
+  const cor = db.prepare("SELECT id FROM courses WHERE code = 'COR-101'").get();
+  if (!cor) return;
+  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM course_materials WHERE course_id = ?').get(cor.id).cnt;
+  if (existingCount > 0) return;
+
+  const insertMat = db.prepare(`
+    INSERT INTO course_materials (course_id, category, title, description, file_name, file_path, file_size, external_url)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  insertMat.run(
+    cor.id,
+    'handout',
+    '哥林多前書 (一) 課程講義與結構大綱',
+    '涵蓋第一至第三堂課核心經文整理、教會背景與課堂重點筆記（教務後台可隨時替換為 PDF／Word 講義檔）。',
+    '',
+    '',
+    0,
+    'https://drive.google.com/drive/folders/1S7IRhCClDBXbfnB2z99r-4SsEF8Qaom8'
+  );
+  insertMat.run(
+    cor.id,
+    'supplement',
+    '小組討論與職場應用補充題綱',
+    '課後省思與作業撰寫參考指南，協助將哥林多前書教會運作原則落實於職場與服事。',
+    '',
+    '',
+    0,
+    'https://drive.google.com/drive/folders/1S7IRhCClDBXbfnB2z99r-4SsEF8Qaom8'
+  );
 }
 
 function ensureOfficialNmbcCurriculum() {

@@ -14,6 +14,7 @@ import { apiFetch } from '../utils/api.js';
 import { formatDuration } from '../utils/timezone.js';
 import VideoPlayer from '../components/VideoPlayer.jsx';
 import ReadingPanel from '../components/ReadingPanel.jsx';
+import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 import AssignmentPanel from '../components/AssignmentPanel.jsx';
 
 export default function CourseRoom({ courseId, user, onBack }) {
@@ -281,6 +282,13 @@ export default function CourseRoom({ courseId, user, onBack }) {
                 lesson={activeLesson}
                 onProgressSynced={handleProgressSynced}
                 isActive={activeLesson.video_source_type === 'none' ? true : videoPlaying}
+              />
+
+              <CourseMaterialsPanel
+                courseId={course.id}
+                materials={data.materials || []}
+                canManage={user?.role === 'admin'}
+                onChanged={() => loadCourse(true)}
               />
             </div>
           ) : (

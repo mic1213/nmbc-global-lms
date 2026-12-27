@@ -31,6 +31,7 @@ import {
   getCountryName,
 } from '../utils/timezone.js';
 import LoginSettingsPanel from '../components/LoginSettingsPanel.jsx';
+import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 
 const TRACK_LABELS = { BACH: '學士生', MAST: '碩士生', AUD: '旁聽生' };
 
@@ -63,6 +64,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [courseDetailMap, setCourseDetailMap] = useState({});
   const [gradingTarget, setGradingTarget] = useState(null);
   const [transcodingId, setTranscodingId] = useState(null);
+  const [materialsModal, setMaterialsModal] = useState(null); // { course, materials }
   const [bindDriveModal, setBindDriveModal] = useState(null);
   const [studentRosterModal, setStudentRosterModal] = useState(null); // { student, custom_required_credits, credit_adjustment, credit_adjustment_note, items }
   const [attendanceModal, setAttendanceModal] = useState(null); // { course, lessons, rows }
@@ -963,6 +965,16 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                     >
                       <Lock size={14} /> 控制修課對象
                     </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={async () => {
+                        const res = await apiFetch(`/api/courses/${course.id}/materials`);
+                        setMaterialsModal({ course, materials: res.materials || [] });
+                      }}
+                    >
+                      📚 講義與補充資料 ({course.material_count || 0})
+                    </button>
                     {onPreviewCourse && (
                       <button type="button" className="btn btn-emerald btn-sm" onClick={() => onPreviewCourse(course.id)}>
                         <Eye size={14} /> 試看播放影片
@@ -1836,6 +1848,36 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Lecture Handouts & Supplementary Materials */}
+      {materialsModal && (
+        <div className="modal-backdrop" onClick={() => setMaterialsModal(null)}>
+          <div className="modal-panel" style={{ maxWidth: 740 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>📚 講義下載與補充資料：{materialsModal.course.code} · {pickField(materialsModal.course, 'title')}</h3>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  學員進入課堂教室後，可於影片與精讀教材下方直接下載講義或開啟補充資料連結。
+                </div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMaterialsModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <CourseMaterialsPanel
+              courseId={materialsModal.course.id}
+              materials={materialsModal.materials}
+              canManage
+              compact
+              onChanged={async () => {
+                const res = await apiFetch(`/api/courses/${materialsModal.course.id}/materials`);
+                setMaterialsModal((prev) => (prev ? { ...prev, materials: res.materials || [] } : null));
+                await loadAll();
+              }}
+            />
           </div>
         </div>
       )}

@@ -369,6 +369,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       rosterModal: null,
       attendanceModal: null,
       videoModal: null,
+      materialsModal: null,
       gradeModal: null,
       pwModal: false,
       resetPwModal: null,
@@ -1441,6 +1442,60 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       `;
     }
 
+    const MATERIALS_KEY = 'nmbc_ui_preview_course_materials_v1';
+    const DEFAULT_MATERIALS = {
+      15: [
+        {
+          id: 'mat-cor-1',
+          category: 'handout',
+          title: '哥林多前書 (一) 課程講義與教會運作結構大綱',
+          desc: '涵蓋第一至第三堂課核心經文整理、背景年表與課堂重點筆記。',
+          fileName: 'COR-101_哥林多前書課程講義大綱.txt',
+          contentText: 'NMBC 職場聖經學院 — 哥林多前書 (一) 課程講義\n====================================\n單元一：從哥林多前書看教會運作 (一) 1\n- 哥林多教會的歷史與文化背景\n- 基督裡的合一與福音根基（林前 1–4 章）\n\n單元二：從哥林多前書看教會運作 (一) 2\n- 屬靈權柄、教會秩序與同工配搭原則\n- 聖潔見證與職場界線\n\n單元三：從哥林多前書看教會運作 (一) 3\n- 屬靈恩賜的認識與正確運作（林前 12–14 章）\n- 愛為最高準則與職場影響力實踐\n',
+          url: '',
+          sizeLabel: '講義文件',
+        },
+        {
+          id: 'mat-cor-2',
+          category: 'supplement',
+          title: '小組討論與職場應用思考題綱',
+          desc: '課後自我省思問題與作業撰寫指引，幫助連結聖經真理與個人職場處境。',
+          fileName: 'COR-101_小組討論與作業思考題綱.txt',
+          contentText: 'NMBC 職場聖經學院 — 哥林多前書 (一) 補充思考題綱\n========================================\n1. 在你的職場或教會團隊中，最容易造成分裂的原因是什麼？林前 1–3 章帶來哪些具體提醒？\n2. 如何在尊重團隊秩序的前提下，發揮神所賜的恩賜服事周圍的人？\n3. 請舉出一個近期職場實例，說明如何以「愛與建造」作為決策準則。\n',
+          url: '',
+          sizeLabel: '補充教材',
+        },
+        {
+          id: 'mat-cor-3',
+          category: 'link',
+          title: '哥林多前書延伸查經參考資源（Google Drive 雲端資料夾）',
+          desc: '教務處整理之補充圖表、參考書目與原文詞彙對照表。',
+          fileName: '',
+          contentText: '',
+          url: 'https://drive.google.com/drive/folders/1S7IRhCClDBXbfnB2z99r-4SsEF8Qaom8',
+          sizeLabel: '雲端資源',
+        },
+      ],
+    };
+    let courseMaterialsStore = (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(MATERIALS_KEY) || 'null');
+        if (saved && typeof saved === 'object') return saved;
+      } catch {}
+      return JSON.parse(JSON.stringify(DEFAULT_MATERIALS));
+    })();
+    function persistMaterials() {
+      try { localStorage.setItem(MATERIALS_KEY, JSON.stringify(courseMaterialsStore)); } catch {}
+    }
+    function getCourseMaterials(cid) {
+      return Array.isArray(courseMaterialsStore[cid]) ? courseMaterialsStore[cid] : [];
+    }
+    function materialCatMeta(cat) {
+      if (cat === 'supplement') return { badge: 'badge-gold', label: '📎 補充資料' };
+      if (cat === 'link') return { badge: 'badge-emerald', label: '🔗 延伸閱讀' };
+      return { badge: 'badge-navy', label: '📘 課程講義' };
+    }
+
     function renderClassroom() {
       const stuCode = state.actor === 'ADMIN' ? 'STD-2026-001' : state.actor;
       const stu = state.students.find(s => s.code === stuCode);
@@ -1451,6 +1506,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       const cs = getCS(stuCode, course.id);
       const coursePct = getCoursePct(stuCode, course);
       const wmText = `${stu.name} | ${stu.code} | ${pick(tr)} | ${new Date().toISOString().slice(0,10)}`;
+      const materials = getCourseMaterials(course.id);
 
       return `
         <div class="container" style="padding-top:22px;padding-bottom:48px;">
@@ -1554,6 +1610,48 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                     <span id="readingStatusBadge" class="badge ${(lesson.gdriveId && !state.forceDemoVideo ? state.driveTimerOn : state.videoPlaying) ? 'badge-emerald' : 'badge-neutral'} mono">${(lesson.gdriveId && !state.forceDemoVideo ? state.driveTimerOn : state.videoPlaying) ? '● 播放計時中・累計：' : '⏸ 影片暫停・計時已停止（累計：'}<span id="readingClockEl">${Math.floor(lp.read/60)}m ${lp.read%60}s</span>${(lesson.gdriveId && !state.forceDemoVideo ? state.driveTimerOn : state.videoPlaying) ? '' : '）'}</span>
                   </div>
                   <p style="font-size:14.5px;line-height:1.8;">${lesson.reading}</p>
+                </div>
+
+                <div class="card card-pad" style="margin-top:16px;">
+                  <div class="flex-between" style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+                    <div>
+                      <h3 style="font-size:16px;color:var(--navy);">📥 講義下載與補充資料</h3>
+                      <div style="font-size:12.5px;color:var(--ink-muted);margin-top:2px;">下載本課程授課講義、簡報 PDF、小組討論題綱與延伸閱讀資料</div>
+                    </div>
+                    <div class="flex-gap">
+                      <span class="badge badge-neutral mono">共 ${materials.length} 份資料</span>
+                      ${state.actor === 'ADMIN' ? `<button type="button" data-open-materials="${course.id}" class="btn btn-primary btn-sm">➕ 管理本課講義</button>` : ''}
+                    </div>
+                  </div>
+                  ${materials.length === 0 ? `
+                    <div style="padding:20px 14px;text-align:center;color:var(--ink-muted);font-size:13.5px;background:var(--bg-inset);border-radius:10px;">
+                      📂 本課程目前尚無上傳之講義或補充資料；教務處或授課教師上架後將自動顯示於此。
+                    </div>
+                  ` : `
+                    <div style="display:flex;flex-direction:column;gap:10px;">
+                      ${materials.map(m => {
+                        const cm = materialCatMeta(m.category);
+                        const hasFile = Boolean(m.fileDataUrl || m.contentText);
+                        return `
+                          <div style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-inset);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                            <div style="flex:1;min-width:220px;">
+                              <div class="flex-gap" style="margin-bottom:4px;flex-wrap:wrap;">
+                                <span class="badge ${cm.badge}">${cm.label}</span>
+                                <strong style="font-size:14.5px;color:var(--navy);">${m.title}</strong>
+                                ${m.sizeLabel ? `<span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${m.sizeLabel}</span>` : ''}
+                              </div>
+                              ${m.desc ? `<div style="font-size:13px;color:var(--ink-secondary);line-height:1.55;">${m.desc}</div>` : ''}
+                              ${m.fileName ? `<div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:4px;">📄 ${m.fileName}</div>` : ''}
+                            </div>
+                            <div class="flex-gap">
+                              ${hasFile ? `<button type="button" data-dl-mat="${course.id}:${m.id}" class="btn btn-primary btn-sm">⬇️ 下載講義</button>` : ''}
+                              ${m.url ? `<a href="${m.url}" target="_blank" rel="noreferrer" class="btn ${hasFile ? 'btn-secondary' : 'btn-emerald'} btn-sm">🔗 開啟連結</a>` : ''}
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  `}
                 </div>
               ` : `
                 <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px;">
@@ -1945,6 +2043,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
               ${state.courses.map(c => {
                 const enCnt = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
                 const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
+                const matCnt = getCourseMaterials(c.id).length;
                 return `
                   <div class="card card-pad" style="padding:14px 18px;">
                     <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
@@ -1957,11 +2056,12 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                           <span class="badge ${c.allowSelfApply?'badge-emerald':'badge-crimson'}">${c.allowSelfApply?'開放大廳申請':'僅限後台指派'}</span>
                         </div>
                         <h4 class="serif" style="font-size:17px;color:var(--navy);">${pick(c)}</h4>
-                        <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">${c.instructor} · ${c.lessons.length} 單元 · 已核准修課 ${enCnt} 人</div>
+                        <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">${c.instructor} · ${c.lessons.length} 單元 · 講義資料 ${matCnt} 份 · 已核准修課 ${enCnt} 人</div>
                       </div>
                       <div class="flex-gap" style="flex-wrap:wrap;">
                         <button data-open-attendance="${c.id}" class="btn btn-primary btn-sm">🏫 實體面授勾選</button>
                         <button data-open-videos="${c.id}" class="btn btn-secondary btn-sm">🎬 綁定 Drive 影片</button>
+                        <button data-open-materials="${c.id}" class="btn btn-secondary btn-sm">📚 講義與補充資料 (${matCnt})</button>
                         <button data-edit-access="${c.id}" class="btn btn-secondary btn-sm">🔐 控制修課對象</button>
                         <button data-open-course="${c.id}" class="btn btn-emerald btn-sm">▶ ${hasRealVideo ? '試看播放影片' : '開啟教室'}</button>
                       </div>
@@ -2417,6 +2517,82 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                     </div>
                   </div>
                   ${pct >= c.reqPct ? `<div style="margin-top:10px;font-size:12px;color:var(--emerald);font-weight:600;">🎓 該生上課進度已達 ${c.reqPct}% 門檻，核准通過後將立即自動核發 ${getEffectiveCourseCredits(s.code, c)} 學分。</div>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+      if (state.materialsModal) {
+        const c = state.courses.find(x => x.id === state.materialsModal);
+        if (c) {
+          const list = getCourseMaterials(c.id);
+          html += `
+            <div class="modal-backdrop" id="modalBg">
+              <div class="modal-panel" style="max-width:720px;" onclick="event.stopPropagation()">
+                <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                  <div>
+                    <h3>📚 講義下載與補充資料管理：${c.code} · ${c.tw}</h3>
+                    <div style="font-size:12.5px;color:var(--ink-muted);">學員進入課堂教室後，可於影片與精讀教材下方直接下載講義或開啟補充資料連結。</div>
+                  </div>
+                  <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+                </div>
+
+                <div style="margin-bottom:16px;">
+                  <div style="font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:8px;">已上架講義與補充資料（${list.length} 份）</div>
+                  ${list.length === 0 ? `<div style="padding:14px;border-radius:8px;background:var(--bg-inset);color:var(--ink-muted);font-size:13px;">尚無講義或補充資料，請於下方新增。</div>` : `
+                    <div style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;">
+                      ${list.map(m => {
+                        const cm = materialCatMeta(m.category);
+                        return `
+                          <div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-inset);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                            <div style="flex:1;min-width:200px;">
+                              <div class="flex-gap" style="flex-wrap:wrap;">
+                                <span class="badge ${cm.badge}">${cm.label}</span>
+                                <strong style="font-size:13.5px;">${m.title}</strong>
+                              </div>
+                              <div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">${m.fileName ? `📄 ${m.fileName}` : ''}${m.fileName && m.url ? ' · ' : ''}${m.url ? `🔗 ${m.url}` : ''}</div>
+                            </div>
+                            <button type="button" data-del-mat="${c.id}:${m.id}" class="btn btn-danger btn-sm">🗑️ 移除</button>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  `}
+                </div>
+
+                <div style="padding:14px;border-radius:10px;background:var(--bg-inset);border:1px solid var(--border);">
+                  <div style="font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:10px;">➕ 新增講義檔案或補充資料連結</div>
+                  <div class="form-grid" style="gap:10px;">
+                    <div class="form-field">
+                      <label class="form-label">資料類型</label>
+                      <select id="matCatIn" class="select">
+                        <option value="handout">📘 課程講義（PDF / Word / PPT）</option>
+                        <option value="supplement">📎 補充資料 / 小組題綱</option>
+                        <option value="link">🔗 延伸閱讀 / Google Drive 連結</option>
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">資料標題 *</label>
+                      <input id="matTitleIn" type="text" class="input" placeholder="例如：第一講課堂投影片講義 PDF" />
+                    </div>
+                    <div class="form-field full">
+                      <label class="form-label">簡短說明（選填）</label>
+                      <input id="matDescIn" type="text" class="input" placeholder="例如：含經文架構圖表與課後複習重點" />
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">上傳檔案（PDF / Word / PPT / 圖片）</label>
+                      <input id="matFileIn" type="file" class="input" />
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label">或貼上 Google Drive / 外部連結</label>
+                      <input id="matUrlIn" type="url" class="input mono" placeholder="https://drive.google.com/..." />
+                    </div>
+                  </div>
+                  <div class="flex-gap" style="justify-content:flex-end;margin-top:12px;">
+                    <button id="cancelModal" class="btn btn-secondary">關閉</button>
+                    <button id="addMaterialBtn" class="btn btn-primary">➕ 上架此份資料</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2986,6 +3162,75 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         showToast('✅ 已更新課程影片來源！點選「▶ 試看播放影片」即可立即預覽。');
       });
 
+      // Course handouts & supplementary materials handlers (classroom download + admin upload/manage)
+      document.querySelectorAll('[data-open-materials]').forEach(b => b.addEventListener('click', () => {
+        state.materialsModal = Number(b.dataset.openMaterials); render();
+      }));
+      document.querySelectorAll('[data-dl-mat]').forEach(b => b.addEventListener('click', () => {
+        const [cidStr, mid] = b.dataset.dlMat.split(':');
+        const item = getCourseMaterials(Number(cidStr)).find(m => m.id === mid);
+        if (!item) return;
+        const a = document.createElement('a');
+        if (item.fileDataUrl) {
+          a.href = item.fileDataUrl;
+          a.download = item.fileName || (item.title + '.pdf');
+          document.body.appendChild(a); a.click(); a.remove();
+        } else if (item.contentText) {
+          const blob = new Blob([item.contentText], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          a.href = url;
+          a.download = item.fileName || (item.title + '.txt');
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        showToast(`⬇️ 已開始下載「${item.fileName || item.title}」`);
+      }));
+      document.querySelectorAll('[data-del-mat]').forEach(b => b.addEventListener('click', () => {
+        const [cidStr, mid] = b.dataset.delMat.split(':');
+        const cid = Number(cidStr);
+        courseMaterialsStore[cid] = getCourseMaterials(cid).filter(m => m.id !== mid);
+        persistMaterials();
+        showToast('🗑️ 已移除該份講義／補充資料。');
+      }));
+      document.getElementById('addMaterialBtn')?.addEventListener('click', () => {
+        const cid = state.materialsModal;
+        if (!cid) return;
+        const category = document.getElementById('matCatIn')?.value || 'handout';
+        const title = String(document.getElementById('matTitleIn')?.value || '').trim();
+        const desc = String(document.getElementById('matDescIn')?.value || '').trim();
+        const url = String(document.getElementById('matUrlIn')?.value || '').trim();
+        const file = document.getElementById('matFileIn')?.files?.[0] || null;
+        if (!title) return showToast('⚠️ 請填寫資料標題。');
+        if (!file && !url) return showToast('⚠️ 請上傳檔案或填寫 Google Drive／外部連結（至少擇一）。');
+        const commitItem = (fileName, fileDataUrl, sizeLabel) => {
+          const list = [...getCourseMaterials(cid)];
+          list.push({
+            id: 'mat-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            category,
+            title,
+            desc,
+            fileName: fileName || '',
+            fileDataUrl: fileDataUrl || '',
+            contentText: '',
+            url,
+            sizeLabel: sizeLabel || (url ? '外部連結' : '講義檔案'),
+          });
+          courseMaterialsStore[cid] = list;
+          persistMaterials();
+          showToast(`✅ 已上架講義／補充資料：「${title}」`);
+        };
+        if (file) {
+          const kb = Math.max(1, Math.round(file.size / 1024));
+          const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+          const reader = new FileReader();
+          reader.onload = () => commitItem(file.name, String(reader.result || ''), sizeLabel);
+          reader.onerror = () => commitItem(file.name, '', sizeLabel);
+          reader.readAsDataURL(file);
+        } else {
+          commitItem('', '', '外部連結');
+        }
+      });
+
       // Admin Login Settings & 3-Role Account Management handlers
       document.getElementById('saveLoginSettingsBtn')?.addEventListener('click', () => {
         state.loginSettings.studentLoginEnabled = Boolean(document.getElementById('lsStuOn')?.checked);
@@ -3064,7 +3309,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       });
 
       // Modal close handlers
-      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
+      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.materialsModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
       document.getElementById('closeModal')?.addEventListener('click', closeAll);
       document.getElementById('cancelModal')?.addEventListener('click', closeAll);
       document.getElementById('modalBg')?.addEventListener('click', closeAll);
