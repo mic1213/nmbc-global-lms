@@ -74,6 +74,7 @@ export const DEFAULT_LOGIN_SETTINGS = {
   minPasswordLength: 6,
   sessionDays: 7,
   adminCanSwitchTeacher: true,
+  courseHallEnabled: true,
   loginBannerNote: '本平台採教務處統一建置帳號制（不開放公開註冊）；學員、授課教師與管理員請由對應分頁登入。',
 };
 

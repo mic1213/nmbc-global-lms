@@ -370,6 +370,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       attendanceModal: null,
       videoModal: null,
       materialsModal: null,
+      editCourseModal: null,
       gradeModal: null,
       pwModal: false,
       resetPwModal: null,
@@ -386,6 +387,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         studentLoginEnabled: true,
         teacherLoginEnabled: true,
         studentSingleDevice: true,
+        courseHallEnabled: true,
         minPasswordLength: 6,
         sessionDays: 7,
         adminCanSwitchTeacher: true,
@@ -1165,10 +1167,66 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       `;
     }
 
+    const COURSE_META_KEY = 'nmbc_ui_preview_course_edits_v1';
+    function loadCourseMetaEdits() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(COURSE_META_KEY) || '{}');
+        state.courses.forEach(c => {
+          if (c.showInHall === undefined) c.showInHall = true;
+          const ed = saved[c.id];
+          if (ed && typeof ed === 'object') {
+            if (ed.code !== undefined) c.code = ed.code;
+            if (ed.tw !== undefined) c.tw = ed.tw;
+            if (ed.cn !== undefined) c.cn = ed.cn;
+            if (ed.en !== undefined) c.en = ed.en;
+            if (ed.credits !== undefined) c.credits = Number(ed.credits);
+            if (ed.category !== undefined) c.category = ed.category;
+            if (ed.instructor !== undefined) c.instructor = ed.instructor;
+            if (ed.showInHall !== undefined) c.showInHall = Boolean(ed.showInHall);
+          }
+        });
+      } catch {}
+    }
+    function persistCourseMetaEdits() {
+      try {
+        const out = {};
+        state.courses.forEach(c => {
+          out[c.id] = {
+            code: c.code,
+            tw: c.tw,
+            cn: c.cn,
+            en: c.en,
+            credits: c.credits,
+            category: c.category,
+            instructor: c.instructor,
+            showInHall: c.showInHall !== false,
+          };
+        });
+        localStorage.setItem(COURSE_META_KEY, JSON.stringify(out));
+      } catch {}
+    }
+    loadCourseMetaEdits();
+
     function renderCourseHall() {
       const stu = state.students.find(s => s.code === state.actor);
       const tr = getTrack(stu.track);
+      if (state.loginSettings.courseHallEnabled === false) {
+        return `
+          <div class="container" style="padding-top:32px;padding-bottom:56px;">
+            <section class="card card-pad" style="max-width:640px;margin:0 auto;text-align:center;padding:38px 26px;">
+              <div style="font-size:40px;margin-bottom:10px;">🔒</div>
+              <span class="badge badge-crimson" style="margin-bottom:10px;">課程大廳目前關閉中</span>
+              <h1 class="serif" style="font-size:24px;color:var(--navy);margin-bottom:10px;">目前非開放選課期間</h1>
+              <p style="font-size:14px;color:var(--ink-secondary);line-height:1.75;margin-bottom:20px;">
+                教務處目前已暫時關閉「課程大廳」瀏覽與加選功能。您已核准修讀的課程不受影響，請直接前往「我的課程」繼續上課與繳交作業。
+              </p>
+              <button type="button" data-sview="dashboard" class="btn btn-primary">📚 前往我的課程（/myclass）</button>
+            </section>
+          </div>
+        `;
+      }
       const filtered = state.courses.filter(c => {
+        if (c.showInHall === false) return false;
         if(state.videoOnly && !c.lessons.some(l=>l.gdriveId || l.src)) return false;
         const q = state.hallSearch.trim().toLowerCase();
         if (q && !`${c.code} ${c.tw} ${c.en} ${c.instructor} ${c.category}`.toLowerCase().includes(q)) return false;
@@ -2035,31 +2093,47 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
           ` : ''}
 
           ${state.adminTab === 'courses' ? `
-            <div class="notice-emerald" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-              <span>📚 已依《國度生命力職場聖經學院課程學分表》同步全部 <strong>${state.courses.length} 門正式課程</strong>，總計 <strong>${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</strong></span>
-              <span class="mono" style="font-size:12.5px;">🎬 已綁定影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門 ｜ 🎞️ 影片候補 ${state.courses.filter(c=>!c.lessons.some(l=>l.gdriveId || l.src)).length} 門</span>
+            <div class="card card-pad" style="margin-bottom:14px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;background:${state.loginSettings.courseHallEnabled===false?'#fff5f5':'#f3fbf7'};border-color:${state.loginSettings.courseHallEnabled===false?'#fecaca':'#bbf7d0'};">
+              <div>
+                <div class="flex-gap" style="margin-bottom:4px;flex-wrap:wrap;">
+                  <strong style="font-size:15px;color:var(--navy);">🧭 課程大廳（/course-hall）總開關</strong>
+                  <span class="badge ${state.loginSettings.courseHallEnabled===false?'badge-crimson':'badge-emerald'}">
+                    ${state.loginSettings.courseHallEnabled===false ? '🔴 目前已關閉（學員無法進入大廳選課）' : '🟢 目前開放中（學員可瀏覽與申請選課）'}
+                  </span>
+                </div>
+                <div style="font-size:12.5px;color:var(--ink-secondary);">
+                  共 <strong>${state.courses.length} 門課程</strong>（合計 <strong>${state.courses.reduce((s,c)=>s+Number(c.credits||0),0)} 學分</strong>）｜大廳開放 <strong>${state.courses.filter(c=>c.showInHall!==false).length} 門</strong> · 隱藏 <strong>${state.courses.filter(c=>c.showInHall===false).length} 門</strong> ｜ 已綁影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門
+                </div>
+              </div>
+              <button type="button" id="toggleCourseHallBtn" class="btn btn-sm ${state.loginSettings.courseHallEnabled===false?'btn-emerald':'btn-danger'}" style="font-weight:700;">
+                ${state.loginSettings.courseHallEnabled===false ? '✅ 開放課程大廳' : '🚫 關閉課程大廳'}
+              </button>
             </div>
             <div style="display:flex;flex-direction:column;gap:12px;">
               ${state.courses.map(c => {
                 const enCnt = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
                 const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
                 const matCnt = getCourseMaterials(c.id).length;
+                const inHall = c.showInHall !== false;
                 return `
-                  <div class="card card-pad" style="padding:14px 18px;">
+                  <div class="card card-pad" style="padding:14px 18px;${inHall?'':'opacity:0.86;border-style:dashed;'}">
                     <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
                       <div>
                         <div class="flex-gap" style="margin-bottom:6px;flex-wrap:wrap;">
                           <span class="badge badge-navy mono">${c.code}</span>
                           <span class="badge badge-gold">${c.credits} 學分</span>
                           <span class="badge badge-neutral">${c.category}</span>
+                          <span class="badge ${inHall?'badge-emerald':'badge-crimson'}">${inHall ? '🌐 大廳開放' : '🚫 大廳已關閉'}</span>
                           <span class="badge ${hasRealVideo?'badge-emerald':'badge-neutral'}">${hasRealVideo ? '🎬 已綁定 Drive 影片' : '🎞️ 影片候補'}</span>
                           <span class="badge ${c.allowSelfApply?'badge-emerald':'badge-crimson'}">${c.allowSelfApply?'開放大廳申請':'僅限後台指派'}</span>
                         </div>
                         <h4 class="serif" style="font-size:17px;color:var(--navy);">${pick(c)}</h4>
-                        <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">${c.instructor} · ${c.lessons.length} 單元 · 講義資料 ${matCnt} 份 · 已核准修課 ${enCnt} 人</div>
+                        <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">授課老師：<strong>${c.instructor}</strong> · ${c.lessons.length} 單元 · 講義資料 ${matCnt} 份 · 已核准修課 ${enCnt} 人</div>
                       </div>
                       <div class="flex-gap" style="flex-wrap:wrap;">
-                        <button data-open-attendance="${c.id}" class="btn btn-primary btn-sm">🏫 實體面授勾選</button>
+                        <button data-edit-course="${c.id}" class="btn btn-primary btn-sm">✏️ 編輯課程資訊</button>
+                        <button data-toggle-hall="${c.id}" class="btn btn-sm ${inHall?'btn-danger':'btn-emerald'}">${inHall ? '🚫 關閉大廳' : '✅ 開放大廳'}</button>
+                        <button data-open-attendance="${c.id}" class="btn btn-secondary btn-sm">🏫 實體面授勾選</button>
                         <button data-open-videos="${c.id}" class="btn btn-secondary btn-sm">🎬 綁定 Drive 影片</button>
                         <button data-open-materials="${c.id}" class="btn btn-secondary btn-sm">📚 講義與補充資料 (${matCnt})</button>
                         <button data-edit-access="${c.id}" class="btn btn-secondary btn-sm">🔐 控制修課對象</button>
@@ -2517,6 +2591,67 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                     </div>
                   </div>
                   ${pct >= c.reqPct ? `<div style="margin-top:10px;font-size:12px;color:var(--emerald);font-weight:600;">🎓 該生上課進度已達 ${c.reqPct}% 門檻，核准通過後將立即自動核發 ${getEffectiveCourseCredits(s.code, c)} 學分。</div>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+      if (state.editCourseModal) {
+        const c = state.courses.find(x => x.id === state.editCourseModal);
+        if (c) {
+          const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+          const categories = Array.from(new Set(['聖經研究', '聖靈與恩賜', '門徒建造', '國度治理', '神學研究', '實踐神學', '牧會宣教', '實習實踐', ...state.courses.map(x => x.category).filter(Boolean)]));
+          html += `
+            <div class="modal-backdrop" id="modalBg">
+              <div class="modal-panel" style="max-width:600px;" onclick="event.stopPropagation()">
+                <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                  <div>
+                    <h3>✏️ 編輯課程資訊</h3>
+                    <div style="font-size:12.5px;color:var(--ink-muted);">修改課程名稱、課程編號、學分、課程分類、老師名稱與大廳開放狀態</div>
+                  </div>
+                  <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+                </div>
+                <div class="form-grid" style="gap:12px;">
+                  <div class="form-field">
+                    <label class="form-label">課程編號 *</label>
+                    <input id="ecCode" type="text" class="input mono" required value="${esc(c.code)}" placeholder="例如：COR-101" />
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">學分數 *</label>
+                    <input id="ecCredits" type="number" step="0.5" min="0" class="input mono" required value="${esc(c.credits)}" />
+                  </div>
+                  <div class="form-field full">
+                    <label class="form-label">課程名稱（繁體中文）*</label>
+                    <input id="ecTitleTw" type="text" class="input" required value="${esc(c.tw)}" />
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">課程名稱（簡體中文・選填）</label>
+                    <input id="ecTitleCn" type="text" class="input" value="${esc(c.cn)}" />
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">課程名稱（英文・選填）</label>
+                    <input id="ecTitleEn" type="text" class="input" value="${esc(c.en)}" />
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">課程分類 *</label>
+                    <input id="ecCategory" list="nmbcCatList" type="text" class="input" required value="${esc(c.category)}" placeholder="例如：聖經研究" />
+                    <datalist id="nmbcCatList">
+                      ${categories.map(cat => `<option value="${esc(cat)}"></option>`).join('')}
+                    </datalist>
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label">授課老師名稱 *</label>
+                    <input id="ecInstructor" type="text" class="input" required value="${esc(c.instructor)}" placeholder="例如：朱植森院長 / 鍾采靈院長" />
+                  </div>
+                  <label class="form-field full flex-gap" style="cursor:pointer;padding:10px 12px;background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;font-size:13.5px;">
+                    <input id="ecShowInHall" type="checkbox" ${c.showInHall !== false ? 'checked' : ''} />
+                    <span><strong>🌐 於課程大廳（/course-hall）開放顯示此課程</strong>（取消勾選則從課程大廳隱藏）</span>
+                  </label>
+                </div>
+                <div class="flex-gap" style="justify-content:flex-end;margin-top:16px;">
+                  <button id="cancelModal" class="btn btn-secondary">取消</button>
+                  <button id="saveCourseEditBtn" class="btn btn-primary">💾 儲存課程資訊</button>
                 </div>
               </div>
             </div>
@@ -3162,6 +3297,54 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         showToast('✅ 已更新課程影片來源！點選「▶ 試看播放影片」即可立即預覽。');
       });
 
+      // Global & per-course Course Hall open/close toggle + Course Info editing handlers
+      document.getElementById('toggleCourseHallBtn')?.addEventListener('click', () => {
+        const next = state.loginSettings.courseHallEnabled === false ? true : false;
+        state.loginSettings.courseHallEnabled = next;
+        persistAuthStore();
+        showToast(next ? '✅ 已開放「課程大廳（/course-hall）」！學員現在可瀏覽並申請選課。' : '🚫 已關閉「課程大廳（/course-hall）」！（已核准修課的學員仍可於「我的課程」正常上課）');
+      });
+      document.querySelectorAll('[data-toggle-hall]').forEach(b => b.addEventListener('click', () => {
+        const c = state.courses.find(x => x.id === Number(b.dataset.toggleHall));
+        if (!c) return;
+        c.showInHall = c.showInHall === false ? true : false;
+        persistCourseMetaEdits();
+        showToast(c.showInHall ? `✅ 已將「${c.code} · ${c.tw}」於課程大廳開放顯示！` : `🚫 已將「${c.code} · ${c.tw}」從課程大廳關閉隱藏。`);
+      }));
+      document.querySelectorAll('[data-edit-course]').forEach(b => b.addEventListener('click', () => {
+        state.editCourseModal = Number(b.dataset.editCourse);
+        render();
+      }));
+      document.getElementById('saveCourseEditBtn')?.addEventListener('click', () => {
+        const c = state.courses.find(x => x.id === state.editCourseModal);
+        if (!c) return;
+        const code = String(document.getElementById('ecCode')?.value || '').trim().toUpperCase();
+        const tw = String(document.getElementById('ecTitleTw')?.value || '').trim();
+        const cn = String(document.getElementById('ecTitleCn')?.value || '').trim();
+        const en = String(document.getElementById('ecTitleEn')?.value || '').trim();
+        const credits = Number(document.getElementById('ecCredits')?.value);
+        const category = String(document.getElementById('ecCategory')?.value || '').trim();
+        const instructor = String(document.getElementById('ecInstructor')?.value || '').trim();
+        const showInHall = Boolean(document.getElementById('ecShowInHall')?.checked);
+        if (!code || !tw || !category || !instructor || !Number.isFinite(credits) || credits < 0) {
+          return showToast('⚠️ 請完整填寫課程編號、課程名稱、學分、課程分類與授課老師名稱。');
+        }
+        if (state.courses.some(other => other.id !== c.id && other.code.toUpperCase() === code)) {
+          return showToast(`⚠️ 課程編號「${code}」已被其他課程使用，請更換編號。`);
+        }
+        c.code = code;
+        c.tw = tw;
+        c.cn = cn || tw;
+        c.en = en || tw;
+        c.credits = credits;
+        c.category = category;
+        c.instructor = instructor;
+        c.showInHall = showInHall;
+        persistCourseMetaEdits();
+        state.editCourseModal = null;
+        showToast(`✅ 已更新課程資訊：${c.code} · ${c.tw}（${c.credits} 學分 · ${c.category} · ${c.instructor}）`);
+      });
+
       // Course handouts & supplementary materials handlers (classroom download + admin upload/manage)
       document.querySelectorAll('[data-open-materials]').forEach(b => b.addEventListener('click', () => {
         state.materialsModal = Number(b.dataset.openMaterials); render();
@@ -3309,7 +3492,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       });
 
       // Modal close handlers
-      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.materialsModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
+      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.materialsModal = null; state.editCourseModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
       document.getElementById('closeModal')?.addEventListener('click', closeAll);
       document.getElementById('cancelModal')?.addEventListener('click', closeAll);
       document.getElementById('modalBg')?.addEventListener('click', closeAll);

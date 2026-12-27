@@ -776,6 +776,7 @@ router.put('/login-settings', (req, res) => {
     minPasswordLength: Math.max(4, Math.min(20, Number(b.minPasswordLength ?? cur.minPasswordLength) || 6)),
     sessionDays: Math.max(1, Math.min(30, Number(b.sessionDays ?? cur.sessionDays) || 7)),
     adminCanSwitchTeacher: b.adminCanSwitchTeacher !== undefined ? Boolean(b.adminCanSwitchTeacher) : cur.adminCanSwitchTeacher,
+    courseHallEnabled: b.courseHallEnabled !== undefined ? Boolean(b.courseHallEnabled) : (cur.courseHallEnabled !== false),
     loginBannerNote: String(b.loginBannerNote ?? cur.loginBannerNote ?? '').trim(),
   };
 

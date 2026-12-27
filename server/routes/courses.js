@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { db } from '../db.js';
-import { requireAdmin, requireAuth } from '../auth.js';
+import { getLoginSettings, requireAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit, safeParseJson } from '../creditEngine.js';
 import { buildDriveEmbedUrl, extractGoogleDriveFileId, fetchDriveFileMetadata } from '../gdrive.js';
 import { getHlsStatus } from '../hlsEngine.js';
@@ -41,6 +41,8 @@ function parseAllowedCodes(raw) {
 // GET /api/courses — Course Hall & Student Courses with enrollment status & level eligibility
 router.get('/', requireAuth, (req, res) => {
   const isAdmin = req.user.role === 'admin';
+  const loginCfg = getLoginSettings();
+  const courseHallEnabled = loginCfg.courseHallEnabled !== false;
   const rows = db
     .prepare(`
       SELECT c.*,
@@ -54,7 +56,11 @@ router.get('/', requireAuth, (req, res) => {
         (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'PENDING') AS pending_count
       FROM courses c
       LEFT JOIN academic_levels al ON c.target_level_id = al.id
-      ${isAdmin ? '' : 'WHERE c.is_published = 1'}
+      ${
+        isAdmin
+          ? ''
+          : `WHERE c.is_published = 1 OR EXISTS (SELECT 1 FROM course_enrollments ce WHERE ce.course_id = c.id AND ce.user_id = ${Number(req.user.id)} AND ce.status = 'ENROLLED')`
+      }
       ORDER BY CASE WHEN c.code = 'COR-101' THEN 0 ELSE 1 END, c.id ASC
     `)
     .all();
@@ -98,7 +104,7 @@ router.get('/', requireAuth, (req, res) => {
     };
   });
 
-  res.json({ courses: enriched });
+  res.json({ courses: enriched, courseHallEnabled });
 });
 
 // GET /api/courses/:id — course detail; enforces ENROLLED status for students
@@ -117,7 +123,7 @@ router.get('/:id', requireAuth, (req, res) => {
     `)
     .get(courseId);
 
-  if (!course || (!course.is_published && req.user.role !== 'admin')) {
+  if (!course) {
     return res.status(404).json({ error: 'Course not found' });
   }
 
@@ -128,6 +134,9 @@ router.get('/:id', requireAuth, (req, res) => {
       : null;
 
   const isEnrolled = req.user.role === 'admin' || enrollmentRow?.status === 'ENROLLED';
+  if (!course.is_published && !isEnrolled) {
+    return res.status(404).json({ error: '此課程目前已從課程大廳下架關閉。' });
+  }
   const lessons = db
     .prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC')
     .all(courseId);
@@ -233,6 +242,9 @@ router.get('/:id', requireAuth, (req, res) => {
 router.post('/:id/apply', requireAuth, (req, res) => {
   if (req.user.role !== 'student') {
     return res.status(400).json({ error: 'Only student accounts can submit course applications.' });
+  }
+  if (getLoginSettings().courseHallEnabled === false) {
+    return res.status(403).json({ error: '教務處目前已關閉課程大廳選課，請靜候下次選課開放通知。' });
   }
   const courseId = Number(req.params.id);
   const course = db.prepare('SELECT * FROM courses WHERE id = ? AND is_published = 1').get(courseId);
@@ -347,41 +359,54 @@ router.patch('/:id', requireAuth, requireAdmin, (req, res) => {
       ? JSON.stringify(parseAllowedCodes(b.allowed_level_codes))
       : existing.allowed_level_codes;
 
-  db.prepare(`
-    UPDATE courses SET
-      code = ?, title_zh_tw = ?, title_zh_cn = ?, title_en = ?,
-      description_zh_tw = ?, description_zh_cn = ?, description_en = ?,
-      instructor_name = ?, category = ?, credits = ?, target_level_id = ?,
-      allowed_level_codes = ?, allow_self_apply = ?, cover_image = ?,
-      required_watch_percent = ?, assignment_required = ?, assignment_title = ?,
-      assignment_prompt = ?, assignment_due_at = ?, is_published = ?
-    WHERE id = ?
-  `).run(
-    b.code ? String(b.code).trim().toUpperCase() : existing.code,
-    b.title_zh_tw ?? existing.title_zh_tw,
-    b.title_zh_cn ?? existing.title_zh_cn,
-    b.title_en ?? existing.title_en,
-    b.description_zh_tw ?? existing.description_zh_tw,
-    b.description_zh_cn ?? existing.description_zh_cn,
-    b.description_en ?? existing.description_en,
-    b.instructor_name ?? existing.instructor_name,
-    b.category ?? existing.category,
-    b.credits !== undefined ? Number(b.credits) : existing.credits,
-    b.target_level_id !== undefined ? (b.target_level_id ? Number(b.target_level_id) : null) : existing.target_level_id,
-    nextAllowed,
-    b.allow_self_apply !== undefined ? (b.allow_self_apply ? 1 : 0) : existing.allow_self_apply,
-    b.cover_image ?? existing.cover_image,
-    b.required_watch_percent !== undefined ? Number(b.required_watch_percent) : existing.required_watch_percent,
-    b.assignment_required !== undefined ? (b.assignment_required ? 1 : 0) : existing.assignment_required,
-    b.assignment_title ?? existing.assignment_title,
-    b.assignment_prompt ?? existing.assignment_prompt,
-    b.assignment_due_at ?? existing.assignment_due_at,
-    b.is_published !== undefined ? (b.is_published ? 1 : 0) : existing.is_published,
-    courseId
-  );
+  try {
+    db.prepare(`
+      UPDATE courses SET
+        code = ?, title_zh_tw = ?, title_zh_cn = ?, title_en = ?,
+        description_zh_tw = ?, description_zh_cn = ?, description_en = ?,
+        instructor_name = ?, category = ?, credits = ?, target_level_id = ?,
+        allowed_level_codes = ?, allow_self_apply = ?, cover_image = ?,
+        required_watch_percent = ?, assignment_required = ?, assignment_title = ?,
+        assignment_prompt = ?, assignment_due_at = ?, is_published = ?
+      WHERE id = ?
+    `).run(
+      b.code !== undefined ? String(b.code).trim().toUpperCase() || existing.code : existing.code,
+      b.title_zh_tw !== undefined ? String(b.title_zh_tw).trim() || existing.title_zh_tw : existing.title_zh_tw,
+      b.title_zh_cn !== undefined ? String(b.title_zh_cn).trim() || existing.title_zh_cn : existing.title_zh_cn,
+      b.title_en !== undefined ? String(b.title_en).trim() || existing.title_en : existing.title_en,
+      b.description_zh_tw ?? existing.description_zh_tw,
+      b.description_zh_cn ?? existing.description_zh_cn,
+      b.description_en ?? existing.description_en,
+      b.instructor_name !== undefined ? String(b.instructor_name).trim() || existing.instructor_name : existing.instructor_name,
+      b.category !== undefined ? String(b.category).trim() || existing.category : existing.category,
+      b.credits !== undefined ? Math.max(0, Number(b.credits)) : existing.credits,
+      b.target_level_id !== undefined ? (b.target_level_id ? Number(b.target_level_id) : null) : existing.target_level_id,
+      nextAllowed,
+      b.allow_self_apply !== undefined ? (b.allow_self_apply ? 1 : 0) : existing.allow_self_apply,
+      b.cover_image ?? existing.cover_image,
+      b.required_watch_percent !== undefined ? Number(b.required_watch_percent) : existing.required_watch_percent,
+      b.assignment_required !== undefined ? (b.assignment_required ? 1 : 0) : existing.assignment_required,
+      b.assignment_title ?? existing.assignment_title,
+      b.assignment_prompt ?? existing.assignment_prompt,
+      b.assignment_due_at ?? existing.assignment_due_at,
+      b.is_published !== undefined ? (b.is_published ? 1 : 0) : existing.is_published,
+      courseId
+    );
+  } catch (err) {
+    return res.status(400).json({
+      error: err.message?.includes('UNIQUE') ? '此課程編號已被其他課程使用，請更換其他編號。' : err.message,
+    });
+  }
 
   const updated = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
-  res.json({ course: { ...updated, allowed_level_codes: parseAllowedCodes(updated.allowed_level_codes) } });
+  res.json({
+    course: {
+      ...updated,
+      allowed_level_codes: parseAllowedCodes(updated.allowed_level_codes),
+      allow_self_apply: Boolean(updated.allow_self_apply),
+      is_published: Boolean(updated.is_published),
+    },
+  });
 });
 
 // POST /api/courses/:id/lessons — admin add lesson

@@ -25,6 +25,7 @@ const TRACK_LABELS = {
 export default function CourseHall({ user, onOpenCourse }) {
   const { lang, pickField } = useI18n();
   const [courses, setCourses] = useState([]);
+  const [courseHallEnabled, setCourseHallEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [trackFilter, setTrackFilter] = useState('ALL');
@@ -39,6 +40,7 @@ export default function CourseHall({ user, onOpenCourse }) {
     try {
       const res = await apiFetch('/api/courses');
       setCourses(res.courses || []);
+      setCourseHallEnabled(res.courseHallEnabled !== false);
     } finally {
       setLoading(false);
     }
@@ -83,6 +85,7 @@ export default function CourseHall({ user, onOpenCourse }) {
   const trackLabel = (code) => TRACK_LABELS[code]?.[lang] || TRACK_LABELS[code]?.['zh-TW'] || code;
 
   const filtered = courses.filter((c) => {
+    if (c.is_published === false) return false;
     const q = search.trim().toLowerCase();
     if (q) {
       const hay = `${c.code} ${c.title_zh_tw} ${c.title_zh_cn} ${c.title_en} ${c.instructor_name} ${c.category || ''}`.toLowerCase();
@@ -100,6 +103,21 @@ export default function CourseHall({ user, onOpenCourse }) {
 
   const userTrackName =
     lang === 'en' ? user?.level_name_en : lang === 'zh-CN' ? user?.level_name_zh_cn : user?.level_name_zh_tw;
+
+  if (!loading && !courseHallEnabled) {
+    return (
+      <div className="container main-content">
+        <section className="card card-pad" style={{ maxWidth: 640, margin: '24px auto', textAlign: 'center', padding: '40px 28px' }}>
+          <div style={{ fontSize: 40, marginBottom: 10 }}>🔒</div>
+          <span className="badge badge-crimson" style={{ marginBottom: 10 }}>課程大廳目前關閉中</span>
+          <h1 className="section-title" style={{ marginBottom: 10 }}>目前非開放選課期間</h1>
+          <p className="section-subtitle" style={{ margin: '0 auto', maxWidth: 480, lineHeight: 1.75 }}>
+            教務處目前已暫時關閉「課程大廳」瀏覽與加選功能。您已核准修讀的課程不受影響，請直接前往「我的課程」繼續上課與繳交作業。
+          </p>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="container main-content">

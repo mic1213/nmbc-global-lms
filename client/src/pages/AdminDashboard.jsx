@@ -65,6 +65,8 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [gradingTarget, setGradingTarget] = useState(null);
   const [transcodingId, setTranscodingId] = useState(null);
   const [materialsModal, setMaterialsModal] = useState(null); // { course, materials }
+  const [editCourseModal, setEditCourseModal] = useState(null);
+  const [courseHallEnabled, setCourseHallEnabled] = useState(true);
   const [bindDriveModal, setBindDriveModal] = useState(null);
   const [studentRosterModal, setStudentRosterModal] = useState(null); // { student, custom_required_credits, credit_adjustment, credit_adjustment_note, items }
   const [attendanceModal, setAttendanceModal] = useState(null); // { course, lessons, rows }
@@ -121,6 +123,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     setStudents(st.students || []);
     setLevels(lv.levels || []);
     setCourses(cr.courses || []);
+    setCourseHallEnabled(cr.courseHallEnabled !== false);
     setSubmissions(sub.submissions || []);
     setEnrollments(enr.enrollments || []);
     if (!assignForm.courseId && cr.courses?.length) {
@@ -130,6 +133,59 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
         userId: st.students?.[0]?.id ? String(st.students[0].id) : '',
         levelId: lv.levels?.[0]?.id ? String(lv.levels[0].id) : '',
       }));
+    }
+  };
+
+  const handleToggleGlobalCourseHall = async () => {
+    const next = !courseHallEnabled;
+    try {
+      await apiFetch('/api/admin/login-settings', {
+        method: 'PUT',
+        body: { courseHallEnabled: next },
+      });
+      setCourseHallEnabled(next);
+      showToast(next ? '✅ 已開放「課程大廳（/course-hall）」！學員現在可瀏覽並申請選課。' : '🚫 已關閉「課程大廳（/course-hall）」！（已核准修課學員仍可於「我的課程」正常上課）');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleToggleCourseInHall = async (course) => {
+    const next = !course.is_published;
+    try {
+      await apiFetch(`/api/courses/${course.id}`, {
+        method: 'PATCH',
+        body: { is_published: next },
+      });
+      await refreshAll();
+      showToast(next ? `✅ 已將「${course.code} · ${course.title_zh_tw}」於課程大廳開放顯示！` : `🚫 已將「${course.code} · ${course.title_zh_tw}」從課程大廳關閉隱藏。`);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleSaveCourseEdit = async (e) => {
+    e.preventDefault();
+    if (!editCourseModal) return;
+    try {
+      await apiFetch(`/api/courses/${editCourseModal.id}`, {
+        method: 'PATCH',
+        body: {
+          code: editCourseModal.code,
+          title_zh_tw: editCourseModal.title_zh_tw,
+          title_zh_cn: editCourseModal.title_zh_cn || editCourseModal.title_zh_tw,
+          title_en: editCourseModal.title_en || editCourseModal.title_zh_tw,
+          credits: Number(editCourseModal.credits),
+          category: editCourseModal.category,
+          instructor_name: editCourseModal.instructor_name,
+          is_published: Boolean(editCourseModal.is_published),
+        },
+      });
+      setEditCourseModal(null);
+      await refreshAll();
+      showToast('✅ 已儲存課程資訊（編號、名稱、學分、分類、老師名稱）！');
+    } catch (err) {
+      alert(err.message);
     }
   };
 
@@ -904,11 +960,11 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
       {/* TAB 4: COURSES, ACCESS CONTROL & GOOGLE DRIVE HLS */}
       {activeTab === 'courses' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+          <div className="flex-between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div>
               <h3 style={{ fontSize: 17 }}>課程權限控管與 Google Drive 加密影片</h3>
               <p className="text-secondary" style={{ fontSize: 13.5 }}>
-                每門課皆可設定開放哪些學籍（學士生／碩士生／旁聽生）修讀、是否開放學生大廳申請，並支援一鍵轉碼 AES-128 加密 HLS
+                可直接編輯課程名稱、編號、學分、分類與老師名稱，一鍵開關課程大廳顯示，並管理加密 HLS 影片與講義
               </p>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setCourseModal(true)}>
@@ -916,15 +972,61 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             </button>
           </div>
 
+          {/* Global Course Hall Master Switch */}
+          <div
+            className="card card-pad"
+            style={{
+              padding: '14px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12,
+              background: courseHallEnabled ? '#f3fbf7' : '#fff5f5',
+              borderColor: courseHallEnabled ? '#bbf7d0' : '#fecaca',
+            }}
+          >
+            <div>
+              <div className="flex-gap" style={{ marginBottom: 4, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 15, color: 'var(--navy)' }}>🧭 課程大廳（/course-hall）總開關</strong>
+                <span className={`badge ${courseHallEnabled ? 'badge-emerald' : 'badge-crimson'}`}>
+                  {courseHallEnabled ? '🟢 目前開放中（學員可瀏覽與申請選課）' : '🔴 目前已關閉（學員無法進入大廳選課）'}
+                </span>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                共 <strong>{courses.length} 門課程</strong>（合計 <strong>{courses.reduce((s, c) => s + Number(c.credits || 0), 0)} 學分</strong>）｜大廳開放{' '}
+                <strong>{courses.filter((c) => c.is_published !== false).length} 門</strong> · 隱藏{' '}
+                <strong>{courses.filter((c) => c.is_published === false).length} 門</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`btn btn-sm ${courseHallEnabled ? 'btn-danger' : 'btn-emerald'}`}
+              style={{ fontWeight: 700 }}
+              onClick={handleToggleGlobalCourseHall}
+            >
+              {courseHallEnabled ? '🚫 關閉課程大廳' : '✅ 開放課程大廳'}
+            </button>
+          </div>
+
           {courses.map((course) => {
             const lessons = courseDetailMap[course.id];
+            const inHall = course.is_published !== false;
             return (
-              <div key={course.id} className="card card-pad">
+              <div
+                key={course.id}
+                className="card card-pad"
+                style={inHall ? {} : { opacity: 0.86, borderStyle: 'dashed' }}
+              >
                 <div className="flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
                   <div>
                     <div className="flex-gap" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
                       <span className="badge badge-navy mono">{course.code}</span>
                       <span className="badge badge-gold">{course.credits} 學分</span>
+                      {course.category && <span className="badge badge-neutral">{course.category}</span>}
+                      <span className={`badge ${inHall ? 'badge-emerald' : 'badge-crimson'}`}>
+                        {inHall ? '🌐 大廳開放' : '🚫 大廳已關閉'}
+                      </span>
                       {(course.allowed_level_codes || []).map((c) => (
                         <span key={c} className="badge badge-neutral">{TRACK_LABELS[c] || c}</span>
                       ))}
@@ -936,7 +1038,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                       {pickField(course, 'title')}
                     </h4>
                     <div className="text-muted" style={{ fontSize: 13, marginTop: 3 }}>
-                      授課教師：{course.instructor_name} · {course.lesson_count} 單元 · 已修課 {course.enrolled_count || 0} 人
+                      授課老師：<strong>{course.instructor_name}</strong> · {course.lesson_count} 單元 · 已修課 {course.enrolled_count || 0} 人
                       {course.pending_count > 0 ? ` · 待審核 ${course.pending_count} 人` : ''}
                     </div>
                   </div>
@@ -945,6 +1047,32 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
+                      onClick={() =>
+                        setEditCourseModal({
+                          id: course.id,
+                          code: course.code || '',
+                          title_zh_tw: course.title_zh_tw || '',
+                          title_zh_cn: course.title_zh_cn || '',
+                          title_en: course.title_en || '',
+                          credits: course.credits ?? 3,
+                          category: course.category || '聖經研究',
+                          instructor_name: course.instructor_name || '',
+                          is_published: inHall,
+                        })
+                      }
+                    >
+                      ✏️ 編輯課程資訊
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${inHall ? 'btn-danger' : 'btn-emerald'}`}
+                      onClick={() => handleToggleCourseInHall(course)}
+                    >
+                      {inHall ? '🚫 關閉大廳' : '✅ 開放大廳'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
                       onClick={() => openAttendanceMatrix(course.id)}
                     >
                       🏫 實體面授勾選
@@ -1875,9 +2003,143 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
               onChanged={async () => {
                 const res = await apiFetch(`/api/courses/${materialsModal.course.id}/materials`);
                 setMaterialsModal((prev) => (prev ? { ...prev, materials: res.materials || [] } : null));
-                await loadAll();
+                await refreshAll();
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Edit Course Info (Name, Code, Credits, Category, Instructor, Hall Visibility) */}
+      {editCourseModal && (
+        <div className="modal-backdrop" onClick={() => setEditCourseModal(null)}>
+          <div className="modal-panel" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>✏️ 編輯課程資訊</h3>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  修改課程名稱、課程編號、學分、課程分類、老師名稱與大廳開放狀態
+                </div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditCourseModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCourseEdit} className="form-grid" style={{ gap: 12 }}>
+              <div className="form-field">
+                <label className="form-label">課程編號 *</label>
+                <input
+                  className="input mono"
+                  required
+                  value={editCourseModal.code}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, code: e.target.value })}
+                  placeholder="例如：COR-101"
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">學分數 *</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  required
+                  value={editCourseModal.credits}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, credits: e.target.value })}
+                />
+              </div>
+              <div className="form-field full">
+                <label className="form-label">課程名稱（繁體中文）*</label>
+                <input
+                  className="input"
+                  required
+                  value={editCourseModal.title_zh_tw}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, title_zh_tw: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">課程名稱（簡體中文・選填）</label>
+                <input
+                  className="input"
+                  value={editCourseModal.title_zh_cn}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, title_zh_cn: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">課程名稱（英文・選填）</label>
+                <input
+                  className="input"
+                  value={editCourseModal.title_en}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, title_en: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">課程分類 *</label>
+                <input
+                  className="input"
+                  list="nmbc-admin-categories"
+                  required
+                  value={editCourseModal.category}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, category: e.target.value })}
+                  placeholder="例如：聖經研究"
+                />
+                <datalist id="nmbc-admin-categories">
+                  {Array.from(
+                    new Set([
+                      '聖經研究',
+                      '聖靈與恩賜',
+                      '門徒建造',
+                      '國度治理',
+                      '神學研究',
+                      '實踐神學',
+                      '牧會宣教',
+                      '實習實踐',
+                      ...courses.map((c) => c.category).filter(Boolean),
+                    ])
+                  ).map((cat) => (
+                    <option key={cat} value={cat} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-field">
+                <label className="form-label">授課老師名稱 *</label>
+                <input
+                  className="input"
+                  required
+                  value={editCourseModal.instructor_name}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, instructor_name: e.target.value })}
+                  placeholder="例如：朱植森院長 / 鍾采靈院長"
+                />
+              </div>
+              <label
+                className="form-field full flex-gap"
+                style={{
+                  cursor: 'pointer',
+                  padding: '10px 12px',
+                  background: 'var(--bg-inset)',
+                  border: '1px solid var(--border-hairline)',
+                  borderRadius: 8,
+                  fontSize: 13.5,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(editCourseModal.is_published)}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, is_published: e.target.checked })}
+                />
+                <span>
+                  <strong>🌐 於課程大廳（/course-hall）開放顯示此課程</strong>（取消勾選則從課程大廳隱藏）
+                </span>
+              </label>
+              <div className="form-field full flex-gap" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setEditCourseModal(null)}>
+                  取消
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  💾 儲存課程資訊
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
