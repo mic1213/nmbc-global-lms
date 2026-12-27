@@ -23,10 +23,18 @@ if ! command -v docker >/dev/null 2>&1; then
   echo "[1/5] 正在安裝 Docker 與 Docker Compose..."
   apt-get update -y
   apt-get install -y ca-certificates curl git openssl
-  curl -fsSL https://get.docker.com | sh
+  if ! (curl -fsSL https://get.docker.com | sh); then
+    echo "改用 Ubuntu 官方套件安裝 docker.io 與 docker-compose-v2..."
+    apt-get install -y docker.io docker-compose-v2
+  fi
   systemctl enable --now docker
 else
   echo "[1/5] 已偵測到 Docker：$(docker --version)"
+fi
+
+if ! docker compose version >/dev/null 2>&1; then
+  apt-get update -y
+  apt-get install -y docker-compose-v2 || apt-get install -y docker-compose-plugin
 fi
 
 # 2. Clone or update repository
@@ -43,7 +51,10 @@ cd "$INSTALL_DIR"
 # 3. Configure .env (domain + random secrets)
 if [ ! -f .env ]; then
   echo "[3/5] 建立正式環境設定檔 (.env)..."
-  read -r -p "請輸入你的專屬網域（例如 lms.nmbc.org；若尚未綁定網域請直接按 Enter 先用 IP 測試）: " INPUT_DOMAIN
+  INPUT_DOMAIN="${LMS_DOMAIN:-}"
+  if [ -z "$INPUT_DOMAIN" ] && [ -r /dev/tty ]; then
+    read -r -p "請輸入你的專屬網域（例如 lms.nmbc-academy.org；若尚未綁定網域請直接按 Enter 先用 IP 測試）: " INPUT_DOMAIN </dev/tty
+  fi
   INPUT_DOMAIN="${INPUT_DOMAIN:-:80}"
   JWT_SECRET="$(openssl rand -hex 32)"
   PLAYBACK_SECRET="$(openssl rand -hex 32)"
@@ -55,7 +66,7 @@ PLAYBACK_SECRET=${PLAYBACK_SECRET}
 GOOGLE_SERVICE_ACCOUNT_JSON_BASE64=
 EOF
   chmod 600 .env
-  echo "已自動產生高強度 JWT_SECRET 與 PLAYBACK_SECRET，並寫入 $INSTALL_DIR/.env"
+  echo "已自動產生高強度 JWT_SECRET 與 PLAYBACK_SECRET，並寫入 $INSTALL_DIR/.env（網域：${INPUT_DOMAIN}）"
 else
   echo "[3/5] 已偵測到現有 .env，保留原本設定。"
 fi
