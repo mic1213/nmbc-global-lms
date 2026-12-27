@@ -9,6 +9,36 @@ import CourseRoom from './pages/CourseRoom.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import TeacherDashboard from './pages/TeacherDashboard.jsx';
 
+const ADMIN_TAB_SLUGS = {
+  overview: 'overview',
+  students: 'students',
+  enrollments: 'enrollments',
+  courses: 'courses',
+  grading: 'grading',
+  login_settings: 'login-settings',
+  guide: 'drive-settings',
+};
+
+const SLUG_TO_ADMIN_TAB = {
+  overview: 'overview',
+  students: 'students',
+  enrollments: 'enrollments',
+  courses: 'courses',
+  grading: 'grading',
+  'login-settings': 'login_settings',
+  'drive-settings': 'guide',
+};
+
+const ADMIN_TAB_TITLES = {
+  overview: '教務總覽',
+  students: '學籍與畢業條件',
+  enrollments: '選課審核與名單',
+  courses: '課程權限與 Drive 影片',
+  grading: '作業批改',
+  login_settings: '登入與帳號設定',
+  guide: 'Google Drive 串接設定',
+};
+
 function isStaffPath(p) {
   return p === '/staff-cms' || p.startsWith('/staff-cms/');
 }
@@ -32,24 +62,29 @@ function parseStudentPath(p) {
 }
 
 function parseStaffPath(p, role) {
-  const previewMatch = p.match(/^\/staff-cms\/course\/(\d+)\/?$/);
-  if (role === 'admin' && previewMatch) {
+  if (role === 'teacher') {
+    return { view: 'teacher', adminTab: 'overview', courseId: null, canonical: '/staff-cms/teacher' };
+  }
+  const previewMatch = p.match(/^\/staff-cms\/(?:course|courses)\/(\d+)\/?$/);
+  if (previewMatch) {
     const cid = Number(previewMatch[1]);
-    return { view: 'course', courseId: cid, canonical: `/staff-cms/course/${cid}` };
+    return { view: 'course', adminTab: 'courses', courseId: cid, canonical: `/staff-cms/courses/${cid}` };
   }
   if (p === '/staff-cms/teacher' || p === '/staff-cms/teacher/') {
-    return { view: 'teacher', courseId: null, canonical: '/staff-cms/teacher' };
+    return { view: 'teacher', adminTab: 'overview', courseId: null, canonical: '/staff-cms/teacher' };
   }
-  return {
-    view: role === 'teacher' ? 'teacher' : 'admin',
-    courseId: null,
-    canonical: '/staff-cms',
-  };
+  const sub = p.startsWith('/staff-cms/') ? p.slice('/staff-cms/'.length).replace(/\/+$/, '') : '';
+  const tab = SLUG_TO_ADMIN_TAB[sub] || 'overview';
+  const slug = ADMIN_TAB_SLUGS[tab] || 'overview';
+  return { view: 'admin', adminTab: tab, courseId: null, canonical: `/staff-cms/${slug}` };
 }
 
-function pathForView(nextView, role) {
-  if (role === 'admin' || role === 'teacher') {
-    return nextView === 'teacher' && role === 'admin' ? '/staff-cms/teacher' : '/staff-cms';
+function pathForView(nextView, role, adminTab = 'overview') {
+  if (role === 'teacher') return '/staff-cms/teacher';
+  if (role === 'admin') {
+    if (nextView === 'teacher') return '/staff-cms/teacher';
+    const slug = ADMIN_TAB_SLUGS[adminTab] || 'overview';
+    return `/staff-cms/${slug}`;
   }
   if (nextView === 'hall') return '/course-hall';
   if (nextView === 'transcript') return '/info';
@@ -61,12 +96,17 @@ function AppShell() {
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState('dashboard');
+  const [adminTab, setAdminTab] = useState('overview');
   const [selectedCourseId, setSelectedCourseId] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
   const [pathname, setPathname] = useState(() => window.location.pathname || '/');
   const [postLoginStudentPath, setPostLoginStudentPath] = useState(() => {
     const parsed = parseStudentPath(window.location.pathname || '/');
     return parsed ? parsed.canonical : '/myclass';
+  });
+  const [postLoginStaffPath, setPostLoginStaffPath] = useState(() => {
+    const p = window.location.pathname || '/';
+    return p.startsWith('/staff-cms/') ? p : '';
   });
 
   const navigatePath = (nextPath, { replace = false } = {}) => {
@@ -85,6 +125,7 @@ function AppShell() {
     if (activeUser.role === 'admin' || activeUser.role === 'teacher') {
       const parsed = parseStaffPath(targetPath, activeUser.role);
       setView(parsed.view);
+      setAdminTab(parsed.adminTab);
       setSelectedCourseId(parsed.courseId);
       if (targetPath !== parsed.canonical) {
         navigatePath(parsed.canonical, { replace: true });
@@ -150,6 +191,10 @@ function AppShell() {
     if (booting) return;
     if (!user) {
       if (isStaffPath(pathname)) {
+        if (pathname.startsWith('/staff-cms/')) {
+          setPostLoginStaffPath(pathname);
+          navigatePath('/staff-cms', { replace: true });
+        }
         document.title = '教務與教師入口 | NMBC 職場聖經學院';
       } else {
         const intended = parseStudentPath(pathname);
@@ -163,8 +208,12 @@ function AppShell() {
     }
 
     syncViewFromPath(pathname, user);
-    if (user.role === 'admin' || user.role === 'teacher') {
-      document.title = '教務與教師後台 | NMBC 職場聖經學院';
+    if (user.role === 'teacher' || (user.role === 'admin' && pathname === '/staff-cms/teacher')) {
+      document.title = '教師批改系統 | NMBC 職場聖經學院';
+    } else if (user.role === 'admin') {
+      const parsed = parseStaffPath(pathname, 'admin');
+      const label = parsed.view === 'course' ? '試看課程教室' : (ADMIN_TAB_TITLES[parsed.adminTab] || '教務管理後台');
+      document.title = `${label} | NMBC 教務後台`;
     } else if (pathname === '/course-hall') {
       document.title = '課程大廳 | NMBC 職場聖經學院';
     } else if (pathname === '/info') {
@@ -178,10 +227,13 @@ function AppShell() {
     setSessionNotice('');
     setUser(loggedInUser);
     if (loggedInUser.role === 'admin' || loggedInUser.role === 'teacher') {
-      const dest = '/staff-cms';
-      setView(loggedInUser.role === 'teacher' ? 'teacher' : 'admin');
-      setSelectedCourseId(null);
-      navigatePath(dest, { replace: true });
+      const fallback = loggedInUser.role === 'teacher' ? '/staff-cms/teacher' : '/staff-cms/overview';
+      const dest = postLoginStaffPath || fallback;
+      const parsed = parseStaffPath(dest, loggedInUser.role);
+      setView(parsed.view);
+      setAdminTab(parsed.adminTab);
+      setSelectedCourseId(parsed.courseId);
+      navigatePath(parsed.canonical, { replace: true });
     } else {
       const dest = postLoginStudentPath || '/myclass';
       syncViewFromPath(dest, loggedInUser);
@@ -195,21 +247,31 @@ function AppShell() {
     setUser(null);
     setSelectedCourseId(null);
     setView('dashboard');
+    setAdminTab('overview');
     setPostLoginStudentPath('/myclass');
+    setPostLoginStaffPath('');
     navigatePath(wasStaff ? '/staff-cms' : '/login', { replace: true });
   };
 
   const handleNavigateView = (nextView) => {
     setView(nextView);
     if (nextView !== 'course') setSelectedCourseId(null);
-    navigatePath(pathForView(nextView, user?.role));
+    navigatePath(pathForView(nextView, user?.role, adminTab));
+  };
+
+  const handleChangeAdminTab = (nextTab) => {
+    setAdminTab(nextTab);
+    setView('admin');
+    setSelectedCourseId(null);
+    const slug = ADMIN_TAB_SLUGS[nextTab] || 'overview';
+    navigatePath(`/staff-cms/${slug}`);
   };
 
   const handleOpenCourse = (cid) => {
     setSelectedCourseId(cid);
     setView('course');
     if (user?.role === 'admin') {
-      navigatePath(`/staff-cms/course/${cid}`);
+      navigatePath(`/staff-cms/courses/${cid}`);
     } else {
       navigatePath(`/myclass/${cid}`);
     }
@@ -259,6 +321,8 @@ function AppShell() {
       ) : user.role === 'admin' ? (
         <AdminDashboard
           user={user}
+          activeTab={adminTab}
+          onChangeTab={handleChangeAdminTab}
           onPreviewCourse={handleOpenCourse}
         />
       ) : view === 'hall' ? (

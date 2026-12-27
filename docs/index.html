@@ -821,6 +821,15 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
     }
     // ===== Clean URL Router for GitHub Pages (/nmbc-global-lms/...) & Custom Domain (/...) =====
     const BASE_PATH = location.pathname.startsWith('/nmbc-global-lms') ? '/nmbc-global-lms' : '';
+    (function ensureBaseHref() {
+      try {
+        if (!document.querySelector('base') && !location.pathname.includes('/cloud')) {
+          const b = document.createElement('base');
+          b.href = (BASE_PATH || '') + '/';
+          document.head.prepend(b);
+        }
+      } catch {}
+    })();
     (function restoreSpaRedirect() {
       try {
         const qs = new URLSearchParams(location.search);
@@ -830,6 +839,31 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         }
       } catch {}
     })();
+
+    const ADMIN_TAB_SLUGS = {
+      overview: 'overview',
+      students: 'students',
+      enrollments: 'enrollments',
+      courses: 'courses',
+      grading: 'grading',
+      login_settings: 'login-settings',
+    };
+    const SLUG_TO_ADMIN_TAB = {
+      overview: 'overview',
+      students: 'students',
+      enrollments: 'enrollments',
+      courses: 'courses',
+      grading: 'grading',
+      'login-settings': 'login_settings',
+    };
+    const ADMIN_TAB_TITLES = {
+      overview: '教務總覽',
+      students: '學籍與畢業條件',
+      enrollments: '選課審核與名單',
+      courses: '課程權限與 Drive 影片',
+      grading: '作業批改',
+      login_settings: '登入與帳號設定',
+    };
 
     function getRouteInfo() {
       let rel = location.pathname || '/';
@@ -854,8 +888,13 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       if (!state.loggedIn) {
         return state.portalMode === 'staff' ? '/staff-cms' : '/login';
       }
-      if (state.actor === 'ADMIN' || state.actor === 'TEACHER') {
-        return state.view === 'classroom' ? `/staff-cms?course=${state.courseId}` : '/staff-cms';
+      if (state.actor === 'TEACHER') {
+        return '/staff-cms/teacher';
+      }
+      if (state.actor === 'ADMIN') {
+        if (state.view === 'classroom') return `/staff-cms/courses?course=${state.courseId}`;
+        const slug = ADMIN_TAB_SLUGS[state.adminTab] || 'overview';
+        return `/staff-cms/${slug}`;
       }
       if (state.view === 'classroom') return `/myclass?course=${state.courseId}`;
       if (state.view === 'hall') return '/course-hall';
@@ -864,18 +903,41 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       return '/myclass';
     }
 
+    function updateDocumentTitle() {
+      if (!state.loggedIn) {
+        document.title = state.portalMode === 'staff' ? '教務與教師入口 | NMBC 職場聖經學院' : '學員登入 | NMBC 職場聖經學院';
+      } else if (state.actor === 'TEACHER') {
+        document.title = '教師批改系統 | NMBC 職場聖經學院';
+      } else if (state.actor === 'ADMIN') {
+        const labelTxt = state.view === 'classroom' ? '試看課程教室' : (ADMIN_TAB_TITLES[state.adminTab] || '教務管理後台');
+        document.title = `${labelTxt} | NMBC 教務後台`;
+      } else if (state.view === 'hall') {
+        document.title = '課程大廳 | NMBC 職場聖經學院';
+      } else if (state.view === 'transcript') {
+        document.title = '修業成績單 | NMBC 職場聖經學院';
+      } else if (state.view === 'home') {
+        document.title = '學習首頁 | NMBC 職場聖經學院';
+      } else {
+        document.title = '我的課程 | NMBC 職場聖經學院';
+      }
+    }
+
     function applyRouteFromUrl({ normalize = true } = {}) {
       const { path, qs } = getRouteInfo();
       const isStaffUrl = path === '/staff-cms' || path.startsWith('/staff-cms/');
       if (!state.loggedIn) {
         if (isStaffUrl) {
+          if (path.startsWith('/staff-cms/')) {
+            state.intendedStaffRoute = path + (location.search || '');
+            if (path === '/staff-cms/teacher') state.loginTab = 'teacher';
+          }
           state.portalMode = 'staff';
           if (state.loginTab !== 'admin' && state.loginTab !== 'teacher') state.loginTab = 'admin';
           const first = getAllAccounts().find(a => a.role === state.loginTab);
           if (!state.loginInputId || state.loginInputId.startsWith('STD-')) {
             state.loginInputId = first ? first.email : '';
           }
-          document.title = '教務與教師入口 | NMBC 職場聖經學院';
+          updateDocumentTitle();
           if (normalize && path !== '/staff-cms') pushRoute('/staff-cms', { replace: true });
         } else {
           if (path === '/course-hall' || path === '/myclass' || path === '/info') {
@@ -886,24 +948,42 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
           if (!state.loginInputId || state.loginInputId.includes('@nmbc-lms.edu') || state.loginInputId.includes('@meridian-lms.edu')) {
             state.loginInputId = 'STD-2026-001';
           }
-          document.title = '學員登入 | NMBC 職場聖經學院';
+          updateDocumentTitle();
           if (normalize && path !== '/login') pushRoute('/login', { replace: true });
         }
         return;
       }
 
+      const curAcc = getCurrentAccount();
       const isStaffUser = state.actor === 'ADMIN' || state.actor === 'TEACHER';
       if (isStaffUser) {
-        const cid = Number(qs.get('course') || 0);
-        if (cid && state.courses.some(c => c.id === cid)) {
-          state.courseId = cid;
-          const c = state.courses.find(x => x.id === cid);
-          if (c?.lessons?.length && !c.lessons.some(l => l.id === state.lessonId)) state.lessonId = c.lessons[0].id;
-          state.view = 'classroom';
-        } else {
+        const sub = path.startsWith('/staff-cms/') ? path.slice('/staff-cms/'.length).split('/')[0] : '';
+        if (curAcc?.role === 'teacher') {
+          state.actor = 'TEACHER';
           state.view = 'dashboard';
+          updateDocumentTitle();
+          if (normalize) pushRoute('/staff-cms/teacher', { replace: true });
+          return;
         }
-        document.title = '教務與教師後台 | NMBC 職場聖經學院';
+        // Admin can access all /staff-cms/<tab> plus /staff-cms/teacher
+        if (sub === 'teacher' && state.loginSettings.adminCanSwitchTeacher) {
+          state.actor = 'TEACHER';
+          state.view = 'dashboard';
+        } else {
+          state.actor = 'ADMIN';
+          const mappedTab = SLUG_TO_ADMIN_TAB[sub];
+          if (mappedTab) state.adminTab = mappedTab;
+          const cid = Number(qs.get('course') || 0);
+          if (cid && state.courses.some(c => c.id === cid)) {
+            state.courseId = cid;
+            const c = state.courses.find(x => x.id === cid);
+            if (c?.lessons?.length && !c.lessons.some(l => l.id === state.lessonId)) state.lessonId = c.lessons[0].id;
+            state.view = 'classroom';
+          } else {
+            state.view = 'dashboard';
+          }
+        }
+        updateDocumentTitle();
         if (normalize) pushRoute(routeForCurrentState(), { replace: true });
         return;
       }
@@ -911,10 +991,8 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       // Logged-in Student
       if (path === '/course-hall') {
         state.view = 'hall';
-        document.title = '課程大廳 | NMBC 職場聖經學院';
       } else if (path === '/info') {
         state.view = 'transcript';
-        document.title = '修業成績單 | NMBC 職場聖經學院';
       } else if (path === '/myclass') {
         const cid = Number(qs.get('course') || 0);
         if (cid && state.courses.some(c => c.id === cid)) {
@@ -925,32 +1003,18 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         } else {
           state.view = 'dashboard';
         }
-        document.title = '我的課程 | NMBC 職場聖經學院';
       } else if (path === '/') {
         state.view = 'home';
-        document.title = '學習首頁 | NMBC 職場聖經學院';
       } else {
         state.view = 'dashboard';
-        document.title = '我的課程 | NMBC 職場聖經學院';
         if (normalize) pushRoute('/myclass', { replace: true });
       }
+      updateDocumentTitle();
     }
 
     function navigateState({ replace = false } = {}) {
       pushRoute(routeForCurrentState(), { replace });
-      if (!state.loggedIn) {
-        document.title = state.portalMode === 'staff' ? '教務與教師入口 | NMBC 職場聖經學院' : '學員登入 | NMBC 職場聖經學院';
-      } else if (state.actor === 'ADMIN' || state.actor === 'TEACHER') {
-        document.title = '教務與教師後台 | NMBC 職場聖經學院';
-      } else if (state.view === 'hall') {
-        document.title = '課程大廳 | NMBC 職場聖經學院';
-      } else if (state.view === 'transcript') {
-        document.title = '修業成績單 | NMBC 職場聖經學院';
-      } else if (state.view === 'home') {
-        document.title = '學習首頁 | NMBC 職場聖經學院';
-      } else {
-        document.title = '我的課程 | NMBC 職場聖經學院';
-      }
+      updateDocumentTitle();
     }
 
     window.addEventListener('popstate', () => {
@@ -2597,8 +2661,10 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
             pushRoute(dest, { replace: true });
             applyRouteFromUrl({ normalize: true });
           } else {
-            state.view = 'dashboard';
-            navigateState({ replace: true });
+            const fallback = acc.role === 'teacher' ? '/staff-cms/teacher' : '/staff-cms/overview';
+            const dest = state.intendedStaffRoute || fallback;
+            pushRoute(dest, { replace: true });
+            applyRouteFromUrl({ normalize: true });
           }
           try {
             sessionStorage.setItem('nmbc_ui_preview_active_session_v1', JSON.stringify({ version, code: acc.code, actor: state.actor, view: state.view }));
@@ -2632,7 +2698,13 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         ${renderModals()}
       `;
 
-      document.getElementById('brandHome')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.view = (state.actor === 'ADMIN' || state.actor === 'TEACHER') ? 'dashboard' : 'home'; navigateState(); render(); });
+      document.getElementById('brandHome')?.addEventListener('click', () => {
+        state.driveTimerOn = false; state.videoPlaying = false;
+        if (state.actor === 'ADMIN') { state.adminTab = 'overview'; state.view = 'dashboard'; }
+        else if (state.actor === 'TEACHER') { state.view = 'dashboard'; }
+        else { state.view = 'home'; }
+        navigateState(); render();
+      });
       document.getElementById('jumpTeacherBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'TEACHER'; state.view = 'dashboard'; navigateState(); render(); });
       document.getElementById('backAdminBtn')?.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; state.actor = 'ADMIN'; state.view = 'dashboard'; navigateState(); render(); });
       document.getElementById('openPwBtn')?.addEventListener('click', () => { state.pwModal = true; render(); });
@@ -2644,6 +2716,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         state.loginTab = wasStaff ? 'admin' : 'student';
         state.loginInputId = wasStaff ? 'admin@nmbc-lms.edu' : 'STD-2026-001';
         state.intendedRoute = '/myclass';
+        state.intendedStaffRoute = '';
         try { sessionStorage.removeItem('nmbc_ui_preview_active_session_v1'); } catch {}
         navigateState({ replace: true });
         render();
@@ -2652,7 +2725,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; if(b.dataset.pending) Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'PENDING',videoOnly:false});
         state.view = b.dataset.sview; navigateState(); render(); window.scrollTo(0,0); }));
       document.getElementById('studyExport')?.addEventListener('click', exportStudies);
-      document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; render(); }));
+      document.querySelectorAll('[data-atab]').forEach(b => b.addEventListener('click', () => { state.adminTab = b.dataset.atab; navigateState(); render(); window.scrollTo(0,0); }));
       document.getElementById('videoOnly')?.addEventListener('change',e=>{state.videoOnly=e.target.checked;render();document.getElementById('videoOnly')?.focus({preventScroll:true})});
       document.getElementById('resetHall')?.addEventListener('click',()=>{Object.assign(state,{videoOnly:false,hallSearch:'',hallTrack:'ALL',hallStatus:'ALL'});render()});
       const search=document.getElementById('hallSearchIn');

@@ -34,9 +34,14 @@ import LoginSettingsPanel from '../components/LoginSettingsPanel.jsx';
 
 const TRACK_LABELS = { BACH: '學士生', MAST: '碩士生', AUD: '旁聽生' };
 
-export default function AdminDashboard({ user, onPreviewCourse }) {
+export default function AdminDashboard({ user, onPreviewCourse, activeTab: controlledTab, onChangeTab }) {
   const { lang, t, pickField } = useI18n();
-  const [activeTab, setActiveTab] = useState('overview');
+  const [internalTab, setInternalTab] = useState('overview');
+  const activeTab = controlledTab || internalTab;
+  const setActiveTab = (next) => {
+    setInternalTab(next);
+    if (onChangeTab) onChangeTab(next);
+  };
 
   const [overview, setOverview] = useState(null);
   const [students, setStudents] = useState([]);
