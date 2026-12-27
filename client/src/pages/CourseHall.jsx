@@ -30,6 +30,7 @@ export default function CourseHall({ user, onOpenCourse }) {
   const [search, setSearch] = useState('');
   const [trackFilter, setTrackFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [videoOnly, setVideoOnly] = useState(false);
   const [applyModal, setApplyModal] = useState(null); // course object
   const [applyReason, setApplyReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -86,6 +87,7 @@ export default function CourseHall({ user, onOpenCourse }) {
 
   const filtered = courses.filter((c) => {
     if (c.is_published === false) return false;
+    if (videoOnly && !(Number(c.video_lesson_count || 0) > 0)) return false;
     const q = search.trim().toLowerCase();
     if (q) {
       const hay = `${c.code} ${c.title_zh_tw} ${c.title_zh_cn} ${c.title_en} ${c.instructor_name} ${c.category || ''}`.toLowerCase();
@@ -136,11 +138,11 @@ export default function CourseHall({ user, onOpenCourse }) {
             </div>
             <h1 className="section-title">NMBC 課程大廳與線上選課</h1>
             <p className="section-subtitle">
-              瀏覽學院開設課程、確認開放修讀學籍（學士生／碩士生／旁聽生），並於線上提交選課申請待教務處核准開課。
+              選課核准後可進入教室。想看錄影，請勾選「只看有影片的課」。
             </p>
           </div>
           <div style={{ minWidth: 260, flex: '0 1 320px', position: 'relative' }}>
-            <Search size={16} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--ink-muted)' }} />
+            <Search size={16} style={{ position: 'absolute', left: 12, top: 14, color: 'var(--ink-muted)' }} />
             <input
               className="input"
               style={{ paddingLeft: 36 }}
@@ -186,6 +188,30 @@ export default function CourseHall({ user, onOpenCourse }) {
                 {s.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="flex-between" style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-hairline)', flexWrap: 'wrap', gap: 10 }}>
+          <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+            目前顯示 <strong>{filtered.length}</strong> 門課程（🎬 已有影片 {filtered.filter((c) => Number(c.video_lesson_count || 0) > 0).length} 門）
+          </span>
+          <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13.5, padding: '6px 10px' }}>
+              <input type="checkbox" checked={videoOnly} onChange={(e) => setVideoOnly(e.target.checked)} />
+              <span>只看有影片的課</span>
+            </label>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setSearch('');
+                setTrackFilter('ALL');
+                setStatusFilter('ALL');
+                setVideoOnly(false);
+              }}
+            >
+              清除搜尋與篩選
+            </button>
           </div>
         </div>
       </section>

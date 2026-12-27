@@ -51,6 +51,7 @@ router.get('/', requireAuth, (req, res) => {
         al.name_zh_cn AS target_level_name_zh_cn,
         al.name_en AS target_level_name_en,
         (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) AS lesson_count,
+        (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.gdrive_file_id != '' OR l.video_source_type != 'none')) AS video_lesson_count,
         (SELECT COUNT(*) FROM course_materials m WHERE m.course_id = c.id) AS material_count,
         (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'ENROLLED') AS enrolled_count,
         (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'PENDING') AS pending_count

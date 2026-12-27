@@ -1,20 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Globe, ShieldCheck, ArrowRight, Info, Shield, GraduationCap } from 'lucide-react';
+import { Lock, ArrowRight, Info } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch, setStoredToken } from '../utils/api.js';
+import { applyLayoutMode, getSavedLayoutMode } from '../utils/layoutMode.js';
 
 const STAFF_TABS = [
   {
     role: 'admin',
     label: '🛡️ 管理員登入',
-    placeholder: '管理員 Email（如 admin@nmbc-academy.org）',
-    hint: '教務管理後台：控管學籍、畢業學分、33 門課表、Google Drive 加密影片、實體面授與帳號設定。',
+    placeholder: '管理員 Email（如 admin@meridian-lms.edu）',
+    hint: '教務管理後台（/staff-cms）：控管學籍、畢業學分、33 門課表、Google Drive 加密影片、實體面授與帳號設定。',
   },
   {
     role: 'teacher',
     label: '👨‍🏫 教師登入',
     placeholder: '教師編號（如 TCH-2026-001）或 Email',
-    hint: '授課教師專屬入口：登入後直接進入「作業批改與教師回饋系統」。',
+    hint: '授課教師專屬入口（/staff-cms）：登入後直接進入「作業批改與教師回饋系統」。',
   },
 ];
 
@@ -22,7 +23,7 @@ const STUDENT_TAB = {
   role: 'student',
   label: '🎓 學員登入',
   placeholder: '學號（如 STD-2026-001）或 Email',
-  hint: '全球學員專屬入口：支援學士生／碩士生／旁聽生，具單一裝置登入保護與跨時區學習紀錄。',
+  hint: '全球學員專屬入口（/login）：支援學士生／碩士生／旁聽生，具單一裝置登入保護與跨時區學習紀錄。',
 };
 
 const DEMO_ACCOUNTS = [
@@ -43,6 +44,7 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
   const [loginSettings, setLoginSettings] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [layoutMode, setLayoutMode] = useState(() => getSavedLayoutMode());
 
   const showDemoHelpers =
     typeof window !== 'undefined' &&
@@ -72,6 +74,11 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
     setError('');
   };
 
+  const handleLayoutChange = (e) => {
+    const next = applyLayoutMode(e.target.value);
+    setLayoutMode(next);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -98,26 +105,29 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
     (!isStaff && loginSettings && !loginSettings.studentLoginEnabled) ||
     (isStaff && portalRole === 'teacher' && loginSettings && !loginSettings.teacherLoginEnabled);
 
+  const layoutLabels =
+    lang === 'en' ? ['Auto', 'Desktop', 'Mobile'] : lang === 'zh-CN' ? ['自动', '电脑版', '手机版'] : ['自動', '電腦版', '手機版'];
+
   return (
     <div className="login-page">
-      {/* Left Editorial Hero */}
+      {/* Left Redesigned Skyline + Golden Cross Hero */}
       <section className="login-hero">
         <div>
-          <div className="flex-gap">
+          <div className="flex-gap" style={{ marginBottom: 28 }}>
             <img
               src="/nmbc-logo.png"
               alt="NMBC Logo"
               style={{
-                width: 44,
-                height: 44,
+                width: 46,
+                height: 46,
                 objectFit: 'contain',
                 borderRadius: 10,
-                background: 'rgba(255,255,255,0.95)',
+                background: '#fff',
                 padding: 4,
               }}
             />
             <div>
-              <div style={{ fontFamily: 'var(--font-serif)', fontSize: 20, fontWeight: 700, color: '#fff' }}>
+              <div className="serif" style={{ fontFamily: 'var(--font-serif)', fontSize: 20, fontWeight: 700, color: '#fff' }}>
                 {t('brand')}
               </div>
               <div style={{ fontSize: 11.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#cbd5e1' }}>
@@ -126,211 +136,206 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
             </div>
           </div>
 
-          <h1>{isStaff ? '教務管理與授課教師系統' : t('loginTitle')}</h1>
-          <p style={{ marginTop: 14, color: '#d5dfec', fontSize: 16, maxWidth: 460, lineHeight: 1.7 }}>
-            {isStaff
-              ? 'NMBC 職場聖經學院內部教務與教師工作台：管理 33 門課程與 Google Drive 加密影片、核准選課、設定實體面授點名、批改學員作業與填寫教師回饋。'
-              : t('loginSubtitle')}
+          <h1 className="serif" style={{ color: '#fff', marginBottom: 14 }}>
+            {isStaff ? (
+              <>
+                教務管理與<em>教師</em>
+                <br />
+                專屬後台入口<em>。</em>
+              </>
+            ) : (
+              <>
+                扎根聖經<em>，</em>
+                <br />
+                活出職場影響力<em>。</em>
+              </>
+            )}
+          </h1>
+          <p style={{ color: '#f5d89d', letterSpacing: '0.2em', fontWeight: 600 }}>
+            {isStaff ? 'STAFF CMS · /staff-cms' : 'FAITH　×　WORK'}
           </p>
-
-          <div className="login-hero-regions">
-            {['🇹🇼 台灣', '🇺🇸 美國', '🇨🇦 加拿大', '🇦🇪 杜拜', '🇬🇧 英國', '🇯🇵 日本', '🇨🇳 中國大陸'].map((r) => (
-              <span key={r} className="region-tag">
-                {r}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ marginTop: 40, borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 22, display: 'grid', gap: 10, fontSize: 13.5, color: '#cfdbe9' }}>
-          {isStaff ? (
-            <>
-              <div className="flex-gap">
-                <Shield size={16} color="#e5c896" />
-                <span>僅限授權之教務管理員與授課教師登入（獨立後台入口 /staff-cms）</span>
-              </div>
-              <div className="flex-gap">
-                <ShieldCheck size={16} color="#e5c896" />
-                <span>支援 Google 共用雲端硬碟私有加密轉檔、作業批改與三角色安全規則設定</span>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex-gap">
-                <GraduationCap size={16} color="#e5c896" />
-                <span>學員專屬學習入口・自動紀錄觀看與閱讀時數、即時追蹤修業學分</span>
-              </div>
-              <div className="flex-gap">
-                <Globe size={16} color="#e5c896" />
-                <span>單一裝置登入保護、自動對應各地時區，全球學員皆可隨時線上修課</span>
-              </div>
-            </>
-          )}
         </div>
       </section>
 
-      {/* Right Sign-In Form */}
+      {/* Right Clean White Sign-In Panel */}
       <main className="login-form-panel">
-        <div className="flex-between" style={{ marginBottom: 20 }}>
-          <span className={`badge ${isStaff ? 'badge-gold' : 'badge-navy'}`}>
-            {isStaff ? '🛡️ 教務與教師後台 · Staff CMS' : '🎓 NMBC 學員專屬入口'}
-          </span>
-          <div className="lang-switcher">
-            {[
-              { code: 'zh-TW', label: '繁體中文' },
-              { code: 'zh-CN', label: '简体中文' },
-              { code: 'en', label: 'English' },
-            ].map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                className={`lang-btn ${lang === item.code ? 'active' : ''}`}
-                onClick={() => setLang(item.code)}
+        <div style={{ maxWidth: 460, width: '100%', margin: '0 auto' }}>
+          <div className="flex-between" style={{ marginBottom: 20, flexWrap: 'wrap', gap: 8 }}>
+            <span className={`badge ${isStaff ? 'badge-gold' : 'badge-navy'}`}>
+              {isStaff ? '🛡️ 教務與教師後台 · /staff-cms' : '🎓 NMBC 學員專屬入口 · /login'}
+            </span>
+            <div className="flex-gap">
+              <select
+                className="layout"
+                aria-label="版面切換"
+                value={layoutMode}
+                onChange={handleLayoutChange}
               >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Staff-only 2-Tab Switcher (Admin / Teacher) */}
-        {isStaff && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, 1fr)',
-              gap: 10,
-              marginBottom: 18,
-            }}
-          >
-            {STAFF_TABS.map((tab) => (
-              <button
-                key={tab.role}
-                type="button"
-                onClick={() => handleSelectStaffRole(tab.role)}
-                className={`btn btn-sm ${portalRole === tab.role ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ justifyContent: 'center', padding: '10px 12px', fontWeight: 700 }}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 24, color: 'var(--navy)', marginBottom: 8 }}>
-          {activeTab.label}
-        </h2>
-
-        {sessionNotice && (
-          <div className="alert-crimson" style={{ marginBottom: 14 }}>
-            {sessionNotice}
-          </div>
-        )}
-
-        {roleClosed && (
-          <div className="alert-crimson" style={{ marginBottom: 14 }}>
-            ⛔ 教務處目前已暫停「{activeTab.label}」，請稍後再試或聯繫管理員。
-          </div>
-        )}
-
-        <div className="notice-box" style={{ marginBottom: 18, display: 'flex', gap: 9, alignItems: 'flex-start' }}>
-          <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>{!isStaff && loginSettings?.loginBannerNote ? loginSettings.loginBannerNote : activeTab.hint}</span>
-        </div>
-
-        {error && (
-          <div className="alert-crimson" style={{ marginBottom: 16 }}>
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
-          <div className="form-field">
-            <label className="form-label" htmlFor="login-identifier">
-              {t('identifierLabel')}
-            </label>
-            <input
-              id="login-identifier"
-              className="input"
-              type="text"
-              autoComplete="username"
-              required
-              placeholder={activeTab.placeholder}
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-            />
-          </div>
-
-          <div className="form-field">
-            <label className="form-label" htmlFor="login-password">
-              {t('passwordLabel')}
-            </label>
-            <input
-              id="login-password"
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              required
-              placeholder="請輸入密碼"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ marginTop: 6, padding: '11px 18px' }}
-            disabled={loading || roleClosed}
-          >
-            <Lock size={15} />
-            <span>{loading ? '驗證登入中…' : `登入（${activeTab.label}）`}</span>
-            <ArrowRight size={15} />
-          </button>
-        </form>
-
-        {/* Subtle return link on Staff CMS only (never exposed on Student /login) */}
-        {isStaff && (
-          <div style={{ marginTop: 18, textAlign: 'center' }}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ color: 'var(--ink-muted)', fontSize: 12.5 }}
-              onClick={() => onNavigatePath && onNavigatePath('/login')}
-            >
-              ← 切換回學員登入入口（/login）
-            </button>
-          </div>
-        )}
-
-        {/* Quick Demo Credentials (only shown on localhost or ?demo=1, never exposed to live production students) */}
-        {showDemoHelpers && (
-          <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border-hairline)' }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 10 }}>
-              ⚡ 測試模式快速帶入（{activeTab.label}）
+                {['auto', 'desktop', 'mobile'].map((m, i) => (
+                  <option key={m} value={m}>
+                    {lang === 'en' ? 'View' : '版面'} · {layoutLabels[i]}
+                  </option>
+                ))}
+              </select>
+              <div className="lang-switcher">
+                {[
+                  { code: 'zh-TW', label: '繁體' },
+                  { code: 'zh-CN', label: '简体' },
+                  { code: 'en', label: 'EN' },
+                ].map((item) => (
+                  <button
+                    key={item.code}
+                    type="button"
+                    className={`lang-btn ${lang === item.code ? 'active' : ''}`}
+                    onClick={() => setLang(item.code)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div style={{ display: 'grid', gap: 7 }}>
-              {DEMO_ACCOUNTS.filter((acc) => acc.role === (isStaff ? portalRole : 'student')).map((acc) => (
+          </div>
+
+          {/* Staff-only 2-Tab Switcher (Admin / Teacher) */}
+          {isStaff && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, 1fr)',
+                gap: 10,
+                marginBottom: 18,
+              }}
+            >
+              {STAFF_TABS.map((tab) => (
                 <button
-                  key={acc.id}
+                  key={tab.role}
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  style={{ justifyContent: 'space-between', width: '100%' }}
-                  onClick={() => {
-                    setIdentifier(acc.id);
-                    setPassword(acc.pass);
-                    setError('');
-                  }}
+                  data-login-tab={tab.role}
+                  onClick={() => handleSelectStaffRole(tab.role)}
+                  className={`btn btn-sm ${portalRole === tab.role ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ justifyContent: 'center', padding: '10px 12px', fontWeight: 700 }}
                 >
-                  <span>{acc.label}</span>
-                  <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                    {acc.id} / {acc.pass}
-                  </span>
+                  {tab.label}
                 </button>
               ))}
             </div>
+          )}
+
+          <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 24, color: 'var(--navy)', marginBottom: 8 }}>
+            {activeTab.label}
+          </h2>
+
+          {sessionNotice && (
+            <div className="alert-crimson" style={{ marginBottom: 14 }}>
+              {sessionNotice}
+            </div>
+          )}
+
+          {roleClosed && (
+            <div className="alert-crimson" style={{ marginBottom: 14 }}>
+              ⛔ 教務處目前已暫停「{activeTab.label}」，請稍後再試或聯繫管理員。
+            </div>
+          )}
+
+          <div className="notice-box" style={{ marginBottom: 18, display: 'flex', gap: 9, alignItems: 'flex-start' }}>
+            <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{!isStaff && loginSettings?.loginBannerNote ? loginSettings.loginBannerNote : activeTab.hint}</span>
           </div>
-        )}
+
+          {error && (
+            <div className="alert-crimson" style={{ marginBottom: 16 }}>
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+            <div className="form-field">
+              <label className="form-label" htmlFor="login-identifier">
+                {t('identifierLabel')}
+              </label>
+              <input
+                id="login-identifier"
+                className="input"
+                type="text"
+                autoComplete="username"
+                required
+                placeholder={activeTab.placeholder}
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+              />
+            </div>
+
+            <div className="form-field">
+              <label className="form-label" htmlFor="login-password">
+                {t('passwordLabel')}
+              </label>
+              <input
+                id="login-password"
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                required
+                placeholder="請輸入密碼"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              style={{ marginTop: 6, padding: '11px 18px', width: '100%', justifyContent: 'center' }}
+              disabled={loading || roleClosed}
+            >
+              <Lock size={15} />
+              <span>{loading ? '驗證登入中…' : `登入（${activeTab.label}）`}</span>
+              <ArrowRight size={15} />
+            </button>
+          </form>
+
+          {/* Subtle return link on Staff CMS only (never exposed on Student /login) */}
+          {isStaff && (
+            <div style={{ marginTop: 18, textAlign: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: 'var(--ink-muted)', fontSize: 12.5 }}
+                onClick={() => onNavigatePath && onNavigatePath('/login')}
+              >
+                ← 切換回學員登入入口（/login）
+              </button>
+            </div>
+          )}
+
+          {/* Quick Demo Credentials (only shown on localhost or ?demo=1) */}
+          {showDemoHelpers && (
+            <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border-hairline)' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 10 }}>
+                ⚡ 測試模式快速帶入（{activeTab.label}）
+              </div>
+              <div style={{ display: 'grid', gap: 7 }}>
+                {DEMO_ACCOUNTS.filter((acc) => acc.role === (isStaff ? portalRole : 'student')).map((acc) => (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ justifyContent: 'space-between', width: '100%' }}
+                    onClick={() => {
+                      setIdentifier(acc.id);
+                      setPassword(acc.pass);
+                      setError('');
+                    }}
+                  >
+                    <span>{acc.label}</span>
+                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                      {acc.id} / {acc.pass}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );

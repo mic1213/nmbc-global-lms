@@ -693,47 +693,6 @@ router.get('/students/:id/transcript', (req, res) => {
   res.json({ student, graduation, records, levelHistory });
 });
 
-// GET /api/admin/students/export-csv
-router.get('/students/export-csv', (_req, res) => {
-  const rows = db
-    .prepare(`
-      SELECT
-        u.student_code, u.full_name, u.email, al.code AS level_code, al.name_zh_tw AS level_name,
-        al.required_credits, u.country_code, u.timezone, u.status,
-        COALESCE((SELECT SUM(credits_earned) FROM course_credits cc WHERE cc.user_id = u.id AND cc.status = 'AWARDED'), 0) AS earned_credits,
-        COALESCE((SELECT SUM(total_watch_seconds) FROM lesson_progress lp WHERE lp.user_id = u.id), 0) AS watch_sec,
-        COALESCE((SELECT SUM(reading_seconds) FROM lesson_progress lp WHERE lp.user_id = u.id), 0) AS read_sec
-      FROM users u
-      LEFT JOIN academic_levels al ON u.academic_level_id = al.id
-      WHERE u.role = 'student'
-      ORDER BY u.student_code ASC
-    `)
-    .all();
-
-  const header = ['Student ID', 'Name', 'Email', 'Track Code', 'Student Track', 'Country', 'Timezone', 'Status', 'Earned Credits', 'Graduation Credits', 'Video Watch (min)', 'Reading (min)'];
-  const csvLines = [header.join(',')];
-  for (const r of rows) {
-    csvLines.push([
-      r.student_code,
-      `"${String(r.full_name).replace(/"/g, '""')}"`,
-      r.email,
-      r.level_code || '',
-      `"${String(r.level_name || '').replace(/"/g, '""')}"`,
-      r.country_code,
-      r.timezone,
-      r.status,
-      r.earned_credits,
-      r.required_credits,
-      Math.round((r.watch_sec || 0) / 60),
-      Math.round((r.read_sec || 0) / 60),
-    ].join(','));
-  }
-
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="nmbc-lms-academic-registry.csv"');
-  res.send('\uFEFF' + csvLines.join('\n'));
-});
-
 // POST /api/admin/settings/gdrive
 router.post('/settings/gdrive', async (req, res) => {
   const { serviceAccountJson } = req.body || {};
@@ -902,6 +861,98 @@ router.patch('/accounts/:id', (req, res) => {
     .prepare('SELECT id, student_code, email, full_name, role, country_code, timezone, status, notes FROM users WHERE id = ?')
     .get(targetId);
   res.json({ ok: true, account: updated });
+});
+
+// GET /api/admin/students/export-csv — export all or single student course records snapshot (UTF-8 BOM CSV)
+router.get('/students/export-csv', (req, res) => {
+  const singleId = Number(req.query.studentId || 0);
+  const students = singleId
+    ? db
+        .prepare(`
+          SELECT u.*, al.name_zh_tw AS level_name_zh_tw
+          FROM users u
+          LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+          WHERE u.role = 'student' AND u.id = ?
+        `)
+        .all(singleId)
+    : db
+        .prepare(`
+          SELECT u.*, al.name_zh_tw AS level_name_zh_tw
+          FROM users u
+          LEFT JOIN academic_levels al ON u.academic_level_id = al.id
+          WHERE u.role = 'student'
+          ORDER BY u.student_code ASC
+        `)
+        .all();
+
+  const courses = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
+  const labels = {
+    ENROLLED: '已核准',
+    PENDING: '待審核',
+    REJECTED: '已拒絕',
+    REVOKED: '已撤銷',
+    NOT_ENROLLED: '未選課',
+    NOT_SUBMITTED: '未繳交',
+    SUBMITTED: '待批改',
+    APPROVED: '已通過',
+    NEEDS_REVISION: '需補交',
+  };
+
+  const rows = [
+    ['學號', '姓名', '學籍', '已取得總學分（含抵免）', '課號', '課程', '選課狀態', '進度', '進度門檻', '作業狀態', '分數', '繳交時間', '批改時間', '學分核發', '取得學分'],
+  ];
+
+  for (const s of students) {
+    const grad = evaluateGraduationStatus(s.id);
+    const info = [s.student_code, s.full_name, s.level_name_zh_tw || '', grad?.earnedCredits ?? 0];
+    const startLen = rows.length;
+
+    const enrollRows = db.prepare('SELECT * FROM course_enrollments WHERE user_id = ?').all(s.id);
+    const enrollMap = new Map(enrollRows.map((e) => [e.course_id, e]));
+
+    for (const c of courses) {
+      const en = enrollMap.get(c.id);
+      const latestSub = db
+        .prepare('SELECT * FROM assignment_submissions WHERE user_id = ? AND course_id = ? ORDER BY version DESC, id DESC LIMIT 1')
+        .get(s.id, c.id);
+      const enStatus = en?.status || 'NOT_ENROLLED';
+      const prog = enStatus === 'ENROLLED' || latestSub ? evaluateCourseCredit(s.id, c.id) : null;
+      const pct = Math.round(prog?.courseWatchPercent || 0);
+      const subStatus = latestSub?.status || 'NOT_SUBMITTED';
+      const awarded = Boolean(prog?.creditAwarded);
+      if (enStatus === 'NOT_ENROLLED' && !pct && !awarded && subStatus === 'NOT_SUBMITTED') continue;
+      const active = enStatus === 'ENROLLED' || pct > 0 || awarded || subStatus !== 'NOT_SUBMITTED';
+      rows.push([
+        ...info,
+        c.code,
+        c.title_zh_tw,
+        labels[enStatus] || enStatus,
+        active ? `${pct}%` : '',
+        `${c.required_watch_percent || 80}%`,
+        active ? labels[subStatus] || subStatus : '',
+        latestSub?.score ?? '',
+        latestSub?.submitted_at || '',
+        latestSub?.graded_at || '',
+        awarded ? '已核發' : active ? '未核發' : '',
+        awarded ? prog?.creditsEarned || 0 : 0,
+      ]);
+    }
+    if (rows.length === startLen) {
+      rows.push([...info, '', '', '目前無修課紀錄', '', '', '', '', '', '', '', '']);
+    }
+  }
+
+  const quote = (val) => {
+    let v = String(val ?? '');
+    if (/^[\s\u0000-\u001f]*[=+@＝＋＠－-]/u.test(v)) v = "'" + v;
+    return '"' + v.replaceAll('"', '""') + '"';
+  };
+  const csv = '\uFEFF' + rows.map((r) => r.map(quote).join(',')).join('\r\n');
+  const tag = singleId && students[0] ? students[0].student_code : '全體';
+  const fileName = `NMBC_修課快照_${tag}_${new Date().toISOString().slice(0, 10)}.csv`;
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  res.send(csv);
 });
 
 export default router;

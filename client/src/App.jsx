@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { I18nProvider, useI18n } from './i18n/translations.js';
 import { apiFetch, getStoredToken, setStoredToken } from './utils/api.js';
+import { applyLayoutMode, getSavedLayoutMode } from './utils/layoutMode.js';
 import Navbar from './components/Navbar.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import LearningHome from './pages/LearningHome.jsx';
 import StudentDashboard from './pages/StudentDashboard.jsx';
 import CourseHall from './pages/CourseHall.jsx';
 import CourseRoom from './pages/CourseRoom.jsx';
@@ -44,6 +46,9 @@ function isStaffPath(p) {
 }
 
 function parseStudentPath(p) {
+  if (p === '/') {
+    return { view: 'home', courseId: null, canonical: '/' };
+  }
   if (p === '/course-hall' || p === '/course-hall/') {
     return { view: 'hall', courseId: null, canonical: '/course-hall' };
   }
@@ -86,6 +91,7 @@ function pathForView(nextView, role, adminTab = 'overview') {
     const slug = ADMIN_TAB_SLUGS[adminTab] || 'overview';
     return `/staff-cms/${slug}`;
   }
+  if (nextView === 'home') return '/';
   if (nextView === 'hall') return '/course-hall';
   if (nextView === 'transcript') return '/info';
   return '/myclass';
@@ -95,19 +101,26 @@ function AppShell() {
   const { setLang } = useI18n();
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
-  const [view, setView] = useState('dashboard');
+  const [view, setView] = useState('home');
   const [adminTab, setAdminTab] = useState('overview');
   const [selectedCourseId, setSelectedCourseId] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
   const [pathname, setPathname] = useState(() => window.location.pathname || '/');
   const [postLoginStudentPath, setPostLoginStudentPath] = useState(() => {
-    const parsed = parseStudentPath(window.location.pathname || '/');
-    return parsed ? parsed.canonical : '/myclass';
+    const p = window.location.pathname || '/';
+    if (p === '/course-hall' || p === '/info' || p === '/myclass' || /^\/myclass\/\d+\/?$/.test(p)) {
+      return p;
+    }
+    return '/';
   });
   const [postLoginStaffPath, setPostLoginStaffPath] = useState(() => {
     const p = window.location.pathname || '/';
     return p.startsWith('/staff-cms/') ? p : '';
   });
+
+  useEffect(() => {
+    applyLayoutMode(getSavedLayoutMode());
+  }, []);
 
   const navigatePath = (nextPath, { replace = false } = {}) => {
     if (window.location.pathname !== nextPath) {
@@ -140,9 +153,9 @@ function AppShell() {
         navigatePath(parsed.canonical, { replace: true });
       }
     } else {
-      setView('dashboard');
+      setView('home');
       setSelectedCourseId(null);
-      navigatePath('/myclass', { replace: true });
+      navigatePath('/', { replace: true });
     }
   };
 
@@ -160,7 +173,7 @@ function AppShell() {
       const wasStaff = isStaffPath(window.location.pathname);
       setUser(null);
       setSelectedCourseId(null);
-      setView('dashboard');
+      setView('home');
       setSessionNotice(e.detail || '您的帳號已在另一台裝置登入，本裝置已自動登出。');
       navigatePath(wasStaff ? '/staff-cms' : '/login', { replace: true });
     };
@@ -197,8 +210,9 @@ function AppShell() {
         }
         document.title = '教務與教師入口 | NMBC 職場聖經學院';
       } else {
-        const intended = parseStudentPath(pathname);
-        if (intended) setPostLoginStudentPath(intended.canonical);
+        if (pathname === '/course-hall' || pathname === '/info' || pathname === '/myclass' || /^\/myclass\/\d+\/?$/.test(pathname)) {
+          setPostLoginStudentPath(pathname);
+        }
         document.title = '學員登入 | NMBC 職場聖經學院';
         if (pathname !== '/login') {
           navigatePath('/login', { replace: true });
@@ -218,6 +232,8 @@ function AppShell() {
       document.title = '課程大廳 | NMBC 職場聖經學院';
     } else if (pathname === '/info') {
       document.title = '修業成績單 | NMBC 職場聖經學院';
+    } else if (pathname === '/') {
+      document.title = '學習首頁 | NMBC 職場聖經學院';
     } else {
       document.title = '我的課程 | NMBC 職場聖經學院';
     }
@@ -235,7 +251,7 @@ function AppShell() {
       setSelectedCourseId(parsed.courseId);
       navigatePath(parsed.canonical, { replace: true });
     } else {
-      const dest = postLoginStudentPath || '/myclass';
+      const dest = postLoginStudentPath || '/';
       syncViewFromPath(dest, loggedInUser);
       navigatePath(dest, { replace: true });
     }
@@ -246,9 +262,9 @@ function AppShell() {
     setStoredToken('');
     setUser(null);
     setSelectedCourseId(null);
-    setView('dashboard');
+    setView('home');
     setAdminTab('overview');
-    setPostLoginStudentPath('/myclass');
+    setPostLoginStudentPath('/');
     setPostLoginStaffPath('');
     navigatePath(wasStaff ? '/staff-cms' : '/login', { replace: true });
   };
@@ -257,6 +273,7 @@ function AppShell() {
     setView(nextView);
     if (nextView !== 'course') setSelectedCourseId(null);
     navigatePath(pathForView(nextView, user?.role, adminTab));
+    window.scrollTo(0, 0);
   };
 
   const handleChangeAdminTab = (nextTab) => {
@@ -265,6 +282,7 @@ function AppShell() {
     setSelectedCourseId(null);
     const slug = ADMIN_TAB_SLUGS[nextTab] || 'overview';
     navigatePath(`/staff-cms/${slug}`);
+    window.scrollTo(0, 0);
   };
 
   const handleOpenCourse = (cid) => {
@@ -275,6 +293,7 @@ function AppShell() {
     } else {
       navigatePath(`/myclass/${cid}`);
     }
+    window.scrollTo(0, 0);
   };
 
   if (booting) {
@@ -324,6 +343,12 @@ function AppShell() {
           activeTab={adminTab}
           onChangeTab={handleChangeAdminTab}
           onPreviewCourse={handleOpenCourse}
+        />
+      ) : view === 'home' ? (
+        <LearningHome
+          user={user}
+          onOpenCourse={handleOpenCourse}
+          onNavigateView={handleNavigateView}
         />
       ) : view === 'hall' ? (
         <CourseHall

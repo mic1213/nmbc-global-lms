@@ -22,7 +22,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
-import { apiFetch, withAuthQuery } from '../utils/api.js';
+import { apiFetch, getStoredToken, withAuthQuery } from '../utils/api.js';
 import {
   GLOBAL_REGIONS,
   formatDateTimeInTz,
@@ -67,6 +67,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [materialsModal, setMaterialsModal] = useState(null); // { course, materials }
   const [editCourseModal, setEditCourseModal] = useState(null);
   const [courseHallEnabled, setCourseHallEnabled] = useState(true);
+  const [exportScope, setExportScope] = useState('all');
   const [bindDriveModal, setBindDriveModal] = useState(null);
   const [studentRosterModal, setStudentRosterModal] = useState(null); // { student, custom_required_credits, credit_adjustment, credit_adjustment_note, items }
   const [attendanceModal, setAttendanceModal] = useState(null); // { course, lessons, rows }
@@ -108,6 +109,36 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 5500);
+  };
+
+  const handleExportStudiesCsv = async () => {
+    try {
+      const qs = exportScope && exportScope !== 'all' ? `?studentId=${encodeURIComponent(exportScope)}` : '';
+      const token = getStoredToken();
+      const res = await fetch(`/api/admin/students/export-csv${qs}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const scopeLabel = exportScope === 'all'
+        ? '全體學員'
+        : (students.find((s) => String(s.id) === String(exportScope))?.student_code || exportScope);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `NMBC_修課快照_${scopeLabel}_${dateStr}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('✅ 已匯出修課紀錄 CSV！');
+    } catch (err) {
+      showToast(`❌ 匯出失敗：${err.message}`);
+    }
   };
 
   const refreshAll = async () => {
@@ -710,8 +741,26 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
 
           {/* Student Registry Table */}
           <div className="card">
-            <div className="card-pad" style={{ paddingBottom: 12 }}>
+            <div className="card-pad flex-between" style={{ paddingBottom: 12, flexWrap: 'wrap', gap: 10 }}>
               <h3 style={{ fontSize: 16 }}>全球學生學籍與畢業進度總表 ({students.length})</h3>
+              <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 160, padding: '6px 10px', fontSize: 13 }}
+                  value={exportScope}
+                  onChange={(e) => setExportScope(e.target.value)}
+                >
+                  <option value="all">匯出範圍：全體學員</option>
+                  {students.map((st) => (
+                    <option key={st.id} value={String(st.id)}>
+                      {st.student_code} · {st.full_name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportStudiesCsv}>
+                  📥 匯出修課紀錄 CSV
+                </button>
+              </div>
             </div>
             <div className="table-wrap">
               <table className="table">
