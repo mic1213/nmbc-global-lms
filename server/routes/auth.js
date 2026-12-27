@@ -41,8 +41,18 @@ router.post('/login', (req, res) => {
     return res.status(403).json({ error: '此帳號已被管理員停權，請聯繫教務處。' });
   }
 
-  // Optional strict role-tab validation
+  // Strict portal / role-tab validation for /login (student) vs /staff-cms (admin/teacher)
   if (portalRole && ['student', 'teacher', 'admin'].includes(portalRole) && user.role !== portalRole) {
+    if (portalRole === 'student') {
+      return res.status(403).json({
+        error: '此帳號並非學員帳號，請由教務／教師專屬入口登入。',
+      });
+    }
+    if (user.role === 'student') {
+      return res.status(403).json({
+        error: '此帳號為「🎓 學員」身分，請前往學員入口（/login）登入。',
+      });
+    }
     return res.status(403).json({
       error: `此帳號屬於「${ROLE_LABELS[user.role] || user.role}」身分，請切換至「${ROLE_LABELS[user.role] || user.role}」分頁登入。`,
     });

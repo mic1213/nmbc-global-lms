@@ -9,6 +9,10 @@ import CourseRoom from './pages/CourseRoom.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import TeacherDashboard from './pages/TeacherDashboard.jsx';
 
+function isStaffPath(p) {
+  return p === '/staff-cms' || p.startsWith('/staff-cms/');
+}
+
 function AppShell() {
   const { setLang } = useI18n();
   const [user, setUser] = useState(null);
@@ -16,6 +20,18 @@ function AppShell() {
   const [view, setView] = useState('dashboard');
   const [selectedCourseId, setSelectedCourseId] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
+  const [pathname, setPathname] = useState(() => window.location.pathname || '/');
+
+  const navigatePath = (nextPath, { replace = false } = {}) => {
+    if (window.location.pathname !== nextPath) {
+      if (replace) {
+        window.history.replaceState(null, '', nextPath);
+      } else {
+        window.history.pushState(null, '', nextPath);
+      }
+    }
+    setPathname(nextPath);
+  };
 
   const defaultViewForRole = (role) => {
     if (role === 'admin') return 'admin';
@@ -24,11 +40,21 @@ function AppShell() {
   };
 
   useEffect(() => {
+    const onPopState = () => {
+      setPathname(window.location.pathname || '/');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
     const onSessionReplaced = (e) => {
+      const wasStaff = isStaffPath(window.location.pathname);
       setUser(null);
       setSelectedCourseId(null);
       setView('dashboard');
       setSessionNotice(e.detail || '您的帳號已在另一台裝置登入，本裝置已自動登出。');
+      navigatePath(wasStaff ? '/staff-cms' : '/login', { replace: true });
     };
     window.addEventListener('lms:session-replaced', onSessionReplaced);
     return () => window.removeEventListener('lms:session-replaced', onSessionReplaced);
@@ -45,6 +71,13 @@ function AppShell() {
         setUser(res.user);
         if (res.user?.preferred_lang) setLang(res.user.preferred_lang);
         setView(defaultViewForRole(res.user.role));
+        if (res.user.role === 'admin' || res.user.role === 'teacher') {
+          if (!isStaffPath(window.location.pathname)) {
+            navigatePath('/staff-cms', { replace: true });
+          }
+        } else if (window.location.pathname === '/login' || isStaffPath(window.location.pathname)) {
+          navigatePath('/', { replace: true });
+        }
       })
       .catch(() => {
         setStoredToken('');
@@ -52,17 +85,39 @@ function AppShell() {
       .finally(() => setBooting(false));
   }, []);
 
+  // Normalize unauthenticated entry URL: / -> /login, /staff-cms stays /staff-cms
+  useEffect(() => {
+    if (booting || user) return;
+    if (isStaffPath(pathname)) {
+      document.title = '教務與教師入口 | NMBC 職場聖經學院';
+    } else {
+      document.title = '學員登入 | NMBC 職場聖經學院';
+      if (pathname !== '/login') {
+        navigatePath('/login', { replace: true });
+      }
+    }
+  }, [booting, user, pathname]);
+
   const handleLoginSuccess = (loggedInUser) => {
     setSessionNotice('');
     setUser(loggedInUser);
     setView(defaultViewForRole(loggedInUser.role));
+    if (loggedInUser.role === 'admin' || loggedInUser.role === 'teacher') {
+      document.title = '教務與教師後台 | NMBC 職場聖經學院';
+      navigatePath('/staff-cms', { replace: true });
+    } else {
+      document.title = '線上學習平台 | NMBC 職場聖經學院';
+      navigatePath('/', { replace: true });
+    }
   };
 
   const handleLogout = () => {
+    const wasStaff = user?.role === 'admin' || user?.role === 'teacher';
     setStoredToken('');
     setUser(null);
     setSelectedCourseId(null);
     setView('dashboard');
+    navigatePath(wasStaff ? '/staff-cms' : '/login', { replace: true });
   };
 
   if (booting) {
@@ -74,7 +129,15 @@ function AppShell() {
   }
 
   if (!user) {
-    return <LoginPage onLoginSuccess={handleLoginSuccess} sessionNotice={sessionNotice} />;
+    const portalMode = isStaffPath(pathname) ? 'staff' : 'student';
+    return (
+      <LoginPage
+        portalMode={portalMode}
+        onLoginSuccess={handleLoginSuccess}
+        sessionNotice={sessionNotice}
+        onNavigatePath={navigatePath}
+      />
+    );
   }
 
   return (

@@ -47,6 +47,9 @@ if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
+    if (req.path === '/staff-cms' || req.path.startsWith('/staff-cms/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }
