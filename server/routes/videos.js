@@ -191,6 +191,15 @@ router.get('/lesson/:lessonId/stream', requireAuth, async (req, res) => {
   const lesson = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(req.params.lessonId));
   if (!lesson) return res.status(404).json({ error: 'Lesson not found' });
 
+  if (req.user.role === 'student') {
+    const enroll = db
+      .prepare('SELECT status FROM course_enrollments WHERE course_id = ? AND user_id = ?')
+      .get(lesson.course_id, req.user.id);
+    if (!enroll || enroll.status !== 'ENROLLED') {
+      return res.status(403).json({ error: '您尚未取得此課程修課權限，無法串流播放影片。' });
+    }
+  }
+
   if (lesson.video_source_type === 'demo_local') {
     const fileName = path.basename(lesson.video_url || 'lecture-1.mp4');
     return serveLocalVideoWithRange(path.join(MEDIA_DIR, fileName), req, res);
@@ -213,12 +222,22 @@ router.get('/lesson/:lessonId/stream', requireAuth, async (req, res) => {
     }
     res.setHeader('Cache-Control', 'private, no-store');
     if (upstream.body) {
-      Readable.fromWeb(upstream.body).pipe(res);
+      const nodeStream = Readable.fromWeb(upstream.body);
+      res.on('close', () => {
+        if (!nodeStream.destroyed) nodeStream.destroy();
+      });
+      nodeStream.on('error', () => {
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      });
+      nodeStream.pipe(res);
     } else {
       res.end();
     }
   } catch (err) {
-    res.status(502).json({ error: `Google Drive proxy stream error: ${err.message}` });
+    if (!res.headersSent) {
+      res.status(502).json({ error: `Google Drive proxy stream error: ${err.message}` });
+    }
   }
 });
 

@@ -455,19 +455,91 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         [33, 'NMBC-33', '實習（1.講道 2.宣教 3.委身）', '实习（1.讲道 2.宣教 3.委身）', 'Practicum (Preaching, Missions, Commitment)', 10, '實習實踐', './assets/cover-3.svg'],
       ].map(([num, code, tw, cn, en, credits, category, cover]) => {
         const pad = String(num).padStart(2, '0');
-        if (num === 15) {
-          return {
-            id: 15, num: 15, code, category, credits, reqPct: 80, cover,
-            allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
-            tw: `15. ${tw}`, cn: `15. ${cn}`, en: `15. ${en}`,
-            desc: 'NMBC 職場聖經學院正式課程（項次 15・3 學分）：已綁定共用雲端硬碟《2025_09_哥林多前書1》三堂真實課堂錄影，套用上方置中半透明學號浮水印。',
-            instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-01-31T15:59:00.000Z',
-            prompt: '請在完整觀看「從哥林多前書看教會運作 (一)」三堂課影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告。',
-            lessons: [
-              { id: 1501, title: '從哥林多前書看教會運作 (一) 1.mp4', src: './assets/corinthians-1-part1.mp4', poster: './assets/poster-cor-1.png', gdriveId: '1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y', videoPending: false, dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 1.mp4》（849.7 MB），探討哥林多教會背景與合一基礎。' },
-              { id: 1502, title: '從哥林多前書看教會運作 (一) 2.mp4', src: './assets/corinthians-1-part2.mp4', poster: './assets/poster-cor-2.png', gdriveId: '14HuNd8rtsasTVjiI0hkB-3Dgt32CiArs', videoPending: false, dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 2.mp4》（750.0 MB），探討權柄、秩序與同工配搭原則。' },
-              { id: 1503, title: '從哥林多前書看教會運作 (一) 3.mp4', src: './assets/corinthians-1-part3.mp4', poster: './assets/poster-cor-3.png', gdriveId: '1b8pi5TGwm8DEkhElu_f9HZfuzOoR9QCZ', videoPending: false, dur: 30, reading: '本單元已串接 Google Drive 原始課堂錄影《從哥林多前書看教會運作 (一) 3.mp4》（1.00 GB），探討屬靈恩賜運作與職場見證。' },
+        const YOUTUBE_VIDEO_PACKS = {
+          7: {
+            folder: '九大恩賜的運用',
+            videos: [
+              [1, '1EiI7F5Y4BR316IhWH0-VDQzejgg9jEiQ', '836 MB'],
+              [2, '15mLmgXNSKc0CISlQfbmAMxO_qZXgnVGD', '924 MB'],
+              [3, '1r35onnQ6AejdNLCcBew1KjJJaHH2GDlh', '839 MB'],
+              [4, '1DmVzz9L0ZSSUOmE5BgSluTjWjNGhcwu-', '868 MB'],
+              [5, '1Zj0Bj-tRNw8dniXiU05mpNlJiwqFQNvz', '918 MB'],
+              [6, '1HwcORKnzLmng0wgCYQ2T2LE_LyNDIT67', '1.02 GB'],
+              [7, '1CL6ch-q3xGpY5jstFRzHyX3vqApk_1D_', '745 MB'],
+              [8, '1w6zoKrZMylaY_3jjuyM6ihflDTl4Hwty', '930 MB'],
+              [9, '1DxTZhRrY3AeMNN7nlpxfZKoPZT5Ym3S-', '743 MB'],
             ],
+          },
+          13: {
+            folder: '雅各書',
+            videos: [
+              [1, '10IRFjQ4Y2Z8-4ivkb9-lLpC62r65BE4K', '1.06 GB'],
+              [2, '1hGPes06KxGK5CfqkEXGJCwhFF2FPVpTt', '981 MB'],
+              [3, '1oSwcbHIhGVuZCuV0QLQCy9zKyZbQJlx8', '538 MB'],
+            ],
+          },
+          14: {
+            folder: '從使徒行傳看聖靈的工作',
+            videos: [
+              [1, '10AqN8qNw5eaha47A0FdfdWIqEMgeoJnN', '1.01 GB'],
+              [2, '1gzo2yPWrQyzxm7X_9FP4fy4MQfl3kwli', '911 MB'],
+              [3, '1Ls42S6iU1GAUlo9T5VHGcyPiXnvgqhSc', '1.12 GB'],
+              [4, '1cDSNPNxxslTzoPnsj7Qi6Xf4vZrzIcEh', '729 MB'],
+              [5, '1Q7Q5o-T8EZQtGMTLQxxQBgaO53Ymg4-g', '845 MB'],
+              [6, '1avYjcSRa2jEW7XrNrz613ZDuZy0p3GW-', '939 MB'],
+              [7, '12BX64l_0rIR5cpYYq_ovGGkkxslRobAM', '864 MB'],
+              [8, '1UBFjv11db1jJe6ObQCZZ0zLYx61i4r7a', '851 MB'],
+              [9, '1v9dN4JV4EIDdL7Z5JM2LR0HzSJF_S_bF', '681 MB'],
+              [10, '12dW3Xf10gBY7y9yezJ63MOrxgAtHgxt6', '909 MB'],
+              [11, '1dZRSMWnFTD5_k0KK7CKS34cCVvyiiVAB', '930 MB'],
+              [12, '1oC4UMobVo-AO9VrehkpilORRtRl6QMdl', '603 MB'],
+            ],
+          },
+          15: {
+            folder: '從哥林多前書看教會運作',
+            videos: [
+              [1, '1kaZ6RcrF-Aw6D6--pieg8ZJcEonIzG1y', '810 MB'],
+              [2, '14HuNd8rtsasTVjiI0hkB-3Dgt32CiArs', '715 MB'],
+              [3, '1b8pi5TGwm8DEkhElu_f9HZfuzOoR9QCZ', '956 MB'],
+              [4, '12h6buqxeocEE-Ngvc4a3L2L6hjz9LjPd', '922 MB'],
+              [5, '1mxVl6yKmB0g41i5hGLUMKJS4NUB_hvSE', '738 MB'],
+              [6, '1aewqhQ-7cvyPh_X20IkHvWt5T1vYHoEG', '1.02 GB'],
+              [7, '1_gJ1sNnn7W4Z_qammo69XEbHD6Jh_ee-', '1018 MB'],
+              [8, '1brZxrmqZ6qE4FnSyt57A9_V6maOJZRXN', '1.05 GB'],
+              [9, '1CcXIiLXIze2f8bDr_EmnH9zRwjaYnKBf', '726 MB'],
+            ],
+          },
+          16: {
+            folder: '哥林多後書',
+            videos: [
+              [1, '1_H-rjG_z--HQfyb0Jo6NLqFNGiJaLs0_', '333 MB'],
+              [2, '1qZ4lLTKrigi9eoBT9teUCqlDOFUC8Qge', '306 MB'],
+              [3, '1J0r_Hc7NOGIKj3tNMqMehc7pfrxHBZBf', '358 MB'],
+              [4, '1unl48Xzph4DBXurWlfgMIGnL_sncS3CN', '783 MB'],
+              [5, '1hxyZ6hJEdQ1hvn7oe54dCtbWgkBD04am', '854 MB'],
+              [6, '1qt89t91xDbYcYGOm0mr-rvVUXWlemUvj', '633 MB'],
+            ],
+          },
+        };
+        const pack = YOUTUBE_VIDEO_PACKS[num];
+        if (pack) {
+          return {
+            id: num, num, code, category, credits, reqPct: 80, cover,
+            allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
+            tw: `${pad}. ${tw}`, cn: `${pad}. ${cn}`, en: `${pad}. ${en}`,
+            desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）：已上架共用雲端硬碟《1.課程影片/youtube/${pack.folder}》完整 ${pack.videos.length} 堂真實課堂錄影，套用上方置中半透明學號浮水印。`,
+            instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-06-30T15:59:00.000Z',
+            prompt: `請在完整觀看《${pack.folder}》全 ${pack.videos.length} 堂課程影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告。`,
+            lessons: pack.videos.map(([ep, gdriveId, sizeLabel]) => ({
+              id: num * 100 + ep,
+              title: `${pack.folder} 第 ${ep} 堂`,
+              src: num === 15 && ep <= 3 ? `./assets/corinthians-1-part${ep}.mp4` : '',
+              poster: num === 15 && ep <= 3 ? `./assets/poster-cor-${ep}.png` : '',
+              gdriveId,
+              videoPending: false,
+              dur: 30,
+              reading: `本單元已串接共用雲端硬碟《1.課程影片/youtube/${pack.folder}》原始課堂錄影《${pack.folder}${ep}.mp4》（${sizeLabel}）。`,
+            })),
           };
         }
         return {

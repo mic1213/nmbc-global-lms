@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 import { NMBC_CURRICULUM } from './nmbcCurriculum.js';
+import { NMBC_YOUTUBE_COURSE_VIDEOS } from './nmbcYoutubeVideos.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
@@ -215,6 +216,7 @@ export function initDatabase() {
   ensureThreeDegreeTracks();
   ensureNmbcCorinthiansCourse();
   ensureOfficialNmbcCurriculum();
+  ensureNmbcYoutubeCourseVideos();
   ensureInitialEnrollments();
   ensureTeacherAccount();
   ensureInitialCourseMaterials();
@@ -271,14 +273,13 @@ function ensureOfficialNmbcCurriculum() {
   `);
 
   for (const item of NMBC_CURRICULUM) {
-    const existing = db.prepare('SELECT id, credits FROM courses WHERE code = ?').get(item.code);
+    const existing = db.prepare('SELECT id, title_zh_tw, credits FROM courses WHERE code = ?').get(item.code);
     if (existing) {
-      // Keep official credit count & category synced (do not overwrite COR-101 lessons/Drive bindings)
-      db.prepare('UPDATE courses SET credits = ?, category = ? WHERE id = ?').run(item.credits, item.category, existing.id);
-      if (item.code === 'COR-101') {
+      // Preserve admin edits on existing courses; only normalize legacy demo title of COR-101 if untouched
+      if (item.code === 'COR-101' && String(existing.title_zh_tw || '').startsWith('2025_09 哥林多前書')) {
         db.prepare('UPDATE courses SET title_zh_tw = ?, title_zh_cn = ? WHERE id = ?').run(
-          '15. 哥林多前書（2025_09：從哥林多前書看教會運作）',
-          '15. 哥林多前书（2025_09：从哥林多前书看教会运作）',
+          '15. 哥林多前書（從哥林多前書看教會運作）',
+          '15. 哥林多前书（从哥林多前书看教会运作）',
           existing.id
         );
       }
@@ -339,6 +340,93 @@ function ensureOfficialNmbcCurriculum() {
       }
       db.prepare('UPDATE assignment_submissions SET course_id = ? WHERE course_id = ?').run(newCourse.id, oldCourse.id);
       db.prepare('DELETE FROM courses WHERE id = ?').run(oldCourse.id);
+    }
+  }
+}
+
+/**
+ * Idempotently syncs all 5 course video folders (39 MP4 lectures) from
+ * Google Shared Drive `NMBC職場聖經學院 / 1.課程影片 / youtube` into the database:
+ * - Upgrades placeholder "影片候補" lessons in-place (preserving IDs & attendance/progress)
+ * - Appends any missing lectures sorted naturally (1..N) using `gdrive_api` (0 GB VPS disk!)
+ * - Preserves existing HLS-transcoded lessons (e.g., COR-101 lessons 1-3) and student progress
+ */
+function ensureNmbcYoutubeCourseVideos() {
+  const insertLesson = db.prepare(`
+    INSERT INTO lessons (
+      course_id, sort_order, title_zh_tw, title_zh_cn, title_en,
+      video_source_type, gdrive_file_id, video_url, duration_seconds,
+      reading_content, required_reading_seconds
+    ) VALUES (?, ?, ?, ?, ?, 'gdrive_api', ?, '', 3600, ?, 20)
+  `);
+
+  const upgradePlaceholder = db.prepare(`
+    UPDATE lessons
+    SET sort_order = ?, title_zh_tw = ?, title_zh_cn = ?, title_en = ?,
+        video_source_type = 'gdrive_api', gdrive_file_id = ?, video_url = '',
+        duration_seconds = CASE WHEN duration_seconds < 60 THEN 3600 ELSE duration_seconds END,
+        reading_content = ?
+    WHERE id = ?
+  `);
+
+  for (const pack of NMBC_YOUTUBE_COURSE_VIDEOS) {
+    const course = db.prepare('SELECT * FROM courses WHERE code = ?').get(pack.courseCode);
+    if (!course) continue;
+
+    const existingLessons = db
+      .prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC')
+      .all(course.id);
+
+    const byDriveId = new Map();
+    let placeholderLesson = null;
+    for (const l of existingLessons) {
+      if (l.gdrive_file_id) {
+        byDriveId.set(l.gdrive_file_id, l);
+      } else if (!placeholderLesson && l.video_source_type === 'none') {
+        placeholderLesson = l;
+      }
+    }
+
+    for (const v of pack.videos) {
+      const titleTw = `${pack.folderName} 第 ${v.num} 堂`;
+      const titleCn = `${pack.folderName} 第 ${v.num} 堂`;
+      const titleEn = `${pack.folderName} — Session ${v.num}`;
+      const sizeLabel = v.sizeMB >= 1024 ? `${(v.sizeMB / 1024).toFixed(2)} GB` : `${v.sizeMB} MB`;
+      const reading = `### ${titleTw}\n\n本單元已串接共用雲端硬碟《NMBC職場聖經學院 / 1.課程影片 / youtube / ${pack.folderName}》原始課堂錄影：\`${v.fileName}\`（${sizeLabel}）。\n\n- **串流模式**：由後端透過 Google Drive Service Account 加密驗證即時串流播放（免佔用伺服器硬碟，並套用上方置中半透明學號浮水印與防快轉時數追蹤）。\n- **實體面授**：若有實體上課，教務處可直接勾選實體面授出席認列完課。`;
+
+      const existing = byDriveId.get(v.gdriveId);
+      if (existing) {
+        // Keep existing lesson ID, HLS transcode cache, duration & student progress untouched;
+        // only switch legacy gdrive_embed to private gdrive_api so Service Account streams privately.
+        if (existing.video_source_type === 'gdrive_embed') {
+          db.prepare("UPDATE lessons SET video_source_type = 'gdrive_api' WHERE id = ?").run(existing.id);
+        }
+        continue;
+      }
+
+      if (placeholderLesson) {
+        upgradePlaceholder.run(v.num, titleTw, titleCn, titleEn, v.gdriveId, reading, placeholderLesson.id);
+        byDriveId.set(v.gdriveId, placeholderLesson);
+        placeholderLesson = null;
+      } else {
+        insertLesson.run(course.id, v.num, titleTw, titleCn, titleEn, v.gdriveId, reading);
+      }
+    }
+
+    // Update course description only if it still holds the old pending/3-lesson text
+    const curDesc = String(course.description_zh_tw || '');
+    if (
+      !curDesc ||
+      curDesc.includes('影片候補中') ||
+      curDesc.includes('2025_09_哥林多前書1') ||
+      curDesc.includes('三堂真實課堂錄影')
+    ) {
+      db.prepare('UPDATE courses SET description_zh_tw = ?, description_zh_cn = ?, description_en = ? WHERE id = ?').run(
+        pack.descTw,
+        pack.descCn,
+        pack.descEn,
+        course.id
+      );
     }
   }
 }
