@@ -242,14 +242,21 @@ router.post('/enrollments/assign', (req, res) => {
 
   let targetUsers = [];
   if (userId) {
-    const u = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'student'").get(Number(userId));
+    const u = db.prepare("SELECT id, full_name FROM users WHERE id = ? AND role = 'student'").get(Number(userId));
     if (!u) return res.status(404).json({ error: 'Student not found' });
-    targetUsers = [u.id];
+    const hasBach = db
+      .prepare('SELECT id FROM student_bachelor_courses WHERE user_id = ? AND course_id = ?')
+      .get(u.id, cid);
+    if (hasBach) {
+      return res.status(409).json({
+        error: `「${u.full_name}」於學士階段已修過此課程，系統已自動排除重複選課（如需例外修讀，請先至學員「學分與選課」取消該課的學士已修勾選）。`,
+      });
+    }
+    targetUsers = [u];
   } else if (levelId) {
     targetUsers = db
-      .prepare("SELECT id FROM users WHERE academic_level_id = ? AND role = 'student' AND status = 'active'")
-      .all(Number(levelId))
-      .map((r) => r.id);
+      .prepare("SELECT id, full_name FROM users WHERE academic_level_id = ? AND role = 'student' AND status = 'active'")
+      .all(Number(levelId));
   } else {
     return res.status(400).json({ error: 'Specify userId or levelId to assign' });
   }
@@ -265,12 +272,25 @@ router.post('/enrollments/assign', (req, res) => {
       reviewed_by = excluded.reviewed_by,
       reviewed_at = excluded.reviewed_at
   `);
+  const checkBach = db.prepare('SELECT id FROM student_bachelor_courses WHERE user_id = ? AND course_id = ?');
 
-  for (const uid of targetUsers) {
-    upsert.run(cid, uid, String(review_note || '').trim(), req.user.id, nowIso);
+  let assignedCount = 0;
+  const skippedNames = [];
+  for (const u of targetUsers) {
+    if (checkBach.get(u.id, cid)) {
+      skippedNames.push(u.full_name);
+      continue;
+    }
+    upsert.run(cid, u.id, String(review_note || '').trim(), req.user.id, nowIso);
+    assignedCount += 1;
   }
 
-  res.status(201).json({ ok: true, assignedCount: targetUsers.length });
+  res.status(201).json({
+    ok: true,
+    assignedCount,
+    skippedBachelorCount: skippedNames.length,
+    skippedNames,
+  });
 });
 
 // PATCH /api/admin/enrollments/:id — Admin approves, rejects, or revokes a course enrollment
@@ -282,6 +302,17 @@ router.patch('/enrollments/:id', (req, res) => {
   const { status, review_note = '' } = req.body || {};
   if (!['ENROLLED', 'REJECTED', 'REVOKED', 'PENDING'].includes(status)) {
     return res.status(400).json({ error: 'Invalid enrollment status' });
+  }
+
+  if (status === 'ENROLLED') {
+    const hasBach = db
+      .prepare('SELECT id FROM student_bachelor_courses WHERE user_id = ? AND course_id = ?')
+      .get(existing.user_id, existing.course_id);
+    if (hasBach) {
+      return res.status(409).json({
+        error: '該碩士生於學士階段已修過此課程，無法重複核准修課（系統已排除）。',
+      });
+    }
   }
 
   db.prepare(`
@@ -311,7 +342,9 @@ router.get('/students', (_req, res) => {
         COALESCE((SELECT SUM(reading_seconds) FROM lesson_progress lp WHERE lp.user_id = u.id), 0) AS total_reading_seconds,
         (SELECT COUNT(*) FROM assignment_submissions s WHERE s.user_id = u.id AND s.status = 'APPROVED') AS approved_assignments,
         (SELECT COUNT(*) FROM assignment_submissions s WHERE s.user_id = u.id AND s.status = 'SUBMITTED') AS pending_assignments,
-        (SELECT COUNT(*) FROM course_enrollments e WHERE e.user_id = u.id AND e.status = 'ENROLLED') AS enrolled_courses
+        (SELECT COUNT(*) FROM course_enrollments e WHERE e.user_id = u.id AND e.status = 'ENROLLED') AS enrolled_courses,
+        (SELECT COUNT(*) FROM student_bachelor_courses b WHERE b.user_id = u.id) AS bachelor_completed_count,
+        (SELECT COUNT(*) FROM student_bachelor_courses b JOIN course_enrollments e ON e.user_id = b.user_id AND e.course_id = b.course_id WHERE b.user_id = u.id AND e.status = 'ENROLLED') AS bachelor_overlap_count
       FROM users u
       LEFT JOIN academic_levels al ON u.academic_level_id = al.id
       WHERE u.role = 'student'
@@ -444,7 +477,7 @@ router.patch('/students/:id', (req, res) => {
   res.json({ student: updated, graduation: evaluateGraduationStatus(studentId) });
 });
 
-// GET /api/admin/students/:id/enrollments — Admin view & edit individual student's credits + full course roster
+// GET /api/admin/students/:id/enrollments — Admin view & edit individual student's credits, bachelor-completed exclusions & course roster
 router.get('/students/:id/enrollments', (req, res) => {
   const studentId = Number(req.params.id);
   const student = db
@@ -462,6 +495,9 @@ router.get('/students/:id/enrollments', (req, res) => {
   const enrollMap = new Map(
     db.prepare('SELECT * FROM course_enrollments WHERE user_id = ?').all(studentId).map((e) => [e.course_id, e])
   );
+  const bachelorSet = new Set(
+    db.prepare('SELECT course_id FROM student_bachelor_courses WHERE user_id = ?').all(studentId).map((r) => r.course_id)
+  );
 
   const items = courses.map((c) => {
     const en = enrollMap.get(c.id);
@@ -470,9 +506,11 @@ router.get('/students/:id/enrollments', (req, res) => {
       courseId: c.id,
       code: c.code,
       title_zh_tw: c.title_zh_tw,
+      category: c.category || '',
       default_credits: Number(c.credits),
       enrolled: en?.status === 'ENROLLED',
       enrollment_status: en?.status || 'NOT_ENROLLED',
+      bachelor_completed: bachelorSet.has(c.id),
       custom_credits: en?.custom_credits ?? '',
       study_mode: en?.study_mode || 'online',
       watch_percent: prog?.courseWatchPercent || 0,
@@ -482,16 +520,27 @@ router.get('/students/:id/enrollments', (req, res) => {
     };
   });
 
-  res.json({ student, graduation: evaluateGraduationStatus(studentId), items });
+  res.json({
+    student,
+    graduation: evaluateGraduationStatus(studentId),
+    bachelor_completed_course_ids: [...bachelorSet],
+    items,
+  });
 });
 
-// PUT /api/admin/students/:id/enrollments — Admin batch-updates student's personal credits & enrolled course list
+// PUT /api/admin/students/:id/enrollments — Admin batch-updates student's personal credits, bachelor exclusions & enrolled course list
 router.put('/students/:id/enrollments', (req, res) => {
   const studentId = Number(req.params.id);
   const student = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
   if (!student) return res.status(404).json({ error: 'Student not found' });
 
-  const { custom_required_credits, credit_adjustment, credit_adjustment_note, courses: courseList } = req.body || {};
+  const {
+    custom_required_credits,
+    credit_adjustment,
+    credit_adjustment_note,
+    bachelor_completed_course_ids,
+    courses: courseList,
+  } = req.body || {};
 
   // 1. Update student-level personal credit settings
   const nextCustomReq =
@@ -507,8 +556,40 @@ router.put('/students/:id/enrollments', (req, res) => {
     WHERE id = ?
   `).run(nextCustomReq, nextAdj, nextNote, studentId);
 
-  // 2. Sync student's course enrollment list & per-course custom credits
+  // 2. Sync Master's bachelor-completed courses (for comparison & exclusion)
+  let bachelorIds = null;
+  if (Array.isArray(bachelor_completed_course_ids)) {
+    bachelorIds = new Set(bachelor_completed_course_ids.map((x) => Number(x)).filter(Boolean));
+  } else if (Array.isArray(courseList) && courseList.some((it) => typeof it.bachelor_completed === 'boolean')) {
+    bachelorIds = new Set(courseList.filter((it) => it.bachelor_completed).map((it) => Number(it.courseId)).filter(Boolean));
+  }
+
+  let excludedOverlapCount = 0;
+  if (bachelorIds !== null) {
+    db.prepare('DELETE FROM student_bachelor_courses WHERE user_id = ?').run(studentId);
+    const insertBach = db.prepare(`
+      INSERT OR IGNORE INTO student_bachelor_courses (user_id, course_id, note, marked_by)
+      VALUES (?, ?, '學士已修過（碩士排除重複修課）', ?)
+    `);
+    const nowIso = new Date().toISOString();
+    const excludeOverlap = db.prepare(`
+      UPDATE course_enrollments
+      SET status = 'REVOKED', review_note = '學士階段已修過，碩士階段自動排除重複修課', reviewed_by = ?, reviewed_at = ?
+      WHERE course_id = ? AND user_id = ? AND status IN ('ENROLLED', 'PENDING')
+    `);
+    for (const cid of bachelorIds) {
+      insertBach.run(studentId, cid, req.user.id);
+      const info = excludeOverlap.run(req.user.id, nowIso, cid, studentId);
+      if (info.changes > 0) excludedOverlapCount += 1;
+    }
+  }
+
+  // 3. Sync student's course enrollment list & per-course custom credits (respecting bachelor exclusions)
   if (Array.isArray(courseList)) {
+    const activeBachSet =
+      bachelorIds !== null
+        ? bachelorIds
+        : new Set(db.prepare('SELECT course_id FROM student_bachelor_courses WHERE user_id = ?').all(studentId).map((r) => r.course_id));
     const nowIso = new Date().toISOString();
     const upsertEnroll = db.prepare(`
       INSERT INTO course_enrollments (course_id, user_id, status, source, custom_credits, study_mode, review_note, reviewed_by, reviewed_at)
@@ -529,6 +610,10 @@ router.put('/students/:id/enrollments', (req, res) => {
     for (const item of courseList) {
       const cid = Number(item.courseId);
       if (!cid) continue;
+      if (activeBachSet.has(cid)) {
+        // Already completed in Bachelor's -> excluded from Master's enrollment
+        continue;
+      }
       if (item.enrolled) {
         const cc =
           item.custom_credits === '' || item.custom_credits === null || item.custom_credits === undefined
@@ -543,7 +628,7 @@ router.put('/students/:id/enrollments', (req, res) => {
     }
   }
 
-  res.json({ ok: true, graduation: evaluateGraduationStatus(studentId) });
+  res.json({ ok: true, excludedOverlapCount, graduation: evaluateGraduationStatus(studentId) });
 });
 
 // GET /api/admin/courses/:courseId/attendance — Per-lesson In-Person Attendance Matrix (實體面授點名表)
@@ -899,7 +984,7 @@ router.get('/students/export-csv', (req, res) => {
   };
 
   const rows = [
-    ['學號', '姓名', '學籍', '已取得總學分（含抵免）', '課號', '課程', '選課狀態', '進度', '進度門檻', '作業狀態', '分數', '繳交時間', '批改時間', '學分核發', '取得學分'],
+    ['學號', '姓名', '學籍', '已取得總學分（含抵免）', '課號', '課程', '選課狀態', '進度', '進度門檻', '作業狀態', '教師回饋', '繳交時間', '批改時間', '學分核發', '取得學分'],
   ];
 
   for (const s of students) {
@@ -909,9 +994,13 @@ router.get('/students/export-csv', (req, res) => {
 
     const enrollRows = db.prepare('SELECT * FROM course_enrollments WHERE user_id = ?').all(s.id);
     const enrollMap = new Map(enrollRows.map((e) => [e.course_id, e]));
+    const bachSet = new Set(
+      db.prepare('SELECT course_id FROM student_bachelor_courses WHERE user_id = ?').all(s.id).map((r) => r.course_id)
+    );
 
     for (const c of courses) {
       const en = enrollMap.get(c.id);
+      const isBachExcluded = bachSet.has(c.id);
       const latestSub = db
         .prepare('SELECT * FROM assignment_submissions WHERE user_id = ? AND course_id = ? ORDER BY version DESC, id DESC LIMIT 1')
         .get(s.id, c.id);
@@ -920,17 +1009,17 @@ router.get('/students/export-csv', (req, res) => {
       const pct = Math.round(prog?.courseWatchPercent || 0);
       const subStatus = latestSub?.status || 'NOT_SUBMITTED';
       const awarded = Boolean(prog?.creditAwarded);
-      if (enStatus === 'NOT_ENROLLED' && !pct && !awarded && subStatus === 'NOT_SUBMITTED') continue;
+      if (!isBachExcluded && enStatus === 'NOT_ENROLLED' && !pct && !awarded && subStatus === 'NOT_SUBMITTED') continue;
       const active = enStatus === 'ENROLLED' || pct > 0 || awarded || subStatus !== 'NOT_SUBMITTED';
       rows.push([
         ...info,
         c.code,
         c.title_zh_tw,
-        labels[enStatus] || enStatus,
+        isBachExcluded ? '學士已修排除' : labels[enStatus] || enStatus,
         active ? `${pct}%` : '',
         `${c.required_watch_percent || 80}%`,
         active ? labels[subStatus] || subStatus : '',
-        latestSub?.score ?? '',
+        latestSub?.feedback || '',
         latestSub?.submitted_at || '',
         latestSub?.graded_at || '',
         awarded ? '已核發' : active ? '未核發' : '',

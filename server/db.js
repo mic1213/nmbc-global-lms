@@ -197,6 +197,16 @@ export function initDatabase() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS student_bachelor_courses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+      note TEXT NOT NULL DEFAULT '',
+      marked_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, course_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_lesson_progress_user ON lesson_progress(user_id);
     CREATE INDEX IF NOT EXISTS idx_study_logs_user ON study_logs(user_id, recorded_at);
     CREATE INDEX IF NOT EXISTS idx_submissions_course_user ON assignment_submissions(course_id, user_id);
@@ -204,6 +214,7 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_enrollments_user ON course_enrollments(user_id, status);
     CREATE INDEX IF NOT EXISTS idx_enrollments_course ON course_enrollments(course_id, status);
     CREATE INDEX IF NOT EXISTS idx_materials_course ON course_materials(course_id);
+    CREATE INDEX IF NOT EXISTS idx_bachelor_courses_user ON student_bachelor_courses(user_id);
   `);
 
   runSafeMigrations();
@@ -217,8 +228,8 @@ export function initDatabase() {
   ensureNmbcCorinthiansCourse();
   ensureOfficialNmbcCurriculum();
   ensureNmbcYoutubeCourseVideos();
+  ensureOfficialNmbcStaffAccounts();
   ensureInitialEnrollments();
-  ensureTeacherAccount();
   ensureInitialCourseMaterials();
 }
 
@@ -431,20 +442,85 @@ function ensureNmbcYoutubeCourseVideos() {
   }
 }
 
-function ensureTeacherAccount() {
-  const existing = db.prepare("SELECT id FROM users WHERE role = 'teacher' OR email = 'teacher@nmbc-lms.edu'").get();
-  if (existing) return;
-  const teacherHash = bcrypt.hashSync('teacher123', 10);
-  db.prepare(`
+/**
+ * Ensures the 4 official NMBC staff accounts exist (without overwriting passwords if already created)
+ * and safely removes legacy seeded Admin/Teacher accounts after re-pointing FK references.
+ */
+function ensureOfficialNmbcStaffAccounts() {
+  const officialStaff = [
+    {
+      code: 'micpu',
+      email: 'micpu@nmbc-academy.org',
+      name: '濮誌慶',
+      role: 'admin',
+      defaultPass: 'admin123',
+      notes: '管理員',
+    },
+    {
+      code: 'jesshuang',
+      email: 'jesshuang@nmbc-academy.org',
+      name: '黃佳穗',
+      role: 'admin',
+      defaultPass: 'admin123',
+      notes: '秘書',
+    },
+    {
+      code: 'peterchu',
+      email: 'peterchu@nmbc-academy.org',
+      name: '朱植森',
+      role: 'teacher',
+      defaultPass: 't123456',
+      notes: '院長',
+    },
+    {
+      code: 'debbychung',
+      email: 'debbychung@nmbc-academy.org',
+      name: '鍾采靈',
+      role: 'teacher',
+      defaultPass: 't123456',
+      notes: '院長',
+    },
+  ];
+
+  const insertUser = db.prepare(`
     INSERT INTO users (student_code, email, password_hash, full_name, role, academic_level_id, country_code, timezone, preferred_lang, status, notes)
-    VALUES (?, ?, ?, ?, 'teacher', NULL, 'TW', 'Asia/Taipei', 'zh-TW', 'active', ?)
-  `).run(
-    'TCH-2026-001',
-    'teacher@nmbc-lms.edu',
-    teacherHash,
-    '采靈博士牧師（授課教師）',
-    'NMBC 職場聖經學院授課教師・負責檢閱學生作業、評分與撰寫教師回饋'
-  );
+    VALUES (?, ?, ?, ?, ?, NULL, 'TW', 'Asia/Taipei', 'zh-TW', 'active', ?)
+  `);
+
+  for (const s of officialStaff) {
+    const existing = db
+      .prepare('SELECT id FROM users WHERE lower(student_code) = lower(?) OR lower(email) = lower(?)')
+      .get(s.code, s.email);
+    if (!existing) {
+      const hash = bcrypt.hashSync(s.defaultPass, 10);
+      insertUser.run(s.code, s.email, hash, s.name, s.role, s.notes);
+    }
+  }
+
+  // Safely remove legacy seeded Admin & Teacher accounts after transferring FK references to micpu
+  const primaryAdmin = db
+    .prepare("SELECT id FROM users WHERE lower(student_code) = 'micpu' OR lower(email) = 'micpu@nmbc-academy.org'")
+    .get();
+  if (!primaryAdmin) return;
+
+  const legacyAccounts = db
+    .prepare(`
+      SELECT id FROM users
+      WHERE lower(email) IN ('admin@meridian-lms.edu', 'teacher@nmbc-lms.edu')
+         OR upper(student_code) IN ('ADM-0001', 'TCH-2026-001')
+    `)
+    .all();
+
+  for (const old of legacyAccounts) {
+    if (old.id === primaryAdmin.id) continue;
+    db.prepare('UPDATE academic_level_history SET changed_by = ? WHERE changed_by = ?').run(primaryAdmin.id, old.id);
+    db.prepare('UPDATE course_enrollments SET reviewed_by = ? WHERE reviewed_by = ?').run(primaryAdmin.id, old.id);
+    db.prepare('UPDATE assignment_submissions SET graded_by = ? WHERE graded_by = ?').run(primaryAdmin.id, old.id);
+    db.prepare('UPDATE course_materials SET created_by = ? WHERE created_by = ?').run(primaryAdmin.id, old.id);
+    db.prepare('UPDATE lesson_progress SET in_person_marked_by = ? WHERE in_person_marked_by = ?').run(primaryAdmin.id, old.id);
+    db.prepare('UPDATE student_bachelor_courses SET marked_by = ? WHERE marked_by = ?').run(primaryAdmin.id, old.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(old.id);
+  }
 }
 
 function runSafeMigrations() {
@@ -783,7 +859,7 @@ function seedInitialData() {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertUser.run('ADM-0001', 'admin@meridian-lms.edu', adminHash, '陳教務長 (Academic Admin)', 'admin', null, 'TW', 'Asia/Taipei', 'zh-TW', 'active', '教務系統最高管理員');
+  insertUser.run('micpu', 'micpu@nmbc-academy.org', adminHash, '濮誌慶', 'admin', null, 'TW', 'Asia/Taipei', 'zh-TW', 'active', '管理員');
 
   const students = [
     ['STD-2026-001', 'jiaying.lin@student.edu', '林佳穎', bachId, 'TW', 'Asia/Taipei', 'zh-TW', 'active', '台北分部學士班'],

@@ -347,7 +347,7 @@ export default function LoginSettingsPanel() {
             <thead>
               <tr>
                 <th>角色</th>
-                <th>姓名 / 編號</th>
+                <th>姓名 / 職稱 / 帳號</th>
                 <th>登入 Email</th>
                 <th>帳號狀態</th>
                 <th style={{ textAlign: 'right' }}>密碼與權限操作</th>
@@ -359,8 +359,13 @@ export default function LoginSettingsPanel() {
                   <td>{roleBadge(acc.role)}</td>
                   <td>
                     <strong>{acc.full_name}</strong>
+                    {acc.role !== 'student' && acc.notes && (
+                      <span className="badge badge-neutral" style={{ marginLeft: 6, fontSize: 11 }}>
+                        {acc.notes}
+                      </span>
+                    )}
                     <div className="mono text-muted" style={{ fontSize: 12 }}>
-                      {acc.student_code} {acc.level_name_zh_tw ? `· ${acc.level_name_zh_tw}` : ''}
+                      帳號：{acc.student_code} {acc.level_name_zh_tw ? `· ${acc.level_name_zh_tw}` : ''}
                     </div>
                   </td>
                   <td className="mono" style={{ fontSize: 13 }}>{acc.email}</td>

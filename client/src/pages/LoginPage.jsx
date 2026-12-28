@@ -2,19 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { Lock, ArrowRight, Info } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch, setStoredToken } from '../utils/api.js';
-import { applyLayoutMode, getSavedLayoutMode } from '../utils/layoutMode.js';
+import { applyLayoutMode } from '../utils/layoutMode.js';
 
 const STAFF_TABS = [
   {
     role: 'admin',
     label: '🛡️ 管理員登入',
-    placeholder: '管理員 Email（如 admin@meridian-lms.edu）',
+    placeholder: '管理員帳號（如 micpu、jesshuang）或 Email',
     hint: '教務管理後台（/staff-cms）：控管學籍、畢業學分、33 門課表、Google Drive 加密影片、實體面授與帳號設定。',
   },
   {
     role: 'teacher',
     label: '👨‍🏫 教師登入',
-    placeholder: '教師編號（如 TCH-2026-001）或 Email',
+    placeholder: '教師帳號（如 peterchu、debbychung）或 Email',
     hint: '授課教師專屬入口（/staff-cms）：登入後直接進入「作業批改與教師回饋系統」。',
   },
 ];
@@ -31,8 +31,10 @@ const DEMO_ACCOUNTS = [
   { role: 'student', label: '🇺🇸 Emily Chen (紐約・碩士生)', id: 'STD-2026-002', pass: 'student123' },
   { role: 'student', label: '🇦🇪 Layla Al-Mansoor (杜拜・碩士生)', id: 'STD-2026-004', pass: 'student123' },
   { role: 'student', label: '🇨🇳 张明远 (上海・旁聽生)', id: 'STD-2026-007', pass: 'student123' },
-  { role: 'teacher', label: '👨‍🏫 采靈博士牧師 (授課教師)', id: 'teacher@nmbc-lms.edu', pass: 'teacher123' },
-  { role: 'admin', label: '🛡️ 教務總管理員 (Admin)', id: 'admin@meridian-lms.edu', pass: 'admin123' },
+  { role: 'teacher', label: '👨‍🏫 朱植森 院長 (授課教師)', id: 'peterchu', pass: 't123456' },
+  { role: 'teacher', label: '👨‍🏫 鍾采靈 院長 (授課教師)', id: 'debbychung', pass: 't123456' },
+  { role: 'admin', label: '🛡️ 濮誌慶 管理員 (Admin)', id: 'micpu', pass: 'admin123' },
+  { role: 'admin', label: '🛡️ 黃佳穗 秘書 (Admin)', id: 'jesshuang', pass: 'admin123' },
 ];
 
 export default function LoginPage({ portalMode = 'student', onLoginSuccess, sessionNotice = '', onNavigatePath }) {
@@ -44,13 +46,16 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
   const [loginSettings, setLoginSettings] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [layoutMode, setLayoutMode] = useState(() => getSavedLayoutMode());
 
   const showDemoHelpers =
     typeof window !== 'undefined' &&
     (new URLSearchParams(window.location.search).get('demo') === '1' ||
       window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1');
+
+  useEffect(() => {
+    applyLayoutMode('auto');
+  }, []);
 
   useEffect(() => {
     setPortalRole(isStaff ? 'admin' : 'student');
@@ -72,11 +77,6 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
   const handleSelectStaffRole = (role) => {
     setPortalRole(role);
     setError('');
-  };
-
-  const handleLayoutChange = (e) => {
-    const next = applyLayoutMode(e.target.value);
-    setLayoutMode(next);
   };
 
   const handleSubmit = async (e) => {
@@ -104,9 +104,6 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
   const roleClosed =
     (!isStaff && loginSettings && !loginSettings.studentLoginEnabled) ||
     (isStaff && portalRole === 'teacher' && loginSettings && !loginSettings.teacherLoginEnabled);
-
-  const layoutLabels =
-    lang === 'en' ? ['Auto', 'Desktop', 'Mobile'] : lang === 'zh-CN' ? ['自动', '电脑版', '手机版'] : ['自動', '電腦版', '手機版'];
 
   return (
     <div className="login-page">
@@ -164,35 +161,21 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
             <span className={`badge ${isStaff ? 'badge-gold' : 'badge-navy'}`}>
               {isStaff ? '🛡️ 教務與教師後台 · /staff-cms' : '🎓 NMBC 學員專屬入口 · /login'}
             </span>
-            <div className="flex-gap">
-              <select
-                className="layout"
-                aria-label="版面切換"
-                value={layoutMode}
-                onChange={handleLayoutChange}
-              >
-                {['auto', 'desktop', 'mobile'].map((m, i) => (
-                  <option key={m} value={m}>
-                    {lang === 'en' ? 'View' : '版面'} · {layoutLabels[i]}
-                  </option>
-                ))}
-              </select>
-              <div className="lang-switcher">
-                {[
-                  { code: 'zh-TW', label: '繁體' },
-                  { code: 'zh-CN', label: '简体' },
-                  { code: 'en', label: 'EN' },
-                ].map((item) => (
-                  <button
-                    key={item.code}
-                    type="button"
-                    className={`lang-btn ${lang === item.code ? 'active' : ''}`}
-                    onClick={() => setLang(item.code)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+            <div className="lang-switcher">
+              {[
+                { code: 'zh-TW', label: '繁體' },
+                { code: 'zh-CN', label: '简体' },
+                { code: 'en', label: 'EN' },
+              ].map((item) => (
+                <button
+                  key={item.code}
+                  type="button"
+                  className={`lang-btn ${lang === item.code ? 'active' : ''}`}
+                  onClick={() => setLang(item.code)}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
 

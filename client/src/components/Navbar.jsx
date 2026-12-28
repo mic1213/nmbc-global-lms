@@ -169,14 +169,6 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
             </>
           )}
 
-          <select className="layout" aria-label="版面切換" value={layoutMode} onChange={handleLayoutChange}>
-            {['auto', 'desktop', 'mobile'].map((m, i) => (
-              <option key={m} value={m}>
-                {lang === 'en' ? 'View' : '版面'} · {layoutLabels[i]}
-              </option>
-            ))}
-          </select>
-
           {user && (
             <details className="account">
               <summary>{shortName}</summary>
@@ -220,6 +212,13 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                     </button>
                   ))}
                 </div>
+                <select className="layout" aria-label="調整版面" value={layoutMode} onChange={handleLayoutChange}>
+                  {['auto', 'desktop', 'mobile'].map((m, i) => (
+                    <option key={m} value={m}>
+                      {lang === 'en' ? 'View' : '調整版面'} · {layoutLabels[i]}
+                    </option>
+                  ))}
+                </select>
               </div>
             </details>
           )}

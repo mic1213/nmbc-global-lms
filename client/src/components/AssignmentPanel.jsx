@@ -165,11 +165,6 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
                   <div className="flex-gap">
                     <span className="badge badge-navy mono">v{sub.version}</span>
                     {renderStatusBadge(sub.status)}
-                    {sub.score !== null && sub.score !== undefined && (
-                      <span className="badge badge-gold mono">
-                        {t('scoreLabel')}: {sub.score} / 100
-                      </span>
-                    )}
                   </div>
                   <span className="mono text-muted" style={{ fontSize: 12.5 }}>
                     {formatDateTimeInTz(sub.submitted_at, userTimezone, lang)}

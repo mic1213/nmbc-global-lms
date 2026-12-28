@@ -159,11 +159,6 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
               {grad.creditAdjustmentNote ? ` (${grad.creditAdjustmentNote})` : ''}
             </span>
           )}
-          {grad.minCompletedCourses > 0 && (
-            <span className={`badge mono ${grad.coursesMet ? 'badge-emerald' : 'badge-neutral'}`}>
-              {grad.coursesMet ? '✓' : '○'} 完課門數 {grad.completedCourses}/{grad.minCompletedCourses}
-            </span>
-          )}
           {grad.minStudyHours > 0 && (
             <span className={`badge mono ${grad.hoursMet ? 'badge-emerald' : 'badge-neutral'}`}>
               {grad.hoursMet ? '✓' : '○'} 累計時數 {grad.totalStudyHours}h/{grad.minStudyHours}h

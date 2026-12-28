@@ -99,7 +99,7 @@ body{background:#f4f5fa;color:#121d42}
 .overview strong{color:#533a98}
 .spine,.shelf button:nth-child(even) .spine{background:linear-gradient(140deg,#453987,#142044);color:#ffe0a1;border-radius:5px;font:600 20px var(--font-sans)}
 .spine{border-left:3px solid #edc886}
-.layout{font-size:14px;min-height:42px;padding:6px 8px;color:#292057;background:#f1effb;border:1px solid #ddd7f4;border-radius:7px;cursor:pointer}
+.layout{font-size:13.5px;min-height:38px;padding:6px 8px;color:#292057;background:#f1effb;border:1px solid #ddd7f4;border-radius:7px;cursor:pointer;width:100%;text-align:center}
 html[data-layout=desktop] body{min-width:1080px}
 html[data-layout=mobile] body{max-width:460px;margin:auto}
 html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
@@ -107,8 +107,6 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
 .login-hero{background-image:linear-gradient(90deg,#101c40 38%,transparent 80%),var(--city);background-size:100% 100%,auto 150%;background-position:right top}
 .navbar-inner:has(.student-nav){display:grid;grid-template-columns:1fr auto;gap:4px}
 .navbar-inner:has(.student-nav) .nav-right{display:contents}
-.navbar-inner:has(.student-nav) .layout{grid-row:2;grid-column:1/3;width:100%;min-height:36px;text-align:center}
-.layout{font-size:16px}
 }
 @media(max-width:680px){
 .focus-course{background-size:100% 100%,auto 60%}
@@ -125,9 +123,9 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
 .account summary { list-style: none; }
 .account summary::-webkit-details-marker { display: none; }
 .account > div { z-index: 60; }
+.account .layout { width: 100%; min-height: 38px; font-size: 13.5px; text-align: center; }
 @media(max-width:960px){
   .login-form-panel { padding: 18px; }
   .navbar-inner:has(.student-nav) .nav-controls { display: contents; }
-  .navbar-inner:has(.student-nav) .layout { grid-row: 2; grid-column: 1/3; width: 100%; min-height: 36px; text-align: center; }
 }
 @media(max-width:360px){ .brand-group img { display: none; } }

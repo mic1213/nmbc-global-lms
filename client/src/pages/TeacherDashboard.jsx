@@ -19,7 +19,7 @@ import { apiFetch, withAuthQuery } from '../utils/api.js';
 import { formatDateTimeInTz, getCountryMeta } from '../utils/timezone.js';
 
 const QUICK_FEEDBACKS = [
-  '反思深刻且能緊密結合職場與教會實務，論述條理清晰，予以高分通過！',
+  '反思深刻且能緊密結合職場與教會實務，論述條理清晰，予以通過！',
   '內容完整達標，看見你在課程中的真實領受，鼓勵持續在職場中實踐見證。',
   '架構良好，建議再補充具體的經文出處與個人職場應用案例後重新提交。',
 ];
@@ -34,9 +34,8 @@ export default function TeacherDashboard({ user }) {
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
 
-  // Selected submission for full reading & teacher feedback grading
+  // Selected submission for full reading & teacher feedback grading (Pass / Reject)
   const [selected, setSelected] = useState(null);
-  const [score, setScore] = useState('92');
   const [feedback, setFeedback] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -59,11 +58,7 @@ export default function TeacherDashboard({ user }) {
     const pending = submissions.filter((s) => s.status === 'SUBMITTED').length;
     const approved = submissions.filter((s) => s.status === 'APPROVED').length;
     const revision = submissions.filter((s) => s.status === 'NEEDS_REVISION').length;
-    const scored = submissions.filter((s) => s.score !== null && s.score !== undefined);
-    const avg = scored.length
-      ? (scored.reduce((sum, s) => sum + Number(s.score), 0) / scored.length).toFixed(1)
-      : '—';
-    return { pending, approved, revision, avg, total: submissions.length };
+    return { pending, approved, revision, total: submissions.length };
   }, [submissions]);
 
   const filtered = useMemo(() => {
@@ -81,7 +76,6 @@ export default function TeacherDashboard({ user }) {
 
   const openReview = (sub) => {
     setSelected(sub);
-    setScore(sub.score !== null && sub.score !== undefined ? String(sub.score) : '92');
     setFeedback(sub.feedback || '');
   };
 
@@ -94,7 +88,7 @@ export default function TeacherDashboard({ user }) {
         method: 'POST',
         body: {
           status: nextStatus,
-          score: score === '' ? null : Number(score),
+          score: null,
           feedback: feedback.trim(),
         },
       });
@@ -183,9 +177,9 @@ export default function TeacherDashboard({ user }) {
           <div className="kpi-hint">等待學生依回饋重新提交</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">📊 已評分平均</div>
-          <div className="kpi-value mono">{stats.avg}</div>
-          <div className="kpi-hint">共 {stats.total} 份作業提交紀錄</div>
+          <div className="kpi-label">📋 作業提交總數</div>
+          <div className="kpi-value mono">{stats.total}</div>
+          <div className="kpi-hint">採「通過 / 退回」評核制</div>
         </div>
       </div>
 
@@ -327,9 +321,6 @@ export default function TeacherDashboard({ user }) {
                     <td style={{ maxWidth: 240 }}>
                       <div className="flex-gap" style={{ marginBottom: 4 }}>
                         {renderStatus(sub.status)}
-                        {sub.score !== null && sub.score !== undefined && (
-                          <span className="badge badge-gold mono">{sub.score} 分</span>
-                        )}
                       </div>
                       {sub.feedback ? (
                         <div
@@ -532,28 +523,13 @@ export default function TeacherDashboard({ user }) {
             >
               <div className="flex-between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
                 <h3 style={{ fontSize: 16, color: 'var(--navy)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <MessageSquare size={16} /> 教師評分與回饋
+                  <MessageSquare size={16} /> 教師批改與回饋（通過 / 退回）
                 </h3>
                 {selected.grader_name && (
                   <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                     上次批改：{selected.grader_name}
                   </span>
                 )}
-              </div>
-
-              <div className="form-field" style={{ marginBottom: 12, maxWidth: 200 }}>
-                <label className="form-label" htmlFor="teacher-score">
-                  作業評分 (0–100 分)
-                </label>
-                <input
-                  id="teacher-score"
-                  type="number"
-                  min={0}
-                  max={100}
-                  className="input mono"
-                  value={score}
-                  onChange={(e) => setScore(e.target.value)}
-                />
               </div>
 
               <div className="form-field" style={{ marginBottom: 10 }}>

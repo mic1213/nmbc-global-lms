@@ -28,9 +28,10 @@ export default function CourseHall({ user, onOpenCourse }) {
   const [courseHallEnabled, setCourseHallEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [trackFilter, setTrackFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [videoOnly, setVideoOnly] = useState(false);
+  const [hideBachelorDone, setHideBachelorDone] = useState(false);
   const [applyModal, setApplyModal] = useState(null); // course object
   const [applyReason, setApplyReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -85,21 +86,26 @@ export default function CourseHall({ user, onOpenCourse }) {
 
   const trackLabel = (code) => TRACK_LABELS[code]?.[lang] || TRACK_LABELS[code]?.['zh-TW'] || code;
 
-  const filtered = courses.filter((c) => {
-    if (c.is_published === false) return false;
+  const publishedCourses = courses.filter((c) => c.is_published !== false);
+  const categories = Array.from(new Set(publishedCourses.map((c) => (c.category || '核心課程').trim()).filter(Boolean)));
+  const bachelorDoneCount = publishedCourses.filter((c) => c.bachelor_completed).length;
+
+  const filtered = publishedCourses.filter((c) => {
     if (videoOnly && !(Number(c.video_lesson_count || 0) > 0)) return false;
+    if (hideBachelorDone && c.bachelor_completed) return false;
     const q = search.trim().toLowerCase();
     if (q) {
       const hay = `${c.code} ${c.title_zh_tw} ${c.title_zh_cn} ${c.title_en} ${c.instructor_name} ${c.category || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
-    if (trackFilter !== 'ALL' && !(c.allowed_level_codes || []).includes(trackFilter)) {
+    const cat = (c.category || '核心課程').trim();
+    if (categoryFilter !== 'ALL' && cat !== categoryFilter) {
       return false;
     }
     const st = c.enrollment?.status || 'NOT_ENROLLED';
     if (statusFilter === 'ENROLLED' && st !== 'ENROLLED') return false;
     if (statusFilter === 'PENDING' && st !== 'PENDING') return false;
-    if (statusFilter === 'AVAILABLE' && (st === 'ENROLLED' || st === 'PENDING')) return false;
+    if (statusFilter === 'AVAILABLE' && (st === 'ENROLLED' || st === 'PENDING' || c.bachelor_completed)) return false;
     return true;
   });
 
@@ -153,22 +159,24 @@ export default function CourseHall({ user, onOpenCourse }) {
           </div>
         </div>
 
-        {/* Filter Bar */}
+        {/* Category & Status Filter Bar */}
         <div className="flex-between" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-hairline)', flexWrap: 'wrap', gap: 10 }}>
           <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
-            {[
-              { id: 'ALL', label: '全部學籍課程' },
-              { id: 'BACH', label: '學士生可修' },
-              { id: 'MAST', label: '碩士生可修' },
-              { id: 'AUD', label: '旁聽生可修' },
-            ].map((f) => (
+            <button
+              type="button"
+              className={`btn btn-sm ${categoryFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setCategoryFilter('ALL')}
+            >
+              全部分類
+            </button>
+            {categories.map((cat) => (
               <button
-                key={f.id}
+                key={cat}
                 type="button"
-                className={`btn btn-sm ${trackFilter === f.id ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setTrackFilter(f.id)}
+                className={`btn btn-sm ${categoryFilter === cat ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setCategoryFilter(cat)}
               >
-                {f.label}
+                {cat}
               </button>
             ))}
           </div>
@@ -194,20 +202,28 @@ export default function CourseHall({ user, onOpenCourse }) {
         <div className="flex-between" style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-hairline)', flexWrap: 'wrap', gap: 10 }}>
           <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
             目前顯示 <strong>{filtered.length}</strong> 門課程（🎬 已有影片 {filtered.filter((c) => Number(c.video_lesson_count || 0) > 0).length} 門）
+            {bachelorDoneCount > 0 && ` · 🎓 學士已修排除 ${bachelorDoneCount} 門`}
           </span>
           <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13.5, padding: '6px 10px' }}>
               <input type="checkbox" checked={videoOnly} onChange={(e) => setVideoOnly(e.target.checked)} />
               <span>只看有影片的課</span>
             </label>
+            {bachelorDoneCount > 0 && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13.5, padding: '6px 10px' }}>
+                <input type="checkbox" checked={hideBachelorDone} onChange={(e) => setHideBachelorDone(e.target.checked)} />
+                <span>隱藏學士已修過的課</span>
+              </label>
+            )}
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => {
                 setSearch('');
-                setTrackFilter('ALL');
+                setCategoryFilter('ALL');
                 setStatusFilter('ALL');
                 setVideoOnly(false);
+                setHideBachelorDone(false);
               }}
             >
               清除搜尋與篩選
@@ -238,10 +254,11 @@ export default function CourseHall({ user, onOpenCourse }) {
             const isPending = st === 'PENDING';
             const isRejected = st === 'REJECTED';
             const isRevoked = st === 'REVOKED';
+            const isBachDone = Boolean(course.bachelor_completed);
             const allowed = course.allowed_level_codes || [];
 
             return (
-              <article key={course.id} className="course-card">
+              <article key={course.id} className="course-card" style={isBachDone ? { opacity: 0.78 } : undefined}>
                 <div className="course-cover-wrap">
                   <img src={course.cover_image || '/covers/cover-1.svg'} alt={pickField(course, 'title')} />
                   <div className="course-cover-badges">
@@ -273,19 +290,23 @@ export default function CourseHall({ user, onOpenCourse }) {
                     {pickField(course, 'description')}
                   </p>
 
-                  {/* Allowed student tracks */}
+                  {/* Category & Status Area */}
                   <div style={{ paddingTop: 8, borderTop: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>開放學籍：</span>
-                      {allowed.map((code) => (
-                        <span
-                          key={code}
-                          className={`badge ${code === user?.level_code ? 'badge-navy' : 'badge-neutral'}`}
-                          style={{ fontSize: 11.5 }}
-                        >
-                          {trackLabel(code)}
+                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>課程分類：</span>
+                      <span className="badge badge-navy" style={{ fontSize: 11.5 }}>
+                        {course.category || '核心課程'}
+                      </span>
+                      {Number(course.video_lesson_count || 0) > 0 && (
+                        <span className="badge badge-emerald" style={{ fontSize: 11.5 }}>
+                          🎬 {course.video_lesson_count} 堂錄影
                         </span>
-                      ))}
+                      )}
+                      {isBachDone && (
+                        <span className="badge badge-gold" style={{ fontSize: 11.5 }}>
+                          🎓 學士已修過（碩士排除）
+                        </span>
+                      )}
                     </div>
 
                     {isRejected && course.enrollment?.review_note && (
@@ -296,7 +317,11 @@ export default function CourseHall({ user, onOpenCourse }) {
                     )}
 
                     {/* Action Area */}
-                    {isEnrolled ? (
+                    {isBachDone ? (
+                      <button type="button" className="btn btn-secondary" disabled style={{ width: '100%' }}>
+                        <Lock size={14} /> 學士階段已修過・碩士自動排除重複選課
+                      </button>
+                    ) : isEnrolled ? (
                       <button
                         type="button"
                         className="btn btn-emerald"

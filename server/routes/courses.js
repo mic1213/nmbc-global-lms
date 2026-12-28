@@ -67,9 +67,12 @@ router.get('/', requireAuth, (req, res) => {
     .all();
 
   const enrollmentMap = new Map();
+  const bachelorSet = new Set();
   if (req.user.role === 'student') {
     const enrollRows = db.prepare('SELECT * FROM course_enrollments WHERE user_id = ?').all(req.user.id);
     for (const e of enrollRows) enrollmentMap.set(e.course_id, e);
+    const bachRows = db.prepare('SELECT course_id FROM student_bachelor_courses WHERE user_id = ?').all(req.user.id);
+    for (const b of bachRows) bachelorSet.add(b.course_id);
   }
 
   const enriched = rows.map((course) => {
@@ -89,6 +92,7 @@ router.get('/', requireAuth, (req, res) => {
 
     const eligibleByLevel =
       isAdmin || !req.user.level_code || allowedCodes.includes(String(req.user.level_code).toUpperCase());
+    const bachelorCompleted = bachelorSet.has(course.id);
     const canEnter = isAdmin || enrollment.status === 'ENROLLED';
     const progress = req.user.role === 'student' && canEnter ? evaluateCourseCredit(req.user.id, course.id) : null;
 
@@ -99,6 +103,7 @@ router.get('/', requireAuth, (req, res) => {
       assignment_required: Boolean(course.assignment_required),
       is_published: Boolean(course.is_published),
       enrollment,
+      bachelor_completed: bachelorCompleted,
       eligible_by_level: eligibleByLevel,
       can_enter: canEnter,
       progress,
@@ -259,6 +264,15 @@ router.post('/:id/apply', requireAuth, (req, res) => {
   if (req.user.level_code && !allowedCodes.includes(String(req.user.level_code).toUpperCase())) {
     return res.status(403).json({
       error: `您的學籍（${req.user.level_name_zh_tw || req.user.level_code}）不在此課程開放對象內，如需特批選修請聯繫教務處。`,
+    });
+  }
+
+  const alreadyInBachelor = db
+    .prepare('SELECT id FROM student_bachelor_courses WHERE user_id = ? AND course_id = ?')
+    .get(req.user.id, courseId);
+  if (alreadyInBachelor) {
+    return res.status(403).json({
+      error: '您於學士階段已修過本課程，碩士階段系統已自動排除重複選課。',
     });
   }
 
