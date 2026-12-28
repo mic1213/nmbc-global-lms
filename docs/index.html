@@ -290,7 +290,7 @@ body{background:#f4f5fa;color:#121d42}
 .overview strong{color:#533a98}
 .spine,.shelf button:nth-child(even) .spine{background:linear-gradient(140deg,#453987,#142044);color:#ffe0a1;border-radius:5px;font:600 20px var(--font-sans)}
 .spine{border-left:3px solid #edc886}
-.layout{font-size:14px;min-height:42px;padding:6px 8px;color:#292057;background:#f1effb;border:1px solid #ddd7f4;border-radius:7px;cursor:pointer}
+.layout{font-size:13.5px;min-height:38px;padding:6px 8px;color:#292057;background:#f1effb;border:1px solid #ddd7f4;border-radius:7px;cursor:pointer;width:100%;text-align:center}
 html[data-layout=desktop] body{min-width:1080px}
 html[data-layout=mobile] body{max-width:460px;margin:auto}
 html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
@@ -298,8 +298,6 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
 .login-hero{background-image:linear-gradient(90deg,#101c40 38%,transparent 80%),var(--city);background-size:100% 100%,auto 150%;background-position:right top}
 .navbar-inner:has(.student-nav){display:grid;grid-template-columns:1fr auto;gap:4px}
 .navbar-inner:has(.student-nav) .nav-right{display:contents}
-.navbar-inner:has(.student-nav) .layout{grid-row:2;grid-column:1/3;width:100%;min-height:36px;text-align:center}
-.layout{font-size:16px}
 }
 @media(max-width:680px){
 .focus-course{background-size:100% 100%,auto 60%}
@@ -311,15 +309,71 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
   <div id="root"></div>
 
   <script>
-    const REGIONS = [
-      { code: 'TW', flag: '🇹🇼', tw: '台灣', cn: '台湾', en: 'Taiwan', tz: 'Asia/Taipei' },
-      { code: 'US', flag: '🇺🇸', tw: '美國（美東）', cn: '美国（美东）', en: 'USA (East)', tz: 'America/New_York' },
-      { code: 'CA', flag: '🇨🇦', tw: '加拿大（溫哥華）', cn: '加拿大（温哥华）', en: 'Canada (Vancouver)', tz: 'America/Vancouver' },
-      { code: 'AE', flag: '🇦🇪', tw: '杜拜 / 阿聯酋', cn: '迪拜 / 阿联酋', en: 'Dubai / UAE', tz: 'Asia/Dubai' },
-      { code: 'GB', flag: '🇬🇧', tw: '英國倫敦', cn: '英国伦敦', en: 'United Kingdom', tz: 'Europe/London' },
-      { code: 'JP', flag: '🇯🇵', tw: '日本東京', cn: '日本东京', en: 'Japan', tz: 'Asia/Tokyo' },
-      { code: 'CN', flag: '🇨🇳', tw: '中國大陸', cn: '中国大陆', en: 'China Mainland', tz: 'Asia/Shanghai' },
-    ];
+    const REGIONS = (() => {
+      const pinned = [
+        { code: 'TW', tw: '台灣', cn: '台湾', en: 'Taiwan', tz: 'Asia/Taipei' },
+        { code: 'US', tw: '美國（美東）', cn: '美国（美东）', en: 'USA (East)', tz: 'America/New_York' },
+        { code: 'US_W', iso: 'US', tw: '美國（美西）', cn: '美国（美西）', en: 'USA (West)', tz: 'America/Los_Angeles' },
+        { code: 'CA', tw: '加拿大（溫哥華）', cn: '加拿大（温哥华）', en: 'Canada (Vancouver)', tz: 'America/Vancouver' },
+        { code: 'CA_E', iso: 'CA', tw: '加拿大（多倫多）', cn: '加拿大（多伦多）', en: 'Canada (Toronto)', tz: 'America/Toronto' },
+        { code: 'CN', tw: '中國大陸', cn: '中国大陆', en: 'China Mainland', tz: 'Asia/Shanghai' },
+        { code: 'HK', tw: '香港', cn: '香港', en: 'Hong Kong', tz: 'Asia/Hong_Kong' },
+        { code: 'MO', tw: '澳門', cn: '澳门', en: 'Macau', tz: 'Asia/Macau' },
+        { code: 'JP', tw: '日本', cn: '日本', en: 'Japan', tz: 'Asia/Tokyo' },
+        { code: 'KR', tw: '韓國', cn: '韩国', en: 'South Korea', tz: 'Asia/Seoul' },
+        { code: 'SG', tw: '新加坡', cn: '新加坡', en: 'Singapore', tz: 'Asia/Singapore' },
+        { code: 'MY', tw: '馬來西亞', cn: '马来西亚', en: 'Malaysia', tz: 'Asia/Kuala_Lumpur' },
+        { code: 'AU', tw: '澳洲', cn: '澳大利亚', en: 'Australia', tz: 'Australia/Sydney' },
+        { code: 'NZ', tw: '紐西蘭', cn: '新西兰', en: 'New Zealand', tz: 'Pacific/Auckland' },
+        { code: 'GB', tw: '英國', cn: '英国', en: 'United Kingdom', tz: 'Europe/London' },
+        { code: 'AE', tw: '杜拜 / 阿聯酋', cn: '迪拜 / 阿联酋', en: 'Dubai / UAE', tz: 'Asia/Dubai' },
+      ];
+      const world = [
+        ['AF','Asia/Kabul'],['AL','Europe/Tirane'],['DZ','Africa/Algiers'],['AD','Europe/Andorra'],['AO','Africa/Luanda'],['AG','America/Antigua'],
+        ['AR','America/Argentina/Buenos_Aires'],['AM','Asia/Yerevan'],['AT','Europe/Vienna'],['AZ','Asia/Baku'],['BS','America/Nassau'],['BH','Asia/Bahrain'],
+        ['BD','Asia/Dhaka'],['BB','America/Barbados'],['BY','Europe/Minsk'],['BE','Europe/Brussels'],['BZ','America/Belize'],['BJ','Africa/Porto-Novo'],
+        ['BT','Asia/Thimphu'],['BO','America/La_Paz'],['BA','Europe/Sarajevo'],['BW','Africa/Gaborone'],['BR','America/Sao_Paulo'],['BN','Asia/Brunei'],
+        ['BG','Europe/Sofia'],['BF','Africa/Ouagadougou'],['BI','Africa/Bujumbura'],['CV','Atlantic/Cape_Verde'],['KH','Asia/Phnom_Penh'],['CM','Africa/Douala'],
+        ['CF','Africa/Bangui'],['TD','Africa/Ndjamena'],['CL','America/Santiago'],['CO','America/Bogota'],['KM','Indian/Comoro'],['CG','Africa/Brazzaville'],
+        ['CD','Africa/Kinshasa'],['CR','America/Costa_Rica'],['CI','Africa/Abidjan'],['HR','Europe/Zagreb'],['CU','America/Havana'],['CY','Asia/Nicosia'],
+        ['CZ','Europe/Prague'],['DK','Europe/Copenhagen'],['DJ','Africa/Djibouti'],['DM','America/Dominica'],['DO','America/Santo_Domingo'],['EC','America/Guayaquil'],
+        ['EG','Africa/Cairo'],['SV','America/El_Salvador'],['GQ','Africa/Malabo'],['ER','Africa/Asmara'],['EE','Europe/Tallinn'],['SZ','Africa/Mbabane'],
+        ['ET','Africa/Addis_Ababa'],['FJ','Pacific/Fiji'],['FI','Europe/Helsinki'],['FR','Europe/Paris'],['GA','Africa/Libreville'],['GM','Africa/Banjul'],
+        ['GE','Asia/Tbilisi'],['DE','Europe/Berlin'],['GH','Africa/Accra'],['GR','Europe/Athens'],['GD','America/Grenada'],['GT','America/Guatemala'],
+        ['GN','Africa/Conakry'],['GW','Africa/Bissau'],['GY','America/Guyana'],['HT','America/Port-au-Prince'],['HN','America/Tegucigalpa'],['HU','Europe/Budapest'],
+        ['IS','Atlantic/Reykjavik'],['IN','Asia/Kolkata'],['ID','Asia/Jakarta'],['IR','Asia/Tehran'],['IQ','Asia/Baghdad'],['IE','Europe/Dublin'],
+        ['IL','Asia/Jerusalem'],['IT','Europe/Rome'],['JM','America/Jamaica'],['JO','Asia/Amman'],['KZ','Asia/Almaty'],['KE','Africa/Nairobi'],
+        ['KI','Pacific/Tarawa'],['KP','Asia/Pyongyang'],['KW','Asia/Kuwait'],['KG','Asia/Bishkek'],['LA','Asia/Vientiane'],['LV','Europe/Riga'],
+        ['LB','Asia/Beirut'],['LS','Africa/Maseru'],['LR','Africa/Monrovia'],['LY','Africa/Tripoli'],['LI','Europe/Vaduz'],['LT','Europe/Vilnius'],
+        ['LU','Europe/Luxembourg'],['MG','Indian/Antananarivo'],['MW','Africa/Blantyre'],['MV','Indian/Maldives'],['ML','Africa/Bamako'],['MT','Europe/Malta'],
+        ['MH','Pacific/Majuro'],['MR','Africa/Nouakchott'],['MU','Indian/Mauritius'],['MX','America/Mexico_City'],['FM','Pacific/Pohnpei'],['MD','Europe/Chisinau'],
+        ['MC','Europe/Monaco'],['MN','Asia/Ulaanbaatar'],['ME','Europe/Podgorica'],['MA','Africa/Casablanca'],['MZ','Africa/Maputo'],['MM','Asia/Yangon'],
+        ['NA','Africa/Windhoek'],['NR','Pacific/Nauru'],['NP','Asia/Kathmandu'],['NL','Europe/Amsterdam'],['NI','America/Managua'],['NE','Africa/Niamey'],
+        ['NG','Africa/Lagos'],['MK','Europe/Skopje'],['NO','Europe/Oslo'],['OM','Asia/Muscat'],['PK','Asia/Karachi'],['PW','Pacific/Palau'],
+        ['PS','Asia/Hebron'],['PA','America/Panama'],['PG','Pacific/Port_Moresby'],['PY','America/Asuncion'],['PE','America/Lima'],['PH','Asia/Manila'],
+        ['PL','Europe/Warsaw'],['PT','Europe/Lisbon'],['PR','America/Puerto_Rico'],['QA','Asia/Qatar'],['RO','Europe/Bucharest'],['RU','Europe/Moscow'],
+        ['RW','Africa/Kigali'],['KN','America/St_Kitts'],['LC','America/St_Lucia'],['VC','America/St_Vincent'],['WS','Pacific/Apia'],['SM','Europe/San_Marino'],
+        ['ST','Africa/Sao_Tome'],['SA','Asia/Riyadh'],['SN','Africa/Dakar'],['RS','Europe/Belgrade'],['SC','Indian/Mahe'],['SL','Africa/Freetown'],
+        ['SK','Europe/Bratislava'],['SI','Europe/Ljubljana'],['SB','Pacific/Guadalcanal'],['SO','Africa/Mogadishu'],['ZA','Africa/Johannesburg'],['SS','Africa/Juba'],
+        ['ES','Europe/Madrid'],['LK','Asia/Colombo'],['SD','Africa/Khartoum'],['SR','America/Paramaribo'],['SE','Europe/Stockholm'],['CH','Europe/Zurich'],
+        ['SY','Asia/Damascus'],['TJ','Asia/Dushanbe'],['TZ','Africa/Dar_es_Salaam'],['TH','Asia/Bangkok'],['TL','Asia/Dili'],['TG','Africa/Lome'],
+        ['TO','Pacific/Tongatapu'],['TT','America/Port_of_Spain'],['TN','Africa/Tunis'],['TR','Europe/Istanbul'],['TM','Asia/Ashgabat'],['TV','Pacific/Funafuti'],
+        ['UG','Africa/Kampala'],['UA','Europe/Kyiv'],['UY','America/Montevideo'],['UZ','Asia/Tashkent'],['VU','Pacific/Efate'],['VA','Europe/Vatican'],
+        ['VE','America/Caracas'],['VN','Asia/Ho_Chi_Minh'],['YE','Asia/Aden'],['ZM','Africa/Lusaka'],['ZW','Africa/Harare'],['GU','Pacific/Guam'],
+      ];
+      const toFlag = (c) => {
+        const iso = String(c || '').slice(0, 2).toUpperCase();
+        return /^[A-Z]{2}$/.test(iso) ? String.fromCodePoint(0x1f1e6 + iso.charCodeAt(0) - 65, 0x1f1e6 + iso.charCodeAt(1) - 65) : '🌐';
+      };
+      const mkDN = (loc) => { try { return typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames([loc], { type: 'region' }) : null; } catch { return null; } };
+      const dnTw = mkDN('zh-Hant-TW'), dnCn = mkDN('zh-Hans-CN'), dnEn = mkDN('en');
+      const pinSet = new Set(pinned.map(r => r.code));
+      const rest = world.filter(([c]) => !pinSet.has(c)).map(([code, tz]) => {
+        const tw = dnTw?.of(code) || code;
+        return { code, flag: toFlag(code), tw, cn: dnCn?.of(code) || tw, en: dnEn?.of(code) || code, name: tw, tz };
+      }).sort((a, b) => a.tw.localeCompare(b.tw, 'zh-Hant'));
+      return [...pinned.map(r => ({ ...r, flag: toFlag(r.iso || r.code), name: r.tw })), ...rest];
+    })();
 
     const I18N = {
       'zh-TW': {
@@ -367,6 +421,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       hallSearch: '',
       hallTrack: 'ALL',
       hallStatus: 'ALL',
+      hideBachelorDone: false,
       enrollFilter: '',
       toast: '',
       editTrackModal: null,
@@ -400,13 +455,16 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         loginBannerNote: '本平台採教務處統一建置帳號制（不開放公開註冊）；學員、授課教師與管理員請由對應分頁登入。',
       },
       staffAccounts: [
-        { code: 'ADM-2026-001', name: '教務總管理員', email: 'admin@nmbc-lms.edu', altEmail: 'admin@meridian-lms.edu', password: 'admin123', role: 'admin', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
-        { code: 'TCH-2026-001', name: '采靈博士牧師（授課教師）', email: 'teacher@nmbc-lms.edu', altEmail: '', password: 'teacher123', role: 'teacher', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
+        { code: 'micpu', name: '濮誌慶', title: '管理員', email: 'micpu@nmbc-academy.org', altEmail: '', password: 'admin123', role: 'admin', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
+        { code: 'jesshuang', name: '黃佳穗', title: '秘書', email: 'jesshuang@nmbc-academy.org', altEmail: '', password: 'admin123', role: 'admin', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
+        { code: 'peterchu', name: '朱植森', title: '院長', email: 'peterchu@nmbc-academy.org', altEmail: '', password: 't123456', role: 'teacher', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
+        { code: 'debbychung', name: '鍾采靈', title: '院長', email: 'debbychung@nmbc-academy.org', altEmail: '', password: 't123456', role: 'teacher', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
       ],
+      bachelorCourses: {},
       // 1. 學籍分成 學士生 / 碩士生 / 旁聽生，後台可即時編輯畢業條件！
       tracks: [
-        { code: 'BACH', tw: '學士生', cn: '学士生', en: 'Bachelor', reqCredits: 36, minCourses: 12, minHours: 20, requireAssign: true, allowCredits: true, note: '須修滿 36 學分、完成至少 12 門課程並通過每門課作業評核。' },
-        { code: 'MAST', tw: '碩士生', cn: '硕士生', en: 'Master', reqCredits: 48, minCourses: 16, minHours: 40, requireAssign: true, allowCredits: true, note: '須修滿 48 學分、完成至少 16 門進階課程、累計 40 小時並通過碩士專題報告。' },
+        { code: 'BACH', tw: '學士生', cn: '学士生', en: 'Bachelor', reqCredits: 36, minCourses: 12, minHours: 20, requireAssign: true, allowCredits: true, note: '須修滿 36 學分並通過每門課作業評核。' },
+        { code: 'MAST', tw: '碩士生', cn: '硕士生', en: 'Master', reqCredits: 48, minCourses: 16, minHours: 40, requireAssign: true, allowCredits: true, note: '須修滿 48 學分、累計 40 小時以上修業時數並通過作業評核（學士已修課程將自動比對排除）。' },
         { code: 'AUD', tw: '旁聽生', cn: '旁听生', en: 'Audit', reqCredits: 0, minCourses: 0, minHours: 10, requireAssign: false, allowCredits: false, note: '旁聽修業記錄觀看與閱讀時數（累計 10 小時核發研習證明），預設不計學位學分，後台可調整。' },
       ],
       students: [
@@ -1138,11 +1196,8 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
             <div style="max-width:460px;width:100%;margin:0 auto;">
               <div class="flex-between" style="margin-bottom:18px;">
                 <span class="badge ${isStaffPortal ? 'badge-gold' : 'badge-navy'}">${isStaffPortal ? '🛡️ 教務與教師後台 · /staff-cms' : '🎓 NMBC 學員專屬入口 · /login'}</span>
-                <div class="flex-gap">
-                  ${layoutMenu()}
-                  <div class="lang-box">
-                    ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
-                  </div>
+                <div class="lang-box">
+                  ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
                 </div>
               </div>
 
@@ -1189,8 +1244,8 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                 <div style="display:grid;gap:7px;">
                   ${quickList.map(acc => `
                     <button type="button" data-qlogin="${acc.code}" class="btn btn-secondary btn-sm" style="justify-content:space-between;width:100%;">
-                      <span>${acc.role==='admin'?'🛡️':acc.role==='teacher'?'👨‍🏫':getRegion(acc.country).flag} ${acc.name}${acc.track?` (${pick(getTrack(acc.track))})`:''}</span>
-                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.role==='student'?acc.code:acc.email}</span>
+                      <span>${acc.role==='admin'?'🛡️':acc.role==='teacher'?'👨‍🏫':getRegion(acc.country).flag} ${acc.name}${acc.title?`（${acc.title}）`:''}${acc.track?` (${pick(getTrack(acc.track))})`:''}</span>
+                      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${acc.code}</span>
                     </button>
                   `).join('')}
                 </div>
@@ -1229,7 +1284,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                 <span class="badge badge-navy">🛡️ 教務管理後台</span>
                 ${state.loginSettings.adminCanSwitchTeacher ? `<button id="jumpTeacherBtn" class="btn btn-sm btn-secondary">👨‍🏫 切換教師批改</button>` : ''}
               `}
-              ${layoutMenu()}<details class="account"><summary>${curAcc?.name?.split(' ')[0] || 'NMBC'}</summary><div><span class="badge badge-neutral" style="padding:5px 10px;">
+              <details class="account"><summary>${curAcc?.name?.split(' ')[0] || 'NMBC'}</summary><div><span class="badge badge-neutral" style="padding:5px 10px;">
                 <strong>${curAcc?.name || ''}</strong>
                 <span class="mono" style="font-size:11px;opacity:0.75;">${curAcc?.code || ''}</span>
               </span>
@@ -1238,7 +1293,8 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
               <button id="logoutBtn" class="btn btn-secondary btn-sm" title="登出並切換身分">🚪 登出</button>
               <div class="lang-box">
                 ${[['zh-TW','繁體'],['zh-CN','简体'],['en','EN']].map(([c,l]) => `<button data-lang="${c}" class="lang-btn ${state.lang===c?'active':''}">${l}</button>`).join('')}
-              </div></div></details>
+              </div>
+              ${layoutMenu()}</div></details>
             </div>
           </div>
         </header>
@@ -1303,16 +1359,19 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
           </div>
         `;
       }
-      const filtered = state.courses.filter(c => {
-        if (c.showInHall === false) return false;
+      const bachSet = new Set(state.bachelorCourses[stu.code] || []);
+      const publishedCourses = state.courses.filter(c => c.showInHall !== false);
+      const categories = Array.from(new Set(publishedCourses.map(c => (c.category || '核心課程').trim()).filter(Boolean)));
+      const filtered = publishedCourses.filter(c => {
         if(state.videoOnly && !c.lessons.some(l=>l.gdriveId || l.src)) return false;
+        if (state.hideBachelorDone && bachSet.has(c.id)) return false;
         const q = state.hallSearch.trim().toLowerCase();
         if (q && !`${c.code} ${c.tw} ${c.en} ${c.instructor} ${c.category}`.toLowerCase().includes(q)) return false;
-        if (state.hallTrack !== 'ALL' && !c.allowedTracks.includes(state.hallTrack)) return false;
+        if (state.hallTrack !== 'ALL' && (c.category || '核心課程').trim() !== state.hallTrack) return false;
         const st = getEnrollment(stu.code, c.id).status;
         if (state.hallStatus === 'ENROLLED' && st !== 'ENROLLED') return false;
         if (state.hallStatus === 'PENDING' && st !== 'PENDING') return false;
-        if (state.hallStatus === 'AVAILABLE' && (!c.allowedTracks.includes(stu.track) || st === 'ENROLLED' || st === 'PENDING')) return false;
+        if (state.hallStatus === 'AVAILABLE' && (!c.allowedTracks.includes(stu.track) || st === 'ENROLLED' || st === 'PENDING' || bachSet.has(c.id))) return false;
         return true;
       });
 
@@ -1333,7 +1392,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
 
             <div class="flex-between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);gap:10px;">
               <div class="flex-gap">
-                ${[['ALL','全部學籍課程'],['BACH','學士生可修'],['MAST','碩士生可修'],['AUD','旁聽生可修']].map(([id,lbl]) => `
+                ${[['ALL','全部分類'], ...categories.map(cat => [cat, cat])].map(([id,lbl]) => `
                   <button data-htrack="${id}" class="btn btn-sm ${state.hallTrack===id?'btn-primary':'btn-secondary'}">${lbl}</button>
                 `).join('')}
               </div>
@@ -1347,7 +1406,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
 
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
             <span class="badge badge-navy">📚 國度生命力職場聖經學院正式課程表：共 ${state.courses.length} 門課・總計 ${state.courses.reduce((s,c)=>s+c.credits,0)} 個學分</span>
-            <span style="font-size:12.5px;color:var(--ink-muted);">目前顯示 ${filtered.length} 門課程（🎬 已有影片 ${filtered.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門・🎞️ 尚無影片 ${filtered.filter(c=>!c.lessons.some(l=>l.gdriveId || l.src)).length} 門）</span>
+            <span style="font-size:12.5px;color:var(--ink-muted);">目前顯示 ${filtered.length} 門課程（🎬 已有影片 ${filtered.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門${bachSet.size?`・🎓 學士已修排除 ${bachSet.size} 門`:''}）</span>
 <label style="cursor:pointer;padding:10px"><input type="checkbox" id="videoOnly" ${state.videoOnly?'checked':''}> 只看有影片的課</label>
 <button class="btn btn-secondary" id="resetHall">清除搜尋與篩選</button>
 </div>
@@ -1358,10 +1417,11 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
             ${filtered.map(c => {
               const en = getEnrollment(stu.code, c.id);
               const eligible = c.allowedTracks.includes(stu.track);
+              const isBachDone = bachSet.has(c.id);
               const enrolledCount = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
               const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
               return `
-                <article class="course-card">
+                <article class="course-card" ${isBachDone?'style="opacity:0.78;"':''}>
                   <div class="course-cover">
                     <img src="${c.cover}" alt="${pick(c)}" />
                     <div class="course-cover-top">
@@ -1380,11 +1440,14 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                     <p style="font-size:13px;color:var(--ink-secondary);margin:0;flex:1;">${c.desc}</p>
                     <div style="padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
                       <div class="flex-gap">
-                        <span style="font-size:12px;color:var(--ink-muted);">開放學籍：</span>
-                        ${c.allowedTracks.map(tc => `<span class="badge ${tc===stu.track?'badge-navy':'badge-neutral'}">${pick(getTrack(tc))}</span>`).join('')}
+                        <span style="font-size:12px;color:var(--ink-muted);">課程分類：</span>
+                        <span class="badge badge-navy">${c.category || '核心課程'}</span>
+                        ${isBachDone ? '<span class="badge badge-gold">🎓 學士已修過（碩士排除）</span>' : ''}
                       </div>
                       ${en.status === 'REJECTED' && en.note ? `<div class="notice-crimson" style="font-size:12px;padding:6px 10px;">教務回覆：${en.note}</div>` : ''}
-                      ${en.status === 'ENROLLED' ? `
+                      ${isBachDone ? `
+                        <button class="btn btn-secondary" disabled style="width:100%;">🔒 學士階段已修過・碩士自動排除重複選課</button>
+                      ` : en.status === 'ENROLLED' ? `
                         <button data-open-course="${c.id}" class="btn btn-emerald" style="width:100%;">${hasRealVideo?'進入影音教室 →':'已核准・查看教材與作業 →'}</button>
                       ` : en.status === 'PENDING' ? `
                         <div class="flex-gap">
@@ -1510,7 +1573,6 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
               <strong style="color:var(--navy);">個人畢業條件：</strong>
               ${tr.allowCredits ? `<span class="badge mono ${grad.creditsMet?'badge-emerald':'badge-neutral'}">${grad.creditsMet?'✓':'○'} 學分 ${grad.earned}/${grad.reqCredits}${grad.customReq!==null&&grad.customReq!==undefined?' (個別設定)':''}</span>` : `<span class="badge badge-neutral">旁聽不計學位學分</span>`}
               ${grad.adj !== 0 ? `<span class="badge badge-gold mono">抵免/調整 ${grad.adj>0?'+'+grad.adj:grad.adj} 學分${grad.creditNote?' ('+grad.creditNote+')':''}</span>` : ''}
-              ${tr.minCourses > 0 ? `<span class="badge mono ${grad.coursesMet?'badge-emerald':'badge-neutral'}">${grad.coursesMet?'✓':'○'} 最少門數 ${grad.completed}/${tr.minCourses}</span>` : ''}
               ${tr.minHours > 0 ? `<span class="badge mono ${grad.hoursMet?'badge-emerald':'badge-neutral'}">${grad.hoursMet?'✓':'○'} 最低時數 ${grad.hours}h/${tr.minHours}h</span>` : ''}
               <span style="color:var(--ink-secondary);">${tr.note}</span>
             </div>
@@ -1799,7 +1861,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                   ${cs.feedback ? `
                     <div class="${cs.status === 'APPROVED' ? 'notice-emerald' : 'notice-crimson'}" style="line-height:1.7;">
                       <div class="flex-between" style="margin-bottom:4px;flex-wrap:wrap;gap:6px;">
-                        <strong>${cs.status === 'APPROVED' ? '✅ 教師已批改通過' : '↩️ 教師退回請修改補交'}${cs.score !== null && cs.score !== undefined ? ` · 評分：${cs.score} / 100` : ''}</strong>
+                        <strong>${cs.status === 'APPROVED' ? '✅ 教師已批改通過' : '↩️ 教師退回請修改補交'}</strong>
                         <span style="font-size:12px;opacity:0.85;">批改教師：${cs.graderName || '授課教師'}</span>
                       </div>
                       <div style="margin-top:4px;">💬 <strong>教師回饋：</strong>${cs.feedback}</div>
@@ -1852,8 +1914,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       const pendingCnt = subs.filter(x => x.cs.status === 'SUBMITTED').length;
       const approvedCnt = subs.filter(x => x.cs.status === 'APPROVED').length;
       const revCnt = subs.filter(x => x.cs.status === 'NEEDS_REVISION').length;
-      const scored = subs.filter(x => x.cs.score !== null && x.cs.score !== undefined);
-      const avgScore = scored.length ? (scored.reduce((a, x) => a + Number(x.cs.score), 0) / scored.length).toFixed(1) : '—';
+      const curTeacher = getCurrentAccount();
 
       const q = state.teacherSearch.trim().toLowerCase();
       const filtered = subs.filter(x => {
@@ -1874,17 +1935,17 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
           <div style="margin-bottom:18px;">
             <div class="flex-gap" style="margin-bottom:6px;">
               <span class="badge badge-navy">👨‍🏫 教師專屬系統</span>
-              <span class="badge badge-gold">采靈博士牧師（授課教師）</span>
+              <span class="badge badge-gold">${curTeacher?.name || '授課教師'}${curTeacher?.title ? `（${curTeacher.title}）` : ''}</span>
             </div>
             <h1 class="serif" style="font-size:25px;color:var(--navy);">教師作業批改與回饋系統</h1>
-            <p style="font-size:14px;color:var(--ink-secondary);margin-top:4px;">檢閱全球學員繳交的線上作業全文與上傳附件、填寫專屬教師回饋評語；核准通過後將自動聯動學分核發。</p>
+            <p style="font-size:14px;color:var(--ink-secondary);margin-top:4px;">檢閱全球學員繳交的線上作業全文與上傳附件、填寫專屬教師回饋評語；免打分數，直接點選「通過」或「退回」即可。</p>
           </div>
 
           <div class="kpi-grid" style="margin-bottom:18px;">
             <div class="kpi-card"><div class="kpi-label">⏳ 待批改作業</div><div class="kpi-value mono" style="color:${pendingCnt>0?'var(--gold)':'var(--navy)'};">${pendingCnt}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">點選「查看並批改」閱讀全文</div></div>
             <div class="kpi-card"><div class="kpi-label">✅ 已批改通過</div><div class="kpi-value mono" style="color:var(--emerald);">${approvedCnt}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">達標自動核發課程學分</div></div>
             <div class="kpi-card"><div class="kpi-label">↩️ 退回補交中</div><div class="kpi-value mono" style="color:var(--crimson);">${revCnt}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">等待學生依回饋補交</div></div>
-            <div class="kpi-card"><div class="kpi-label">📊 已評分平均</div><div class="kpi-value mono">${avgScore}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">共 ${subs.length} 份學生繳交作業</div></div>
+            <div class="kpi-card"><div class="kpi-label">📋 作業提交總數</div><div class="kpi-value mono">${subs.length}</div><div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">採「通過 / 退回」評核制</div></div>
           </div>
 
           <div class="card card-pad" style="margin-bottom:16px;padding:14px 16px;">
@@ -1915,7 +1976,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                   <th>課程與繳交時間</th>
                   <th>上課達標率</th>
                   <th>學生作業摘要與附件</th>
-                  <th>狀態 / 分數 / 教師回饋</th>
+                  <th>批改狀態與教師回饋</th>
                   <th style="text-align:right;">查看與批改</th>
                 </tr>
               </thead>
@@ -1944,7 +2005,6 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                     <td style="max-width:230px;">
                       <div class="flex-gap" style="margin-bottom:4px;">
                         ${statusBadge(x.cs.status)}
-                        ${x.cs.score !== null && x.cs.score !== undefined ? `<span class="badge badge-gold mono">${x.cs.score} 分</span>` : ''}
                       </div>
                       <div style="font-size:12px;color:var(--ink-secondary);max-height:36px;overflow:hidden;">
                         ${x.cs.feedback ? '💬 ' + x.cs.feedback : '<span style="color:var(--ink-muted);">尚未填寫教師回饋</span>'}
@@ -1969,18 +2029,20 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       if (!students.length || !students[0]) return;
       const labels = {ENROLLED:'已核准', PENDING:'待審核', REJECTED:'已拒絕', REVOKED:'已撤銷',
         NOT_ENROLLED:'未選課', NOT_SUBMITTED:'未繳交', SUBMITTED:'待批改', APPROVED:'已通過', NEEDS_REVISION:'需補交'};
-      const rows = [['學號','姓名','學籍','已取得總學分（含抵免）','課號','課程','選課狀態','進度','進度門檻','作業狀態','分數','繳交時間','批改時間','學分核發','取得學分']];
+      const rows = [['學號','姓名','學籍','已取得總學分（含抵免）','課號','課程','選課狀態','進度','進度門檻','作業狀態','教師回饋','繳交時間','批改時間','學分核發','取得學分']];
       for (const s of students) {
         const g = getGradEval(s.code);
         const info = [s.code,s.name,g.tr.tw,g.earned];
         const start = rows.length;
+        const bachSet = new Set(state.bachelorCourses[s.code] || []);
         for (const c of state.courses) {
           const en = getEnrollment(s.code,c.id), cs = getCS(s.code,c.id);
           const pct = getCoursePct(s.code,c);
-          if (en.status === 'NOT_ENROLLED' && !pct && !cs.awarded && cs.status === 'NOT_SUBMITTED') continue;
+          const isBach = bachSet.has(c.id);
+          if (!isBach && en.status === 'NOT_ENROLLED' && !pct && !cs.awarded && cs.status === 'NOT_SUBMITTED') continue;
           const active = en.status === 'ENROLLED' || pct || cs.awarded || cs.status !== 'NOT_SUBMITTED';
-          rows.push([...info,c.code,c.tw,labels[en.status] || en.status,active ? pct+'%' : '',c.reqPct+'%',
-            active ? labels[cs.status] || cs.status : '',cs.score,cs.submittedAt,cs.gradedAt,
+          rows.push([...info,c.code,c.tw,isBach ? '學士已修排除' : (labels[en.status] || en.status),active ? pct+'%' : '',c.reqPct+'%',
+            active ? labels[cs.status] || cs.status : '',cs.feedback || '',cs.submittedAt,cs.gradedAt,
             cs.awarded ? '已核發' : active ? '未核發' : '',cs.awarded ? getEffectiveCourseCredits(s.code,c) : 0]);
         }
         if (start === rows.length) rows.push([...info,'','','本頁無修課紀錄',...Array(8).fill('')]);
@@ -2243,7 +2305,6 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                     <td style="max-width:220px;">
                       <div class="flex-gap" style="margin-bottom:3px;">
                         <span class="badge ${x.cs.status==='APPROVED'?'badge-emerald':x.cs.status==='NEEDS_REVISION'?'badge-crimson':'badge-gold'}">${x.cs.status==='APPROVED'?'✓ 已通過':x.cs.status==='NEEDS_REVISION'?'↩️ 需補交':'⏳ 待批改'}</span>
-                        ${x.cs.score !== null && x.cs.score !== undefined ? `<span class="badge badge-gold mono">${x.cs.score}分</span>` : ''}
                       </div>
                       <div style="font-size:12px;color:var(--ink-secondary);max-height:34px;overflow:hidden;">${x.cs.feedback ? '💬 ' + x.cs.feedback : '尚未填寫回饋'}</div>
                     </td>
@@ -2459,9 +2520,11 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       if (state.rosterModal) {
         const s = state.students.find(x => x.code === state.rosterModal);
         const tr = getTrack(s.track);
+        const isMaster = s.track === 'MAST';
+        const bachSet = new Set(state.bachelorCourses[s.code] || []);
         html += `
           <div class="modal-backdrop" id="modalBg">
-            <div class="modal-panel" style="max-width:780px;" onclick="event.stopPropagation()">
+            <div class="modal-panel" style="max-width:860px;" onclick="event.stopPropagation()">
               <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
                 <div>
                   <h3>📋 個別學分設定與選課列表調整：${s.name}</h3>
@@ -2477,19 +2540,30 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                   <div class="form-field full"><label class="form-label">學分調整／抵免說明</label><input id="rmCreditNote" class="input" placeholder="例如：先修課程抵免 6 學分" value="${s.creditNote || ''}" /></div>
                 </div>
               </div>
-              <div style="font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:8px;">二、選課列表勾選調整與單科個別學分</div>
+              ${isMaster ? `
+                <div style="padding:12px 14px;border-radius:10px;background:#fffaf0;border:1px solid #f0d7a3;margin-bottom:14px;">
+                  <div class="flex-between" style="margin-bottom:6px;">
+                    <strong style="font-size:13.5px;color:var(--navy);">🎓 碩士生專屬：學士已修過課程比對與排除</strong>
+                    <span class="badge badge-gold mono">學士已修排除：${bachSet.size} 門</span>
+                  </div>
+                  <div style="font-size:12.5px;color:var(--ink-secondary);">在下方課表勾選「學士已修排除」的課程，儲存後將自動比對並排除重複修課（取消該生重複選課且課程大廳不可再加選）。</div>
+                </div>
+              ` : ''}
+              <div style="font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:8px;">二、選課列表勾選調整${isMaster ? '、學士已修排除' : ''}與單科個別學分</div>
               <div class="table-wrap" style="border:1px solid var(--border);border-radius:8px;margin-bottom:14px;">
                 <table>
-                  <thead><tr><th>修課</th><th>課程</th><th>該生個別學分</th><th>修課模式</th></tr></thead>
+                  <thead><tr><th>修課</th>${isMaster ? '<th>學士已修排除</th>' : ''}<th>課程</th><th>該生個別學分</th><th>修課模式</th></tr></thead>
                   <tbody>
                     ${state.courses.map(c => {
                       const en = getEnrollment(s.code, c.id);
-                      const enrolled = en.status === 'ENROLLED';
-                      return `<tr>
-                        <td><input type="checkbox" data-rm-en="${c.id}" ${enrolled?'checked':''} /></td>
-                        <td><strong>${c.code}</strong> · ${c.tw}<div class="mono" style="font-size:11.5px;color:var(--ink-muted);">預設 ${c.credits} 學分</div></td>
-                        <td><input type="number" step="0.5" min="0" data-rm-cr="${c.id}" class="input mono" style="width:110px;padding:4px 8px;" placeholder="預設 ${c.credits}" value="${en.customCredits ?? ''}" /></td>
-                        <td><select data-rm-mode="${c.id}" class="select" style="width:auto;padding:4px 8px;font-size:12.5px;">
+                      const isBach = bachSet.has(c.id);
+                      const enrolled = en.status === 'ENROLLED' && !isBach;
+                      return `<tr ${isBach ? 'style="background:#fffcf2;"' : ''}>
+                        <td><input type="checkbox" data-rm-en="${c.id}" ${enrolled?'checked':''} ${isBach?'disabled':''} /></td>
+                        ${isMaster ? `<td><label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;"><input type="checkbox" data-rm-bach="${c.id}" ${isBach?'checked':''} /> ${isBach?'已排除':'標記'}</label></td>` : ''}
+                        <td><strong>${c.code}</strong> · ${c.tw}${isBach ? ' <span class="badge badge-gold" style="font-size:10.5px;">🎓 學士已修・排除</span>' : ''}<div class="mono" style="font-size:11.5px;color:var(--ink-muted);">預設 ${c.credits} 學分</div></td>
+                        <td><input type="number" step="0.5" min="0" data-rm-cr="${c.id}" class="input mono" style="width:110px;padding:4px 8px;" placeholder="預設 ${c.credits}" value="${en.customCredits ?? ''}" ${isBach?'disabled':''} /></td>
+                        <td><select data-rm-mode="${c.id}" class="select" style="width:auto;padding:4px 8px;font-size:12.5px;" ${isBach?'disabled':''}>
                           <option value="online" ${en.studyMode==='online'?'selected':''}>線上上課</option>
                           <option value="in_person" ${en.studyMode==='in_person'?'selected':''}>實體面授</option>
                           <option value="hybrid" ${en.studyMode==='hybrid'?'selected':''}>線上+實體</option>
@@ -2646,12 +2720,8 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
 
                 <div style="padding:16px;background:var(--bg-inset);border:1px solid var(--border);border-radius:10px;">
                   <div class="flex-between" style="margin-bottom:10px;">
-                    <strong style="font-size:15px;color:var(--navy);">✏️ 教師評分與回饋</strong>
+                    <strong style="font-size:15px;color:var(--navy);">✏️ 教師批改與回饋（通過 / 退回）</strong>
                     ${cs.graderName ? `<span style="font-size:12px;color:var(--ink-muted);">上次批改：${cs.graderName}</span>` : ''}
-                  </div>
-                  <div class="form-field" style="max-width:190px;margin-bottom:10px;">
-                    <label class="form-label">作業評分 (0–100 分)</label>
-                    <input id="gmScore" type="number" min="0" max="100" class="input mono" value="${cs.score !== null && cs.score !== undefined ? cs.score : 92}" />
                   </div>
                   <div class="form-field" style="margin-bottom:10px;">
                     <label class="form-label">📝 教師回饋（將直接顯示於學生教室的作業頁面）</label>
@@ -3281,12 +3351,12 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         const { stu, courseId } = state.gradeModal;
         const cs = getCS(stu, courseId);
         const s = state.students.find(x => x.code === stu);
-        const rawScore = document.getElementById('gmScore')?.value;
         const fb = document.getElementById('gmFeedback')?.value?.trim() || '';
+        const curAcc = getCurrentAccount();
         cs.status = nextStatus;
-        cs.score = rawScore === '' || rawScore === undefined ? null : Math.max(0, Math.min(100, Number(rawScore)));
+        cs.score = null;
         cs.feedback = fb || (nextStatus === 'APPROVED' ? '表現良好，核准通過！' : '請依課程重點補充說明後重新提交。');
-        cs.graderName = state.actor === 'TEACHER' ? '采靈博士牧師（授課教師）' : '教務管理員';
+        cs.graderName = curAcc ? `${curAcc.name}${curAcc.title ? `（${curAcc.title}）` : ''}` : '授課教師';
         cs.gradedAt = new Date().toISOString();
         const awarded = nextStatus === 'APPROVED' ? evaluateCredit(stu, courseId) : false;
         state.gradeModal = null;
@@ -3305,20 +3375,44 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       document.querySelectorAll('[data-open-roster]').forEach(b => b.addEventListener('click', () => {
         state.rosterModal = b.dataset.openRoster; render();
       }));
+      document.querySelectorAll('[data-rm-bach]').forEach(cb => cb.addEventListener('change', () => {
+        const cid = cb.dataset.rmBach;
+        const enCb = document.querySelector(`[data-rm-en="${cid}"]`);
+        const crIn = document.querySelector(`[data-rm-cr="${cid}"]`);
+        const modeSel = document.querySelector(`[data-rm-mode="${cid}"]`);
+        if (cb.checked) {
+          if (enCb) { enCb.checked = false; enCb.disabled = true; }
+          if (crIn) crIn.disabled = true;
+          if (modeSel) modeSel.disabled = true;
+        } else {
+          if (enCb) enCb.disabled = false;
+          if (crIn) crIn.disabled = false;
+          if (modeSel) modeSel.disabled = false;
+        }
+      }));
       document.getElementById('saveRosterBtn')?.addEventListener('click', () => {
         const s = state.students.find(x => x.code === state.rosterModal);
+        let excludedCnt = 0;
         if (s) {
           const reqVal = document.getElementById('rmCustomReq').value;
           s.customReqCredits = reqVal === '' ? null : Math.max(0, Number(reqVal));
           s.creditAdj = Number(document.getElementById('rmCreditAdj').value) || 0;
           s.creditNote = document.getElementById('rmCreditNote').value.trim();
+          const bachList = [];
           state.courses.forEach(c => {
-            const checked = document.querySelector(`[data-rm-en="${c.id}"]`)?.checked;
+            const isBach = Boolean(document.querySelector(`[data-rm-bach="${c.id}"]`)?.checked);
+            if (isBach) bachList.push(c.id);
+            const checked = !isBach && Boolean(document.querySelector(`[data-rm-en="${c.id}"]`)?.checked);
             const crVal = document.querySelector(`[data-rm-cr="${c.id}"]`)?.value;
             const modeVal = document.querySelector(`[data-rm-mode="${c.id}"]`)?.value || 'online';
             const customCr = crVal === '' || crVal === undefined ? null : Math.max(0, Number(crVal));
             const ex = state.enrollments.find(e => e.stu === s.code && e.courseId === c.id);
-            if (checked) {
+            if (isBach) {
+              if (ex && (ex.status === 'ENROLLED' || ex.status === 'PENDING')) {
+                ex.status = 'REVOKED'; ex.note = '學士階段已修過，碩士階段自動排除重複修課';
+                excludedCnt += 1;
+              }
+            } else if (checked) {
               if (ex) { ex.status = 'ENROLLED'; ex.customCredits = customCr; ex.studyMode = modeVal; }
               else state.enrollments.unshift({ id: Date.now() + Math.random(), courseId: c.id, stu: s.code, status: 'ENROLLED', source: 'admin_assigned', reason: '', note: '教務處調整選課', customCredits: customCr, studyMode: modeVal });
               evaluateCredit(s.code, c.id);
@@ -3326,9 +3420,10 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
               ex.status = 'REVOKED'; ex.note = '教務處自選課列表移除';
             }
           });
+          if (s.track === 'MAST') state.bachelorCourses[s.code] = bachList;
         }
         state.rosterModal = null;
-        showToast(`✅ 已儲存「${s?.name}」的個別學分數與選課列表！`);
+        showToast(`✅ 已儲存「${s?.name}」的個別學分數與選課列表！${excludedCnt > 0 ? `（並排除 ${excludedCnt} 門學士已修重複課程）` : ''}`);
       });
 
       // Admin per-lesson in-person attendance checkbox matrix
