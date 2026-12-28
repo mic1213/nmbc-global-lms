@@ -871,6 +871,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         sessionStorage.removeItem(sessionKey);
         state.loggedIn=false;state.currentUserCode='';
       }
+      applyRouteFromUrl({ normalize: true });
       render();
     }
     function requestPassword(){
@@ -890,7 +891,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
     function persistAuthStore() {
       try {
         localStorage.setItem('nmbc_ui_preview_login_settings_v1', JSON.stringify(state.loginSettings));
-        localStorage.setItem('nmbc_ui_preview_staff_accounts_v1', JSON.stringify(state.staffAccounts, (k,v)=>k==="password"?undefined:v));
+        localStorage.setItem('nmbc_ui_preview_staff_accounts_v2', JSON.stringify(state.staffAccounts, (k,v)=>k==="password"?undefined:v));
         const stuAuth = {};
         state.students.forEach(s => { stuAuth[s.code] = { status: s.status || 'active' }; });
         localStorage.setItem('nmbc_ui_preview_student_auth_v1', JSON.stringify(stuAuth));
@@ -899,7 +900,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
     try {
       const savedCfg = JSON.parse(localStorage.getItem('nmbc_ui_preview_login_settings_v1') || 'null');
       if (savedCfg) state.loginSettings = { ...state.loginSettings, ...savedCfg };
-      const savedStaff = JSON.parse(localStorage.getItem('nmbc_ui_preview_staff_accounts_v1') || 'null');
+      const savedStaff = JSON.parse(localStorage.getItem('nmbc_ui_preview_staff_accounts_v2') || 'null');
       if (Array.isArray(savedStaff) && savedStaff.length) state.staffAccounts = savedStaff;
       const savedStuAuth = JSON.parse(localStorage.getItem('nmbc_ui_preview_student_auth_v1') || '{}');
       state.students.forEach(s => {
@@ -1167,8 +1168,8 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       const isStaffPortal = state.portalMode === 'staff';
       const allTabs = [
         { role: 'student', label: '🎓 學員登入', ph: '學號（如 STD-2026-001）或 Email', hint: '全球學員專屬入口（/login）：支援學士生／碩士生／旁聽生，具單一裝置登入保護。' },
-        { role: 'admin', label: '🛡️ 管理員登入', ph: '管理員 Email（如 admin@nmbc-lms.edu）', hint: '教務管理後台（/staff-cms）：控管學籍、畢業學分、33 門正式課表、實體面授與登入設定。' },
-        { role: 'teacher', label: '👨‍🏫 教師登入', ph: '教師編號（如 TCH-2026-001）或 Email', hint: '授課教師專屬入口（/staff-cms）：登入後直接進入「作業批改與教師回饋系統」。' },
+        { role: 'admin', label: '🛡️ 管理員登入', ph: '管理員帳號（如 micpu、jesshuang）或 Email', hint: '教務管理後台（/staff-cms）：控管學籍、畢業學分、33 門正式課表、實體面授與登入設定。' },
+        { role: 'teacher', label: '👨‍🏫 教師登入', ph: '教師帳號（如 peterchu、debbychung）或 Email', hint: '授課教師專屬入口（/staff-cms）：登入後直接進入「作業批改與教師回饋系統」。' },
       ];
       const tabs = isStaffPortal ? allTabs.filter(x => x.role !== 'student') : allTabs.filter(x => x.role === 'student');
       if (isStaffPortal && state.loginTab === 'student') state.loginTab = 'admin';
