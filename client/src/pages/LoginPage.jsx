@@ -23,7 +23,7 @@ const STUDENT_TAB = {
   role: 'student',
   label: '🎓 學員登入',
   placeholder: '學號（如 STD-2026-001）或 Email',
-  hint: '全球學員專屬入口（/login）：支援學士生／碩士生／旁聽生，具單一裝置登入保護與跨時區學習紀錄。',
+  hint: '全球學員專屬入口（/login）：支援旁聽生／學士生／碩士生／博士生，具單一裝置登入保護與跨時區學習紀錄。',
 };
 
 const DEMO_ACCOUNTS = [

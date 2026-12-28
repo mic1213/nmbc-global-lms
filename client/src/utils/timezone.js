@@ -216,3 +216,72 @@ export function formatVideoClock(seconds) {
   const secs = s % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+function getTzOffsetLabel(tz) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      timeZoneName: 'shortOffset',
+    }).formatToParts(new Date());
+    const off = parts.find((p) => p.type === 'timeZoneName')?.value || 'GMT';
+    return off.replace('GMT', 'UTC');
+  } catch {
+    return 'UTC';
+  }
+}
+
+const PINNED_TZ_LABELS = [
+  ['Asia/Taipei', '台灣 · 台北'],
+  ['Asia/Shanghai', '中國大陸 · 上海／北京'],
+  ['Asia/Hong_Kong', '香港'],
+  ['Asia/Tokyo', '日本 · 東京'],
+  ['Asia/Seoul', '韓國 · 首爾'],
+  ['Asia/Singapore', '新加坡'],
+  ['Asia/Kuala_Lumpur', '馬來西亞 · 吉隆坡'],
+  ['Australia/Sydney', '澳洲 · 雪梨'],
+  ['Pacific/Auckland', '紐西蘭 · 奧克蘭'],
+  ['America/Los_Angeles', '美國（美西）· 洛杉磯'],
+  ['America/Vancouver', '加拿大（加西）· 溫哥華'],
+  ['America/Chicago', '美國（美中）· 芝加哥'],
+  ['America/New_York', '美國（美東）· 紐約'],
+  ['America/Toronto', '加拿大（加東）· 多倫多'],
+  ['Europe/London', '英國 · 倫敦'],
+  ['Europe/Paris', '歐洲中部 · 巴黎／柏林'],
+  ['Asia/Dubai', '杜拜 / 阿聯酋'],
+  ['UTC', '世界協調時間 (UTC)'],
+];
+
+let cachedTzOptions = null;
+
+export function getTimezoneOptions(currentTz = '') {
+  if (!cachedTzOptions) {
+    const seen = new Set();
+    const list = [];
+    for (const [tz, label] of PINNED_TZ_LABELS) {
+      seen.add(tz);
+      list.push({ tz, label: `(${getTzOffsetLabel(tz)}) ${label} · ${tz}` });
+    }
+    const extraTzs = new Set();
+    for (const r of GLOBAL_REGIONS) {
+      if (r.defaultTz && !seen.has(r.defaultTz)) extraTzs.add(r.defaultTz);
+    }
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
+        for (const tz of Intl.supportedValuesOf('timeZone')) {
+          if (!seen.has(tz)) extraTzs.add(tz);
+        }
+      }
+    } catch {
+      // ignore on older runtimes
+    }
+    const sortedExtra = [...extraTzs].sort((a, b) => a.localeCompare(b));
+    for (const tz of sortedExtra) {
+      list.push({ tz, label: `(${getTzOffsetLabel(tz)}) ${tz}` });
+    }
+    cachedTzOptions = list;
+  }
+  if (currentTz && !cachedTzOptions.some((o) => o.tz === currentTz)) {
+    return [{ tz: currentTz, label: `(${getTzOffsetLabel(currentTz)}) ${currentTz}` }, ...cachedTzOptions];
+  }
+  return cachedTzOptions;
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Shield } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
-import { formatLocalClock, getCountryMeta } from '../utils/timezone.js';
+import { formatLocalClock, getCountryMeta, getTimezoneOptions } from '../utils/timezone.js';
 import { apiFetch } from '../utils/api.js';
 import { applyLayoutMode, getSavedLayoutMode } from '../utils/layoutMode.js';
 
@@ -15,6 +15,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
   const [pwErr, setPwErr] = useState('');
   const [pwOk, setPwOk] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
+  const [tzSaving, setTzSaving] = useState(false);
 
   const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
   const layoutLabels =
@@ -68,8 +69,25 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
     }
   };
 
+  const handleTimezoneChange = async (nextTz) => {
+    if (!user || !nextTz) return;
+    setTzSaving(true);
+    try {
+      const res = await apiFetch('/api/auth/preferences', {
+        method: 'PATCH',
+        body: { timezone: nextTz },
+      });
+      if (res.user && onUserUpdate) onUserUpdate(res.user);
+    } catch {
+      // non-blocking
+    } finally {
+      setTzSaving(false);
+    }
+  };
+
   const country = getCountryMeta(user?.country_code);
   const shortName = String(user?.full_name || 'NMBC').split(' ')[0];
+  const tzOptions = getTimezoneOptions(user?.timezone || 'Asia/Taipei');
 
   return (
     <header className="navbar">
@@ -182,6 +200,20 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                 <span className="badge badge-neutral mono" title={user.timezone} style={{ justifyContent: 'center' }}>
                   {country.flag} {clock}
                 </span>
+                <select
+                  className="select"
+                  aria-label="調整時區"
+                  disabled={tzSaving}
+                  style={{ fontSize: 12.5, padding: '6px 8px' }}
+                  value={user.timezone || 'Asia/Taipei'}
+                  onChange={(e) => handleTimezoneChange(e.target.value)}
+                >
+                  {tzOptions.map((opt) => (
+                    <option key={opt.tz} value={opt.tz}>
+                      🌐 {opt.label}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"

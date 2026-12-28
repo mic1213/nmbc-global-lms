@@ -33,7 +33,7 @@ import {
 import LoginSettingsPanel from '../components/LoginSettingsPanel.jsx';
 import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 
-const TRACK_LABELS = { BACH: '學士生', MAST: '碩士生', AUD: '旁聽生' };
+const TRACK_LABELS = { AUD: '旁聽生', BACH: '學士生', MAST: '碩士生', DOC: '博士生' };
 
 export default function AdminDashboard({ user, onPreviewCourse, activeTab: controlledTab, onChangeTab }) {
   const { lang, t, pickField } = useI18n();
@@ -84,7 +84,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     instructor_name: 'NMBC 職場聖經學院 講師團',
     category: '聖經研究',
     credits: 3.0,
-    allowed_level_codes: ['BACH', 'MAST', 'AUD'],
+    allowed_level_codes: ['AUD', 'BACH', 'MAST', 'DOC'],
     allow_self_apply: true,
     required_watch_percent: 80,
     assignment_required: true,
@@ -308,18 +308,22 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     }
   };
 
-  // Save Graduation Rules for 學士生 / 碩士生 / 旁聽生
+  // Save Graduation Rules for 旁聽生 / 學士生 / 碩士生 / 博士生（滿足學分即可）
   const handleSaveLevelGrad = async (e) => {
     e.preventDefault();
     if (!editLevelModal) return;
     try {
       await apiFetch(`/api/admin/levels/${editLevelModal.id}`, {
         method: 'PATCH',
-        body: editLevelModal,
+        body: {
+          ...editLevelModal,
+          min_completed_courses: 0,
+          min_study_hours: 0,
+        },
       });
       setEditLevelModal(null);
       await refreshAll();
-      showToast(`已更新「${editLevelModal.name_zh_tw}」的畢業學分與畢業條件！學生端已即時同步。`);
+      showToast(`已更新「${editLevelModal.name_zh_tw}」的畢業學分條件！學生端已即時同步。`);
     } catch (err) {
       alert(err.message);
     }
@@ -538,7 +542,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
         <div>
           <h1 className="section-title">{t('adminPortal')}</h1>
           <p className="section-subtitle">
-            學士生／碩士生／旁聽生學籍與畢業條件控管、修課權限與選課審核、Google Drive 加密 HLS 課程管理
+            旁聽生／學士生／碩士生／博士生學籍與畢業學分控管、修課權限與選課審核、Google Drive 加密 HLS 課程管理
           </p>
         </div>
         <div className="flex-gap">
@@ -661,7 +665,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                     <div key={lv.id}>
                       <div className="flex-between" style={{ fontSize: 13.5, marginBottom: 4 }}>
                         <span>
-                          <strong className="mono">{lv.code}</strong> · {pickField(lv, 'name')}（畢業門檻 {lv.required_credits} 學分）
+                          <strong className="mono">{lv.code}</strong> · {pickField(lv, 'name')}（{lv.allow_credit_award ? `畢業門檻 ${lv.required_credits} 學分` : '旁聽不計學分'}）
                         </span>
                         <span className="mono" style={{ fontWeight: 600 }}>{lv.student_count} 位</span>
                       </div>
@@ -699,17 +703,17 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
       {/* TAB 2: STUDENT TRACKS, GRADUATION CONDITIONS & REGISTRY */}
       {activeTab === 'students' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Editable Graduation Conditions Panel for 學士生 / 碩士生 / 旁聽生 */}
+          {/* Editable Graduation Conditions Panel for 旁聽生 / 學士生 / 碩士生 / 博士生 */}
           <div className="card card-pad">
             <div className="flex-between" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
               <div>
-                <h3 style={{ fontSize: 17 }}>學籍與畢業條件控管（學士生 / 碩士生 / 旁聽生）</h3>
+                <h3 style={{ fontSize: 17 }}>學籍與畢業條件控管（旁聽生 / 學士生 / 碩士生 / 博士生）</h3>
                 <p className="text-secondary" style={{ fontSize: 13 }}>
-                  後台可隨時調整各學籍的畢業學分門檻、最少完課數、最低時數、是否核發正式學分與畢業規定說明
+                  畢業條件管控採「滿足畢業學分即可」；後台可隨時調整各學籍的畢業學分門檻（預設：學士 40／碩士 60／博士 80）與畢業規定說明
                 </p>
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
               {levels.map((lv) => (
                 <div
                   key={lv.id}
@@ -730,15 +734,15 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                       className="btn btn-secondary btn-sm"
                       onClick={() => setEditLevelModal({ ...lv })}
                     >
-                      <Edit3 size={13} /> 編輯畢業條件
+                      <Edit3 size={13} /> 調整學分
                     </button>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
-                    <span className="badge badge-gold mono">畢業學分：{lv.required_credits}</span>
-                    <span className="badge badge-neutral mono">最少門數：{lv.min_completed_courses}</span>
-                    <span className="badge badge-neutral mono">最低時數：{lv.min_study_hours}h</span>
+                    <span className="badge badge-gold mono">
+                      {lv.allow_credit_award ? `畢業學分：${lv.required_credits} 學分（滿足即可）` : '旁聽不計學分'}
+                    </span>
                     <span className={`badge ${lv.allow_credit_award ? 'badge-emerald' : 'badge-neutral'}`}>
-                      {lv.allow_credit_award ? '核發正式學分' : '旁聽不計學分'}
+                      {lv.allow_credit_award ? '核發正式學分' : '旁聽修習'}
                     </span>
                   </div>
                   <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
@@ -796,7 +800,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                           <div className="mono text-muted" style={{ fontSize: 12 }}>{st.student_code} · {st.email}</div>
                         </td>
                         <td>
-                          <span className={`badge ${st.level_code === 'MAST' ? 'badge-gold' : st.level_code === 'AUD' ? 'badge-neutral' : 'badge-navy'}`}>
+                          <span className={`badge ${st.level_code === 'DOC' ? 'badge-emerald' : st.level_code === 'MAST' ? 'badge-gold' : st.level_code === 'AUD' ? 'badge-neutral' : 'badge-navy'}`}>
                             {st.level_name_zh_tw}
                           </span>
                           {st.level_code === 'MAST' && Number(st.bachelor_completed_count || 0) > 0 && (
@@ -814,7 +818,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                         <td className="mono">{st.enrolled_courses || 0} 門</td>
                         <td>
                           {g.allowCreditAward === false ? (
-                            <span className="badge badge-neutral">旁聽 ({g.totalStudyHours}h / {g.minStudyHours}h)</span>
+                            <span className="badge badge-neutral">旁聽不計學分（累計 {g.totalStudyHours}h）</span>
                           ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                               <span className={`badge mono ${g.eligible ? 'badge-emerald' : 'badge-gold'}`}>
@@ -1151,7 +1155,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                           id: course.id,
                           code: course.code,
                           title_zh_tw: course.title_zh_tw,
-                          allowed_level_codes: course.allowed_level_codes || ['BACH', 'MAST', 'AUD'],
+                          allowed_level_codes: course.allowed_level_codes || ['AUD', 'BACH', 'MAST', 'DOC'],
                           allow_self_apply: Boolean(course.allow_self_apply),
                           category: course.category || '聖經研究',
                         })
@@ -1377,7 +1381,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
         </div>
       )}
 
-      {/* MODAL: Edit Graduation Conditions for 學士生 / 碩士生 / 旁聽生 */}
+      {/* MODAL: Edit Graduation Conditions for 旁聽生 / 學士生 / 碩士生 / 博士生 */}
       {editLevelModal && (
         <div className="modal-backdrop" onClick={() => setEditLevelModal(null)}>
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
@@ -1388,8 +1392,8 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
               </button>
             </div>
             <form onSubmit={handleSaveLevelGrad} className="form-grid">
-              <div className="form-field">
-                <label className="form-label">畢業所需學分數 *</label>
+              <div className="form-field full">
+                <label className="form-label">畢業所需學分數 *（滿足此學分數即達畢業條件，可隨時調整）</label>
                 <input
                   className="input mono"
                   type="number"
@@ -1399,28 +1403,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                   onChange={(e) => setEditLevelModal({ ...editLevelModal, required_credits: Number(e.target.value) })}
                 />
               </div>
-              <div className="form-field">
-                <label className="form-label">最少完成課程門數</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min="0"
-                  value={editLevelModal.min_completed_courses}
-                  onChange={(e) => setEditLevelModal({ ...editLevelModal, min_completed_courses: Number(e.target.value) })}
-                />
-              </div>
-              <div className="form-field">
-                <label className="form-label">最低累計學習時數（小時，0 表示不限）</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={editLevelModal.min_study_hours}
-                  onChange={(e) => setEditLevelModal({ ...editLevelModal, min_study_hours: Number(e.target.value) })}
-                />
-              </div>
-              <div className="form-field" style={{ justifyContent: 'center', gap: 10 }}>
+              <div className="form-field full" style={{ justifyContent: 'center', gap: 10 }}>
                 <label className="flex-gap" style={{ cursor: 'pointer', fontSize: 13.5 }}>
                   <input
                     type="checkbox"
@@ -1566,7 +1549,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 />
               </div>
               <div className="form-field">
-                <label className="form-label">學籍身分（學士生／碩士生／旁聽生）*</label>
+                <label className="form-label">學籍身分（旁聽生／學士生／碩士生／博士生）*</label>
                 <select
                   className="select"
                   value={studentModal.data.academic_level_id || levels[0]?.id}

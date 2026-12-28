@@ -11,13 +11,30 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
-import { formatDateTimeInTz, formatDuration, getCountryMeta, getCountryName } from '../utils/timezone.js';
+import { formatDateTimeInTz, formatDuration, getCountryMeta, getCountryName, getTimezoneOptions } from '../utils/timezone.js';
 
-export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenCourse, onOpenHall }) {
+export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenCourse, onOpenHall, onUserUpdate }) {
   const { lang, t, pickField } = useI18n();
   const [courses, setCourses] = useState([]);
   const [transcript, setTranscript] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [tzSaving, setTzSaving] = useState(false);
+
+  const handleTimezoneChange = async (nextTz) => {
+    if (!nextTz) return;
+    setTzSaving(true);
+    try {
+      const res = await apiFetch('/api/auth/preferences', {
+        method: 'PATCH',
+        body: { timezone: nextTz },
+      });
+      if (res.user && onUserUpdate) onUserUpdate(res.user);
+    } catch {
+      // non-blocking
+    } finally {
+      setTzSaving(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -41,6 +58,8 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
 
   const summary = transcript?.summary || {
     totalEarnedCredits: 0,
+    courseCreditsSum: 0,
+    creditAdjustment: 0,
     requiredLevelCredits: user?.level_required_credits || 0,
     totalWatchSeconds: 0,
     totalReadingSeconds: 0,
@@ -51,24 +70,32 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
 
   const grad = transcript?.graduation || {
     requiredCredits: Number(user?.level_required_credits || 0),
-    minCompletedCourses: Number(user?.level_min_completed_courses || 0),
-    minStudyHours: Number(user?.level_min_study_hours || 0),
     allowCreditAward: user?.level_allow_credit_award !== 0,
     graduationNote: user?.level_graduation_note || '',
+    courseCreditsSum: summary.courseCreditsSum || 0,
+    creditAdjustment: summary.creditAdjustment || 0,
+    creditAdjustmentNote: '',
     earnedCredits: summary.totalEarnedCredits,
     completedCourses: summary.completedCourses,
     totalStudyHours: Number((summary.totalStudySeconds / 3600).toFixed(1)),
+    creditsMet: false,
     eligible: false,
   };
 
+  const totalEarnedWithAdj = Number(grad.earnedCredits ?? summary.totalEarnedCredits ?? 0);
+  const creditAdj = Number(grad.creditAdjustment || 0);
+  const courseCreditsSum = Number(grad.courseCreditsSum ?? Number((totalEarnedWithAdj - creditAdj).toFixed(1)));
+  const isGradMet = Boolean(grad.allowCreditAward && (grad.eligible || grad.creditsMet));
+
   const creditPct =
-    grad.requiredCredits > 0
-      ? Math.min(100, Math.round((grad.earnedCredits / grad.requiredCredits) * 100))
-      : grad.minStudyHours > 0
-      ? Math.min(100, Math.round((grad.totalStudyHours / grad.minStudyHours) * 100))
-      : 100;
+    grad.allowCreditAward && grad.requiredCredits > 0
+      ? Math.min(100, Math.round((totalEarnedWithAdj / grad.requiredCredits) * 100))
+      : grad.allowCreditAward
+      ? 100
+      : 0;
 
   const country = getCountryMeta(user?.country_code);
+  const tzOptions = getTimezoneOptions(user?.timezone || 'Asia/Taipei');
   const levelName =
     lang === 'en'
       ? user?.level_name_en
@@ -98,12 +125,26 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                 {user?.level_code} · {levelName}
               </span>
               <span className="badge badge-neutral">
-                {country.flag} {getCountryName(user?.country_code, lang)} ({user?.timezone})
+                {country.flag} {getCountryName(user?.country_code, lang)}
               </span>
-              {grad.eligible ? (
-                <span className="badge badge-emerald">🎓 已達畢業／結業資格</span>
+              <select
+                className="select"
+                aria-label="調整個人時區"
+                disabled={tzSaving}
+                style={{ width: 'auto', maxWidth: 260, padding: '4px 10px', fontSize: 12.5, minHeight: 30 }}
+                value={user?.timezone || 'Asia/Taipei'}
+                onChange={(e) => handleTimezoneChange(e.target.value)}
+              >
+                {tzOptions.map((opt) => (
+                  <option key={opt.tz} value={opt.tz}>
+                    🌐 {opt.label}
+                  </option>
+                ))}
+              </select>
+              {isGradMet ? (
+                <span className="badge badge-emerald">🎓 已達畢業學分資格</span>
               ) : (
-                <span className="badge badge-gold">{grad.allowCreditAward ? '修業進度追蹤中' : '旁聽時數修業中'}</span>
+                <span className="badge badge-gold">{grad.allowCreditAward ? '學分修業追蹤中' : '旁聽裝備修業中'}</span>
               )}
             </div>
             <h1 className="section-title">
@@ -117,21 +158,21 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
           <div style={{ minWidth: 280 }}>
             <div className="flex-between" style={{ fontSize: 13, marginBottom: 6 }}>
               <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                {grad.allowCreditAward ? '畢業學分進度' : '旁聽結業時數進度'}
+                {grad.allowCreditAward ? '畢業學分進度（滿足學分即達標）' : '旁聽裝備學習'}
               </span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--navy)' }}>
+              <span className="mono" style={{ fontWeight: 700, color: isGradMet ? 'var(--emerald)' : 'var(--navy)' }}>
                 {grad.allowCreditAward
-                  ? `${grad.earnedCredits} / ${grad.requiredCredits} 學分 (${creditPct}%)`
-                  : `${grad.totalStudyHours}h / ${grad.minStudyHours}h (${creditPct}%)`}
+                  ? `${totalEarnedWithAdj} / ${grad.requiredCredits} 學分 (${creditPct}%)`
+                  : `累計 ${grad.totalStudyHours}h`}
               </span>
             </div>
             <div className="progress-track" style={{ height: 10 }}>
-              <div className={`progress-fill ${grad.eligible ? 'emerald' : 'gold'}`} style={{ width: `${creditPct}%` }} />
+              <div className={`progress-fill ${isGradMet ? 'emerald' : 'gold'}`} style={{ width: `${creditPct}%` }} />
             </div>
           </div>
         </div>
 
-        {/* Graduation Conditions Summary Bar (Admin-Configurable) */}
+        {/* Graduation Conditions Summary Bar (Credit-only, Admin-Configurable) */}
         <div
           style={{
             marginTop: 16,
@@ -144,24 +185,19 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
             fontSize: 13,
           }}
         >
-          <strong style={{ color: 'var(--navy)' }}>個人畢業／結業條件：</strong>
+          <strong style={{ color: 'var(--navy)' }}>個人畢業條件：</strong>
           {grad.allowCreditAward ? (
-            <span className={`badge mono ${grad.creditsMet ? 'badge-emerald' : 'badge-neutral'}`}>
-              {grad.creditsMet ? '✓' : '○'} 學分 {grad.earnedCredits}/{grad.requiredCredits}
+            <span className={`badge mono ${isGradMet ? 'badge-emerald' : 'badge-neutral'}`}>
+              {isGradMet ? '✓' : '○'} 學分 {totalEarnedWithAdj}/{grad.requiredCredits}
               {grad.customRequiredCredits !== null && grad.customRequiredCredits !== undefined ? ' (個別設定)' : ''}
             </span>
           ) : (
             <span className="badge badge-neutral">旁聽學籍（不計學位學分）</span>
           )}
-          {Number(grad.creditAdjustment) !== 0 && (
-            <span className="badge badge-gold mono">
-              抵免／調整 {grad.creditAdjustment > 0 ? `+${grad.creditAdjustment}` : grad.creditAdjustment} 學分
+          {creditAdj !== 0 && (
+            <span className={`badge mono ${isGradMet ? 'badge-emerald' : 'badge-gold'}`}>
+              含抵免／調整 {creditAdj > 0 ? `+${creditAdj}` : creditAdj} 學分
               {grad.creditAdjustmentNote ? ` (${grad.creditAdjustmentNote})` : ''}
-            </span>
-          )}
-          {grad.minStudyHours > 0 && (
-            <span className={`badge mono ${grad.hoursMet ? 'badge-emerald' : 'badge-neutral'}`}>
-              {grad.hoursMet ? '✓' : '○'} 累計時數 {grad.totalStudyHours}h/{grad.minStudyHours}h
             </span>
           )}
           {grad.graduationNote && <span className="text-secondary">{grad.graduationNote}</span>}
@@ -175,13 +211,24 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
           <div className="kpi-value" style={{ fontSize: 24 }}>{levelName}</div>
           <div className="kpi-sub mono">{user?.level_code}</div>
         </div>
-        <div className="kpi-card">
+        <div
+          className="kpi-card"
+          style={
+            isGradMet
+              ? { borderColor: 'var(--emerald)', background: 'var(--emerald-soft, #ecfdf5)' }
+              : undefined
+          }
+        >
           <div className="kpi-label">{t('earnedCredits')}</div>
-          <div className="kpi-value" style={{ color: 'var(--gold)' }}>
-            {grad.allowCreditAward ? summary.totalEarnedCredits : '旁聽'}
+          <div className="kpi-value" style={{ color: isGradMet ? 'var(--emerald)' : 'var(--gold)' }}>
+            {grad.allowCreditAward ? totalEarnedWithAdj : '旁聽'}
           </div>
-          <div className="kpi-sub">
-            {grad.allowCreditAward ? `畢業門檻：${grad.requiredCredits} 學分` : '旁聽紀錄修業時數'}
+          <div className="kpi-sub" style={isGradMet ? { color: 'var(--emerald)', fontWeight: 600 } : undefined}>
+            {grad.allowCreditAward
+              ? isGradMet
+                ? `✓ 已達畢業門檻（${grad.requiredCredits} 學分）${creditAdj !== 0 ? `｜課程 ${courseCreditsSum} + 抵免 ${creditAdj > 0 ? `+${creditAdj}` : creditAdj}` : ''}`
+                : `畢業門檻：${grad.requiredCredits} 學分${creditAdj !== 0 ? `（課程 ${courseCreditsSum} + 抵免 ${creditAdj > 0 ? `+${creditAdj}` : creditAdj}）` : ''}`
+              : '旁聽紀錄修業時數'}
           </div>
         </div>
         <div className="kpi-card">

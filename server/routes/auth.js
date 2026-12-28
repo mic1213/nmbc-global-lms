@@ -103,7 +103,16 @@ router.patch('/preferences', requireAuth, (req, res) => {
   const { preferred_lang, timezone } = req.body || {};
   const allowedLangs = ['zh-TW', 'zh-CN', 'en'];
   const nextLang = allowedLangs.includes(preferred_lang) ? preferred_lang : req.user.preferred_lang;
-  const nextTz = typeof timezone === 'string' && timezone.trim().length > 2 ? timezone.trim() : req.user.timezone;
+  let nextTz = req.user.timezone || 'Asia/Taipei';
+  if (typeof timezone === 'string' && timezone.trim().length > 2) {
+    const candidate = timezone.trim();
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: candidate });
+      nextTz = candidate;
+    } catch {
+      return res.status(400).json({ error: `無效的時區設定：${candidate}` });
+    }
+  }
 
   db.prepare("UPDATE users SET preferred_lang = ?, timezone = ?, updated_at = datetime('now') WHERE id = ?")
     .run(nextLang, nextTz, req.user.id);

@@ -17,9 +17,10 @@ import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
 
 const TRACK_LABELS = {
+  AUD: { 'zh-TW': '旁聽生', 'zh-CN': '旁听生', en: 'Audit' },
   BACH: { 'zh-TW': '學士生', 'zh-CN': '学士生', en: 'Bachelor' },
   MAST: { 'zh-TW': '碩士生', 'zh-CN': '硕士生', en: 'Master' },
-  AUD: { 'zh-TW': '旁聽生', 'zh-CN': '旁听生', en: 'Audit' },
+  DOC: { 'zh-TW': '博士生', 'zh-CN': '博士生', en: 'Doctor' },
 };
 
 export default function CourseHall({ user, onOpenCourse }) {

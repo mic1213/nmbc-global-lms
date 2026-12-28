@@ -315,7 +315,7 @@ function ensureOfficialNmbcCurriculum() {
       '朱植森院長 / 鍾采靈院長',
       item.category,
       item.credits,
-      '["BACH","MAST","AUD"]',
+      '["AUD","BACH","MAST","DOC"]',
       item.cover || '/covers/cover-1.svg',
       `${item.titleTw} 課後實踐與反思作業`,
       `請在完成《${item.titleTw}》（${item.credits} 學分）課程修習後，結合教會或職場處境撰寫心得與實踐反思報告。`,
@@ -408,9 +408,18 @@ function ensureNmbcYoutubeCourseVideos() {
       const existing = byDriveId.get(v.gdriveId);
       if (existing) {
         // Keep existing lesson ID, HLS transcode cache, duration & student progress untouched;
-        // only switch legacy gdrive_embed to private gdrive_api so Service Account streams privately.
+        // switch legacy gdrive_embed -> gdrive_api and normalize old "(一) 1.mp4" titles -> "第 1 堂".
         if (existing.video_source_type === 'gdrive_embed') {
           db.prepare("UPDATE lessons SET video_source_type = 'gdrive_api' WHERE id = ?").run(existing.id);
+        }
+        const curTitle = String(existing.title_zh_tw || '');
+        if (curTitle.includes('.mp4') || curTitle.includes('(一)')) {
+          db.prepare('UPDATE lessons SET title_zh_tw = ?, title_zh_cn = ?, title_en = ? WHERE id = ?').run(
+            titleTw,
+            titleCn,
+            titleEn,
+            existing.id
+          );
         }
         continue;
       }
@@ -637,41 +646,53 @@ function runSafeMigrations() {
 }
 
 /**
- * Ensures the 3 canonical NMBC student tracks exist (學士生 BACH / 碩士生 MAST / 旁聽生 AUD)
- * and migrates any legacy L1-L5 rows seamlessly without losing user or history data.
+ * Ensures the 4 canonical NMBC student tracks exist:
+ * - 旁聽生 (AUD, 0 學分)
+ * - 學士生 (BACH, 40 學分)
+ * - 碩士生 (MAST, 60 學分)
+ * - 博士生 (DOC, 80 學分)
+ * Graduation eligibility is purely credit-based (滿足學分即可), while preserving full admin adjustability.
  */
 function ensureThreeDegreeTracks() {
+  const upsertTrack = db.prepare(`
+    INSERT INTO academic_levels (
+      code, name_zh_tw, name_zh_cn, name_en, sort_order,
+      required_credits, min_completed_courses, min_study_hours,
+      require_assignment_pass, allow_credit_award, graduation_note, description
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
   const hasBach = db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get();
   if (!hasBach) {
-    const upsertTrack = db.prepare(`
-      INSERT INTO academic_levels (
-        code, name_zh_tw, name_zh_cn, name_en, sort_order,
-        required_credits, min_completed_courses, min_study_hours,
-        require_assignment_pass, allow_credit_award, graduation_note, description
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
     upsertTrack.run(
-      'BACH', '學士生', '学士生', 'Bachelor Student', 1,
-      36, 12, 20, 1, 1,
-      '須修滿 36 學分、完成至少 12 門課程並通過每門課作業評核。',
+      'AUD', '旁聽生', '旁听生', 'Audit Student', 1,
+      0, 0, 0, 0, 0,
+      '旁聽裝備學習（預設不計學位學分，後台可調整）。',
+      '開放職場與海外弟兄姊妹旁聽裝備，系統仍紀錄上課時數。'
+    );
+    upsertTrack.run(
+      'BACH', '學士生', '学士生', 'Bachelor Student', 2,
+      40, 0, 0, 1, 1,
+      '須修滿 40 學分（滿足學分即可畢業，後台可自由調整）。',
       '正式學士學位修業學籍，完整修課並通過考核取得學分。'
     );
     upsertTrack.run(
-      'MAST', '碩士生', '硕士生', 'Master Student', 2,
-      48, 16, 40, 1, 1,
-      '須修滿 48 學分、完成至少 16 門進階課程、累計 40 小時以上修業時數並通過碩士專題報告。',
+      'MAST', '碩士生', '硕士生', 'Master Student', 3,
+      60, 0, 0, 1, 1,
+      '須修滿 60 學分（滿足學分即可畢業；學士已修課程將自動比對排除，後台可自由調整）。',
       '正式碩士學位修業學籍，可修讀高階研究與治理課程。'
     );
     upsertTrack.run(
-      'AUD', '旁聽生', '旁听生', 'Audit Student', 3,
-      0, 0, 10, 0, 0,
-      '旁聽修業記錄觀看與閱讀時數（累計達 10 小時可核發研習證明），預設不計正式學位學分，後台可調整。',
-      '開放職場與海外弟兄姊妹旁聽裝備，系統仍紀錄上課時數。'
+      'DOC', '博士生', '博士生', 'Doctor Student', 4,
+      80, 0, 0, 1, 1,
+      '須修滿 80 學分（滿足學分即可畢業，後台可自由調整）。',
+      '正式博士學位修業學籍，深入裝備國度治理與聖經神學研究。'
     );
 
     const bachId = db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get().id;
     const mastId = db.prepare("SELECT id FROM academic_levels WHERE code = 'MAST'").get().id;
     const audId = db.prepare("SELECT id FROM academic_levels WHERE code = 'AUD'").get().id;
+    const docId = db.prepare("SELECT id FROM academic_levels WHERE code = 'DOC'").get().id;
 
     // Map any legacy L1-L5 students cleanly onto BACH / MAST / AUD
     const students = db.prepare("SELECT id, student_code, academic_level_id FROM users WHERE role = 'student'").all();
@@ -683,17 +704,69 @@ function ensureThreeDegreeTracks() {
     }
 
     // Clear target_level_id references to legacy L1-L5 before removing unused legacy rows
-    db.prepare("UPDATE courses SET target_level_id = NULL WHERE target_level_id NOT IN (?, ?, ?)").run(bachId, mastId, audId);
-    db.prepare("UPDATE academic_level_history SET from_level_id = ? WHERE from_level_id IS NOT NULL AND from_level_id NOT IN (?, ?, ?)").run(bachId, bachId, mastId, audId);
-    db.prepare("UPDATE academic_level_history SET to_level_id = ? WHERE to_level_id IS NOT NULL AND to_level_id NOT IN (?, ?, ?)").run(mastId, bachId, mastId, audId);
-    db.prepare("DELETE FROM academic_levels WHERE code NOT IN ('BACH', 'MAST', 'AUD')").run();
+    db.prepare('UPDATE courses SET target_level_id = NULL WHERE target_level_id NOT IN (?, ?, ?, ?)').run(audId, bachId, mastId, docId);
+    db.prepare('UPDATE academic_level_history SET from_level_id = ? WHERE from_level_id IS NOT NULL AND from_level_id NOT IN (?, ?, ?, ?)').run(bachId, audId, bachId, mastId, docId);
+    db.prepare('UPDATE academic_level_history SET to_level_id = ? WHERE to_level_id IS NOT NULL AND to_level_id NOT IN (?, ?, ?, ?)').run(mastId, audId, bachId, mastId, docId);
+    db.prepare("DELETE FROM academic_levels WHERE code NOT IN ('AUD', 'BACH', 'MAST', 'DOC')").run();
   }
 
-  // Ensure realistic course access categories & restrictions
-  db.prepare(`UPDATE courses SET category = '聖經研究', allowed_level_codes = '["BACH","MAST","AUD"]', allow_self_apply = 1 WHERE code = 'COR-101'`).run();
-  db.prepare(`UPDATE courses SET category = '職場領導', allowed_level_codes = '["BACH","MAST","AUD"]', allow_self_apply = 1 WHERE code = 'GLB-101'`).run();
-  db.prepare(`UPDATE courses SET category = '碩士研究', allowed_level_codes = '["MAST"]', allow_self_apply = 1 WHERE code = 'RES-202'`).run();
-  db.prepare(`UPDATE courses SET category = '數位協作', allowed_level_codes = '["BACH","MAST","AUD"]', allow_self_apply = 1 WHERE code = 'DIG-305'`).run();
+  // Ensure DOC track exists on existing databases
+  const hasDoc = db.prepare("SELECT id FROM academic_levels WHERE code = 'DOC'").get();
+  if (!hasDoc) {
+    upsertTrack.run(
+      'DOC', '博士生', '博士生', 'Doctor Student', 4,
+      80, 0, 0, 1, 1,
+      '須修滿 80 學分（滿足學分即可畢業，後台可自由調整）。',
+      '正式博士學位修業學籍，深入裝備國度治理與聖經神學研究。'
+    );
+  }
+
+  // One-time safe migration on existing DBs: upgrade BACH->40, MAST->60, DOC->80, clear min_courses/min_hours,
+  // and include DOC in course allowed_level_codes — afterwards admin edits to required_credits are preserved!
+  const migrated = db.prepare("SELECT value FROM system_settings WHERE key = 'tracks_four_tier_v1'").get();
+  if (!migrated) {
+    db.prepare(`
+      UPDATE academic_levels
+      SET sort_order = 1, min_completed_courses = 0, min_study_hours = 0,
+          graduation_note = '旁聽裝備學習（預設不計學位學分，後台可調整）。'
+      WHERE code = 'AUD'
+    `).run();
+    db.prepare(`
+      UPDATE academic_levels
+      SET sort_order = 2, required_credits = 40, min_completed_courses = 0, min_study_hours = 0,
+          graduation_note = '須修滿 40 學分（滿足學分即可畢業，後台可自由調整）。'
+      WHERE code = 'BACH'
+    `).run();
+    db.prepare(`
+      UPDATE academic_levels
+      SET sort_order = 3, required_credits = 60, min_completed_courses = 0, min_study_hours = 0,
+          graduation_note = '須修滿 60 學分（滿足學分即可畢業；學士已修課程將自動比對排除，後台可自由調整）。'
+      WHERE code = 'MAST'
+    `).run();
+    db.prepare(`
+      UPDATE academic_levels
+      SET sort_order = 4, required_credits = 80, min_completed_courses = 0, min_study_hours = 0,
+          graduation_note = '須修滿 80 學分（滿足學分即可畢業，後台可自由調整）。'
+      WHERE code = 'DOC'
+    `).run();
+
+    // Ensure all courses that allow MAST also allow DOC
+    const allCourses = db.prepare('SELECT id, allowed_level_codes FROM courses').all();
+    const updAllowed = db.prepare('UPDATE courses SET allowed_level_codes = ? WHERE id = ?');
+    for (const c of allCourses) {
+      try {
+        const arr = JSON.parse(c.allowed_level_codes || '[]');
+        if (Array.isArray(arr) && arr.includes('MAST') && !arr.includes('DOC')) {
+          arr.push('DOC');
+          updAllowed.run(JSON.stringify(arr), c.id);
+        }
+      } catch {
+        updAllowed.run('["AUD","BACH","MAST","DOC"]', c.id);
+      }
+    }
+
+    db.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('tracks_four_tier_v1', '1')").run();
+  }
 }
 
 function ensureInitialEnrollments() {
@@ -791,13 +864,13 @@ function ensureNmbcCorinthiansCourse() {
       '聖經研究',
       3.0,
       null,
-      '["BACH","MAST","AUD"]',
+      '["AUD","BACH","MAST","DOC"]',
       1,
       '/covers/cover-1.svg',
       80,
       1,
-      '哥林多前書 (一) 教會運作與職場應用反思報告',
-      '請在完整觀看「從哥林多前書看教會運作 (一)」三堂課影片後，結合您目前所在的教會或職場處境，撰寫 500 字以上的實踐反思報告（可附上 PDF 或 Word 筆記）。觀看達 80% 且作業批改通過後，系統將自動核發 3 學分。',
+      '哥林多前書 教會運作與職場應用反思報告',
+      '請在完整觀看「從哥林多前書看教會運作」課程影片後，結合您目前所在的教會或職場處境，撰寫實踐反思報告（可附上 PDF 或 Word 筆記）。觀看達 80% 且作業批改通過後，系統將自動核發 3 學分。',
       '2027-01-31T15:59:00.000Z'
     );
 
@@ -813,35 +886,35 @@ function ensureNmbcCorinthiansCourse() {
   const units = [
     {
       num: 1,
-      titleTw: '從哥林多前書看教會運作 (一) 1.mp4',
-      titleCn: '从哥林多前书看教会运作 (一) 1.mp4',
-      titleEn: 'Church Operations from 1 Corinthians (1) - Part 1',
+      titleTw: '從哥林多前書看教會運作 第 1 堂',
+      titleCn: '从哥林多前书看教会运作 第 1 堂',
+      titleEn: '從哥林多前書看教會運作 — Session 1',
       gdriveId: REAL_COR101_DRIVE_IDS[0],
       url: '/api/videos/demo/corinthians-1-part1.mp4',
-      reading: `### 單元一精讀講義：哥林多教會的背景與合一基礎\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作 (一) 1.mp4\`。\n\n#### 重點整理\n- **教會的核心身分**：蒙召作聖徒的群體，跨越地域、語言與文化隔閡。\n- **防側錄與學分保護**：畫面正上方置中套用半透明學號浮水印，並自動累計觀看與閱讀時數。`,
+      reading: `### 從哥林多前書看教會運作 第 1 堂\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作1.mp4\`。\n\n#### 重點整理\n- **教會的核心身分**：蒙召作聖徒的群體，跨越地域、語言與文化隔閡。\n- **防側錄與學分保護**：畫面正上方置中套用半透明學號浮水印，並自動累計觀看與閱讀時數。`,
     },
     {
       num: 2,
-      titleTw: '從哥林多前書看教會運作 (一) 2.mp4',
-      titleCn: '从哥林多前书看教会运作 (一) 2.mp4',
-      titleEn: 'Church Operations from 1 Corinthians (1) - Part 2',
+      titleTw: '從哥林多前書看教會運作 第 2 堂',
+      titleCn: '从哥林多前书看教会运作 第 2 堂',
+      titleEn: '從哥林多前書看教會運作 — Session 2',
       gdriveId: REAL_COR101_DRIVE_IDS[1],
       url: '/api/videos/demo/corinthians-1-part2.mp4',
-      reading: `### 單元二精讀講義：權柄、秩序與同工配搭\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作 (一) 2.mp4\`。\n\n#### 思考問題\n1. 保羅如何處理哥林多教會中的分黨與領袖認同危機？\n2. 團隊治理中如何建立彼此成全的屬靈秩序？`,
+      reading: `### 從哥林多前書看教會運作 第 2 堂\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作2.mp4\`。\n\n#### 思考問題\n1. 保羅如何處理哥林多教會中的分黨與領袖認同危機？\n2. 團隊治理中如何建立彼此成全的屬靈秩序？`,
     },
     {
       num: 3,
-      titleTw: '從哥林多前書看教會運作 (一) 3.mp4',
-      titleCn: '从哥林多前书看教会运作 (一) 3.mp4',
-      titleEn: 'Church Operations from 1 Corinthians (1) - Part 3',
+      titleTw: '從哥林多前書看教會運作 第 3 堂',
+      titleCn: '从哥林多前书看教会运作 第 3 堂',
+      titleEn: '從哥林多前書看教會運作 — Session 3',
       gdriveId: REAL_COR101_DRIVE_IDS[2],
       url: '/api/videos/demo/corinthians-1-part3.mp4',
-      reading: `### 單元三精讀講義：恩賜運作與職場見證\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作 (一) 3.mp4\`。\n\n#### 課後實踐\n- 盤點自己在教會與職場中的核心恩賜，並於本課程「繳交課程作業」分頁提交反思報告。`,
+      reading: `### 從哥林多前書看教會運作 第 3 堂\n\n本單元已綁定 Google Drive 原始課堂錄影：\`從哥林多前書看教會運作3.mp4\`。\n\n#### 課後實踐\n- 盤點自己在教會與職場中的核心恩賜，並於本課程「繳交課程作業」分頁提交反思報告。`,
     },
   ];
 
   for (const u of units) {
-    insertLesson.run(courseId, u.num, u.titleTw, u.titleCn, u.titleEn, 'gdrive_embed', u.gdriveId, u.url, 30, u.reading, 20);
+    insertLesson.run(courseId, u.num, u.titleTw, u.titleCn, u.titleEn, 'gdrive_api', u.gdriveId, u.url, 3600, u.reading, 20);
   }
 }
 

@@ -34,8 +34,8 @@ const router = express.Router();
 
 function parseAllowedCodes(raw) {
   if (Array.isArray(raw)) return raw.map((c) => String(c).toUpperCase());
-  const parsed = safeParseJson(raw, ['BACH', 'MAST', 'AUD']);
-  return Array.isArray(parsed) ? parsed : ['BACH', 'MAST', 'AUD'];
+  const parsed = safeParseJson(raw, ['AUD', 'BACH', 'MAST', 'DOC']);
+  return Array.isArray(parsed) ? parsed : ['AUD', 'BACH', 'MAST', 'DOC'];
 }
 
 // GET /api/courses — Course Hall & Student Courses with enrollment status & level eligibility

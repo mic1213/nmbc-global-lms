@@ -295,10 +295,10 @@ export function evaluateGraduationStatus(userId) {
   const minHours = Number(row?.min_study_hours || 0);
   const allowCreditAward = row ? Boolean(row.allow_credit_award) : true;
 
-  const creditsMet = earnedCredits >= reqCredits;
-  const coursesMet = completedCourses >= minCourses;
-  const hoursMet = totalStudyHours >= minHours;
-  const eligible = creditsMet && coursesMet && hoursMet;
+  const creditsMet = allowCreditAward ? earnedCredits >= reqCredits : reqCredits > 0 ? earnedCredits >= reqCredits : false;
+  const coursesMet = true;
+  const hoursMet = true;
+  const eligible = creditsMet;
 
   return {
     levelCode: row?.level_code || 'BACH',

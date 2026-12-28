@@ -213,7 +213,9 @@ router.get('/transcript', requireAuth, (req, res) => {
 
   res.json({
     summary: {
-      totalEarnedCredits: Number(totalEarnedCredits.toFixed(1)),
+      totalEarnedCredits: graduation.earnedCredits,
+      courseCreditsSum: graduation.courseCreditsSum,
+      creditAdjustment: graduation.creditAdjustment,
       requiredLevelCredits: graduation.requiredCredits,
       totalWatchSeconds: Math.round(totalWatchSeconds),
       totalReadingSeconds: Math.round(totalReadingSeconds),

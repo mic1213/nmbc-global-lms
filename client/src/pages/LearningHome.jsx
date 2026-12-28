@@ -92,7 +92,7 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
         </button>
         <button type="button" className="card" onClick={() => onNavigateView('transcript')}>
           {allowCredits ? lbl('已修學分', '已修学分', 'Credits') : lbl('時數', '时数', 'Hours')}
-          <strong>
+          <strong style={allowCredits && grad.creditsMet ? { color: 'var(--emerald)' } : undefined}>
             {earnedVal}
             {targetVal ? ` / ${targetVal}` : ''}
           </strong>

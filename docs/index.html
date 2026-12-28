@@ -461,11 +461,12 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         { code: 'debbychung', name: '鍾采靈', title: '院長', email: 'debbychung@nmbc-academy.org', altEmail: '', password: 't123456', role: 'teacher', status: 'active', country: 'TW', tz: 'Asia/Taipei' },
       ],
       bachelorCourses: {},
-      // 1. 學籍分成 學士生 / 碩士生 / 旁聽生，後台可即時編輯畢業條件！
+      // 1. 學籍分成 旁聽生 / 學士生 / 碩士生 / 博士生（畢業條件：滿足學分即可，後台可即時調整）
       tracks: [
-        { code: 'BACH', tw: '學士生', cn: '学士生', en: 'Bachelor', reqCredits: 36, minCourses: 12, minHours: 20, requireAssign: true, allowCredits: true, note: '須修滿 36 學分並通過每門課作業評核。' },
-        { code: 'MAST', tw: '碩士生', cn: '硕士生', en: 'Master', reqCredits: 48, minCourses: 16, minHours: 40, requireAssign: true, allowCredits: true, note: '須修滿 48 學分、累計 40 小時以上修業時數並通過作業評核（學士已修課程將自動比對排除）。' },
-        { code: 'AUD', tw: '旁聽生', cn: '旁听生', en: 'Audit', reqCredits: 0, minCourses: 0, minHours: 10, requireAssign: false, allowCredits: false, note: '旁聽修業記錄觀看與閱讀時數（累計 10 小時核發研習證明），預設不計學位學分，後台可調整。' },
+        { code: 'AUD', tw: '旁聽生', cn: '旁听生', en: 'Audit', reqCredits: 0, minCourses: 0, minHours: 0, requireAssign: false, allowCredits: false, note: '旁聽修習不計學位學分，系統仍會完整記錄學習時數與進度。' },
+        { code: 'BACH', tw: '學士生', cn: '学士生', en: 'Bachelor', reqCredits: 40, minCourses: 0, minHours: 0, requireAssign: true, allowCredits: true, note: '滿足畢業學分（預設 40 學分，含抵免／調整學分）即可畢業，管理員可隨時調整。' },
+        { code: 'MAST', tw: '碩士生', cn: '硕士生', en: 'Master', reqCredits: 60, minCourses: 0, minHours: 0, requireAssign: true, allowCredits: true, note: '滿足畢業學分（預設 60 學分，含抵免／調整學分）即可畢業；學士已修課程將自動比對排除。' },
+        { code: 'DOC', tw: '博士生', cn: '博士生', en: 'Doctorate', reqCredits: 80, minCourses: 0, minHours: 0, requireAssign: true, allowCredits: true, note: '滿足畢業學分（預設 80 學分，含抵免／調整學分）即可畢業，管理員可隨時調整。' },
       ],
       students: [
         { code: 'STD-2026-001', name: '林佳穎', email: 'jiaying.lin@student.edu', password: 'student123', status: 'active', track: 'BACH', country: 'TW', tz: 'Asia/Taipei', customReqCredits: null, creditAdj: 3, creditNote: '先修課程抵免' },
@@ -583,7 +584,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         if (pack) {
           return {
             id: num, num, code, category, credits, reqPct: 80, cover,
-            allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
+            allowedTracks: ['AUD', 'BACH', 'MAST', 'DOC'], allowSelfApply: true,
             tw: `${pad}. ${tw}`, cn: `${pad}. ${cn}`, en: `${pad}. ${en}`,
             desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）：已上架共用雲端硬碟《1.課程影片/youtube/${pack.folder}》完整 ${pack.videos.length} 堂真實課堂錄影，套用上方置中半透明學號浮水印。`,
             instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-06-30T15:59:00.000Z',
@@ -602,7 +603,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         }
         return {
           id: num, num, code, category, credits, reqPct: 80, cover,
-          allowedTracks: ['BACH', 'MAST', 'AUD'], allowSelfApply: true,
+          allowedTracks: ['AUD', 'BACH', 'MAST', 'DOC'], allowSelfApply: true,
           tw: `${pad}. ${tw}`, cn: `${pad}. ${cn}`, en: `${pad}. ${en}`,
           desc: `《國度生命力職場聖經學院課程學分表》項次 ${num}（${credits} 學分・${category}）。錄影尚未上架。`,
           instructor: '朱植森院長 / 鍾采靈院長', dueUtc: '2027-06-30T15:59:00.000Z',
@@ -705,16 +706,15 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
     const getGradEval = (stu) => {
       const s = state.students.find(x => x.code === stu);
       const tr = getTrack(s?.track);
-      const courseEarned = state.courses.reduce((sum, c) => sum + (getCS(stu, c.id).awarded ? getEffectiveCourseCredits(stu, c) : 0), 0);
+      const courseEarned = Number(state.courses.reduce((sum, c) => sum + (getCS(stu, c.id).awarded ? getEffectiveCourseCredits(stu, c) : 0), 0).toFixed(1));
       const adj = Number(s?.creditAdj || 0);
       const earned = Number((courseEarned + adj).toFixed(1));
       const reqCredits = s?.customReqCredits !== null && s?.customReqCredits !== undefined && s?.customReqCredits !== '' ? Number(s.customReqCredits) : tr.reqCredits;
       const completed = state.courses.filter(c => getCS(stu, c.id).awarded).length;
       const hours = getStudentHours(stu);
-      const creditsMet = !tr.allowCredits || earned >= reqCredits;
-      const coursesMet = completed >= tr.minCourses;
-      const hoursMet = hours >= tr.minHours;
-      return { tr, reqCredits, customReq: s?.customReqCredits, adj, creditNote: s?.creditNote || '', earned, completed, hours, creditsMet, coursesMet, hoursMet, eligible: creditsMet && coursesMet && hoursMet };
+      const creditsMet = tr.allowCredits ? earned >= reqCredits : (reqCredits > 0 ? earned >= reqCredits : false);
+      const eligible = creditsMet;
+      return { tr, reqCredits, customReq: s?.customReqCredits, courseEarned, adj, creditNote: s?.creditNote || '', earned, completed, hours, creditsMet, coursesMet: true, hoursMet: true, eligible };
     };
     const fmtClock = (tz) => {
       try { return new Intl.DateTimeFormat(state.lang === 'en' ? 'en-US' : 'zh-TW', { timeZone: tz, hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(new Date()); } catch { return tz; }
@@ -722,6 +722,53 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
     const fmtTz = (iso, tz) => {
       try { return new Intl.DateTimeFormat(state.lang === 'en' ? 'en-US' : state.lang === 'zh-CN' ? 'zh-CN' : 'zh-TW', { timeZone: tz, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso)); } catch { return iso; }
     };
+    const PINNED_TZ = [
+      ['Asia/Taipei', '台灣 · 台北'],
+      ['Asia/Shanghai', '中國 · 上海 / 北京'],
+      ['Asia/Hong_Kong', '香港'],
+      ['Asia/Tokyo', '日本 · 東京'],
+      ['Asia/Singapore', '新加坡 / 馬來西亞'],
+      ['Asia/Dubai', '杜拜'],
+      ['Europe/London', '英國 · 倫敦'],
+      ['Europe/Berlin', '歐洲 · 柏林 / 巴黎'],
+      ['America/New_York', '美國美東 · 紐約'],
+      ['America/Chicago', '美國中部 · 芝加哥'],
+      ['America/Los_Angeles', '美國美西 · 洛杉磯'],
+      ['America/Vancouver', '加拿大 · 溫哥華'],
+      ['America/Toronto', '加拿大 · 多倫多'],
+      ['Australia/Sydney', '澳洲 · 雪梨'],
+      ['Pacific/Auckland', '紐西蘭 · 奧克蘭'],
+      ['UTC', 'UTC 世界協調時間'],
+    ];
+    function getTzOffset(tz) {
+      try {
+        const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(new Date());
+        const name = parts.find(p => p.type === 'timeZoneName')?.value || '';
+        return name.replace('GMT', 'UTC') || 'UTC';
+      } catch { return ''; }
+    }
+    function getTimezoneOptions(currentTz) {
+      const seen = new Set();
+      const list = [];
+      const push = (tz, labelTxt) => {
+        if (!tz || seen.has(tz)) return;
+        seen.add(tz);
+        const off = getTzOffset(tz);
+        list.push({ value: tz, label: `${off ? `(${off}) ` : ''}${labelTxt ? `${labelTxt} · ` : ''}${tz}` });
+      };
+      if (currentTz) {
+        const found = PINNED_TZ.find(([z]) => z === currentTz);
+        push(currentTz, found ? found[1] : '');
+      }
+      PINNED_TZ.forEach(([z, l]) => push(z, l));
+      REGIONS.forEach(r => push(r.tz, r.tw));
+      try {
+        if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
+          Intl.supportedValuesOf('timeZone').forEach(z => push(z, ''));
+        }
+      } catch {}
+      return list;
+    }
     function parseDriveFileId(raw) {
       const s = String(raw || '').trim();
       if (!s) return '';
@@ -737,6 +784,11 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       state.courses.forEach(c => c.lessons.forEach(l => {
         if (Object.prototype.hasOwnProperty.call(savedVideos, l.id)) l.gdriveId = savedVideos[l.id];
       }));
+    } catch {}
+    const STUDENT_TZ_KEY = 'nmbc_ui_preview_student_tz_v1';
+    try {
+      const savedTz = JSON.parse(localStorage.getItem(STUDENT_TZ_KEY) || '{}');
+      state.students.forEach(s => { if (savedTz[s.code]) s.tz = savedTz[s.code]; });
     } catch {}
 
     function showToast(msg, reRender = true) {
@@ -1290,6 +1342,14 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                 <span class="mono" style="font-size:11px;opacity:0.75;">${curAcc?.code || ''}</span>
               </span>
               <span class="badge badge-neutral mono">${reg.flag} ${fmtClock(tz)}</span>
+              ${!isStaff ? `
+                <div style="display:flex;flex-direction:column;gap:4px;margin:2px 0;">
+                  <label style="font-size:11.5px;color:var(--ink-muted);font-weight:600;">🌐 調整時區（目前：${tz}）</label>
+                  <select data-tz-select="1" class="select" style="font-size:12px;padding:6px 8px;min-width:210px;">
+                    ${getTimezoneOptions(tz).map(o => `<option value="${o.value}" ${o.value === tz ? 'selected' : ''}>${o.label}</option>`).join('')}
+                  </select>
+                </div>
+              ` : ''}
               <button id="openPwBtn" class="btn btn-secondary btn-sm" title="修改登入密碼">🔑 改密碼</button>
               <button id="logoutBtn" class="btn btn-secondary btn-sm" title="登出並切換身分">🚪 登出</button>
               <div class="lang-box">
@@ -1516,7 +1576,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       const pending=state.courses.filter(c=>getEnrollment(id,c.id).status==='PENDING').length;
       const credits=grad.tr.allowCredits;
       const value=credits?grad.earned:Number(grad.hours.toFixed(1));
-      const target=credits?grad.reqCredits:grad.tr.minHours;
+      const target=credits?grad.reqCredits:0;
       const resume=recent?label('返回上次單元','返回上次单元','Resume lesson'):label('進入教室','进入教室','Open classroom');
       return `<main class="container learning">
         <h1 class="serif">${label('學習首頁','学习首页','Learning home')}</h1>
@@ -1531,7 +1591,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         <div class="overview">
           <button class="card" data-sview="dashboard">${t('courses')}<strong>${enrolled.length}</strong></button>
           <button class="card" data-sview="hall" data-pending="1">${label('審核中','审核中','Pending')}<strong>${pending}</strong></button>
-          <button class="card" data-sview="transcript">${credits?label('已修學分','已修学分','Credits'):label('時數','时数','Hours')}<strong>${value}${target?' / '+target:''}</strong></button>
+          <button class="card" data-sview="transcript">${credits?label('已修學分','已修学分','Credits'):label('時數','时数','Hours')}<strong style="${credits && grad.creditsMet ? 'color:var(--emerald)' : ''}">${value}${target?' / '+target:''}</strong></button>
         </div>
         <div class="shelf-title"><h2>${t('courses')}</h2><button class="btn btn-ghost" data-sview="hall">${t('hall')} →</button></div>
         <div class="shelf">${enrolled.map(c=>`<button class="card" data-open-course="${c.id}" data-bookmark="${c===recent?lesson.id:''}"><span class="spine">${String(state.courses.indexOf(c)+1).padStart(2,'0')}</span><span><b>${pick(c).replace(/^\d+\.\s*/,'')}</b><small>${available(c)?label('課程進度','课程进度','Progress'):label('教材與作業','教材与作业','Materials')} · ${getCoursePct(id,c)}%</small></span></button>`).join('')}</div>
@@ -1543,9 +1603,10 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       const reg = getRegion(stu.country);
       const grad = getGradEval(stu.code);
       const tr = grad.tr;
+      const isGradMet = Boolean(tr.allowCredits && (grad.eligible || grad.creditsMet));
       const pct = tr.allowCredits && grad.reqCredits > 0
         ? Math.min(100, Math.round((grad.earned / grad.reqCredits) * 100))
-        : tr.minHours > 0 ? Math.min(100, Math.round((grad.hours / tr.minHours) * 100)) : 100;
+        : 0;
 
       const myCourses = state.courses.filter(c => getEnrollment(stu.code, c.id).status === 'ENROLLED');
       const myPending = state.courses.filter(c => getEnrollment(stu.code, c.id).status === 'PENDING');
@@ -1553,33 +1614,59 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       return `
         <div class="container" style="padding-top:24px;padding-bottom:56px;">
           <section class="card card-pad" style="margin-bottom:20px;">
-            <div class="flex-between" style="gap:16px;">
+            <div class="flex-between" style="gap:16px;flex-wrap:wrap;">
               <div>
-                <div class="flex-gap" style="margin-bottom:6px;">
+                <div class="flex-gap" style="margin-bottom:8px;flex-wrap:wrap;align-items:center;">
                   <span class="badge badge-navy">🎓 ${pick(tr)} (${tr.code})</span>
-                  <span class="badge badge-neutral">${reg.flag} ${pick(reg)} (${stu.tz})</span>
-                  <span class="badge ${grad.eligible?'badge-emerald':'badge-gold'}">${grad.eligible ? '✓ 已達畢業／結業資格' : (tr.allowCredits ? '畢業學分累積中' : '旁聽時數累積中')}</span>
+                  <span class="badge badge-neutral">${reg.flag} ${pick(reg)}</span>
+                  <select data-tz-select="1" class="select" aria-label="調整時區" style="width:auto;max-width:260px;font-size:12px;padding:4px 8px;">
+                    ${getTimezoneOptions(stu.tz).map(o => `<option value="${o.value}" ${o.value === stu.tz ? 'selected' : ''}>🌐 ${o.label}</option>`).join('')}
+                  </select>
+                  <span class="badge ${isGradMet?'badge-emerald':'badge-gold'}">${isGradMet ? '✓ 已達畢業學分資格' : (tr.allowCredits ? '畢業學分累積中' : '旁聽修習（不計學分）')}</span>
                 </div>
                 <h1 class="serif" style="font-size:24px;color:var(--navy);">${stu.name} <span class="mono" style="font-size:14px;color:var(--ink-muted);font-weight:500;">${stu.code}</span></h1>
               </div>
               <div style="min-width:260px;">
                 <div class="flex-between" style="font-size:13px;margin-bottom:5px;">
-                  <span>${tr.allowCredits ? '畢業學分進度' : '旁聽時數進度'}</span>
-                  <strong class="mono">${tr.allowCredits ? `${grad.earned} / ${grad.reqCredits} 學分 (${pct}%)` : `${grad.hours}h / ${tr.minHours}h (${pct}%)`}</strong>
+                  <span>${tr.allowCredits ? '畢業學分進度（含抵免調整）' : '旁聽修習時數'}</span>
+                  <strong class="mono" style="${isGradMet ? 'color:var(--emerald);' : ''}">${tr.allowCredits ? `${grad.earned} / ${grad.reqCredits} 學分 (${pct}%)` : `累計 ${grad.hours}h`}</strong>
                 </div>
-                <div class="progress-track" style="height:10px;"><div class="progress-fill ${grad.eligible?'emerald':'gold'}" style="width:${pct}%"></div></div>
+                <div class="progress-track" style="height:10px;"><div class="progress-fill ${isGradMet?'emerald':'gold'}" style="width:${tr.allowCredits ? pct : 100}%"></div></div>
               </div>
             </div>
-            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:13px;" class="flex-gap">
-              <strong style="color:var(--navy);">個人畢業條件：</strong>
-              ${tr.allowCredits ? `<span class="badge mono ${grad.creditsMet?'badge-emerald':'badge-neutral'}">${grad.creditsMet?'✓':'○'} 學分 ${grad.earned}/${grad.reqCredits}${grad.customReq!==null&&grad.customReq!==undefined?' (個別設定)':''}</span>` : `<span class="badge badge-neutral">旁聽不計學位學分</span>`}
-              ${grad.adj !== 0 ? `<span class="badge badge-gold mono">抵免/調整 ${grad.adj>0?'+'+grad.adj:grad.adj} 學分${grad.creditNote?' ('+grad.creditNote+')':''}</span>` : ''}
-              ${tr.minHours > 0 ? `<span class="badge mono ${grad.hoursMet?'badge-emerald':'badge-neutral'}">${grad.hoursMet?'✓':'○'} 最低時數 ${grad.hours}h/${tr.minHours}h</span>` : ''}
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:13px;flex-wrap:wrap;" class="flex-gap">
+              <strong style="color:var(--navy);">個人畢業條件（滿足學分即可）：</strong>
+              ${tr.allowCredits ? `<span class="badge mono ${isGradMet?'badge-emerald':'badge-neutral'}">${isGradMet?'✓':'○'} 學分 ${grad.earned}/${grad.reqCredits}${grad.customReq!==null&&grad.customReq!==undefined?' (個別設定)':''}</span>` : `<span class="badge badge-neutral">旁聽不計學位學分</span>`}
+              ${grad.adj !== 0 ? `<span class="badge ${isGradMet?'badge-emerald':'badge-gold'} mono">含抵免/調整 ${grad.adj>0?'+'+grad.adj:grad.adj} 學分${grad.creditNote?' ('+grad.creditNote+')':''}</span>` : ''}
               <span style="color:var(--ink-secondary);">${tr.note}</span>
             </div>
           </section>
 
           ${state.view === 'transcript' ? `
+            <div class="kpi-grid" style="margin-bottom:20px;">
+              <div class="kpi-card" style="${isGradMet ? 'border-color:var(--emerald);background:rgba(15,118,110,0.06);' : ''}">
+                <div class="kpi-label">已取得學分${grad.adj !== 0 ? '（含抵免調整）' : ''}</div>
+                <div class="kpi-val" style="color:${isGradMet ? 'var(--emerald)' : 'var(--navy)'};">${grad.earned}${isGradMet ? ' ✓' : ''}</div>
+                <div style="font-size:12px;color:${isGradMet ? 'var(--emerald)' : 'var(--ink-muted)'};margin-top:4px;">
+                  ${grad.adj !== 0 ? `課程 ${grad.courseEarned} + 抵免 ${grad.adj > 0 ? '+' + grad.adj : grad.adj}` : (tr.allowCredits ? (isGradMet ? '已滿足畢業學分條件' : `距離畢業尚差 ${Math.max(0, Number((grad.reqCredits - grad.earned).toFixed(1)))} 學分`) : '旁聽不計學分')}
+                </div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">畢業學分門檻（${pick(tr)}）</div>
+                <div class="kpi-val">${tr.allowCredits ? grad.reqCredits : '旁聽'}</div>
+                <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">${tr.allowCredits ? '滿足學分即可畢業' : '記錄修習時數'}</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">已核准修課</div>
+                <div class="kpi-val">${myCourses.length}</div>
+                <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">已核發學分 ${grad.completed} 門</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">累計修業時數</div>
+                <div class="kpi-val">${grad.hours}h</div>
+                <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">目前時區：${stu.tz}</div>
+              </div>
+            </div>
             <div class="card card-pad table-wrap">
               <h2 class="serif" style="font-size:20px;color:var(--navy);margin-bottom:12px;">修業成績單（${pick(tr)}）</h2>
               <table>
@@ -2100,13 +2187,13 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
               <div class="kpi-card"><div class="kpi-label">累計核發學分</div><div class="kpi-val" style="color:var(--emerald);">${totalCredits}</div></div>
             </div>
             <div class="card card-pad">
-              <h3 style="font-size:16px;margin-bottom:12px;">三類學籍人數與畢業學分門檻</h3>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+              <h3 style="font-size:16px;margin-bottom:12px;">四類學籍人數與畢業學分門檻（旁聽／學士／碩士／博士）</h3>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
                 ${state.tracks.map(tr => {
                   const cnt = state.students.filter(s => s.track === tr.code).length;
                   return `<div style="padding:14px;background:var(--bg-inset);border:1px solid var(--border);border-radius:10px;">
                     <div class="flex-between"><span class="badge badge-navy">${tr.tw} (${tr.code})</span><strong class="mono">${cnt} 位</strong></div>
-                    <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:8px;">畢業門檻：<strong>${tr.allowCredits ? tr.reqCredits + ' 學分' : '旁聽不計學分'}</strong> · 最少 ${tr.minCourses} 門 · ${tr.minHours}h</div>
+                    <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:8px;">畢業門檻：<strong>${tr.allowCredits ? tr.reqCredits + ' 學分（滿足即可）' : '旁聽不計學分'}</strong></div>
                   </div>`;
                 }).join('')}
               </div>
@@ -2126,19 +2213,17 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
               </div>
             </section>
             <div class="card card-pad" style="margin-bottom:18px;">
-              <h3 style="font-size:16px;margin-bottom:12px;">🎓 後台控制畢業條件（學士生 / 碩士生 / 旁聽生）</h3>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;">
+              <h3 style="font-size:16px;margin-bottom:12px;">🎓 後台控制畢業學分（旁聽生 / 學士生 / 碩士生 / 博士生・滿足學分即可）</h3>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;">
                 ${state.tracks.map(tr => `
                   <div style="padding:15px;border:1px solid var(--border);border-radius:10px;background:var(--bg-inset);display:flex;flex-direction:column;gap:8px;">
                     <div class="flex-between">
                       <span class="badge badge-navy">${tr.tw} (${tr.code})</span>
-                      <button data-edit-track="${tr.code}" class="btn btn-secondary btn-sm">✏️ 編輯畢業條件</button>
+                      <button data-edit-track="${tr.code}" class="btn btn-secondary btn-sm">✏️ 調整學分</button>
                     </div>
                     <div class="flex-gap" style="font-size:12px;">
-                      <span class="badge badge-gold mono">畢業學分：${tr.reqCredits}</span>
-                      <span class="badge badge-neutral mono">最少門數：${tr.minCourses}</span>
-                      <span class="badge badge-neutral mono">最低時數：${tr.minHours}h</span>
-                      <span class="badge ${tr.allowCredits?'badge-emerald':'badge-neutral'}">${tr.allowCredits?'核發正式學分':'旁聽不計學分'}</span>
+                      <span class="badge badge-gold mono">${tr.allowCredits ? `畢業學分：${tr.reqCredits} 學分（滿足即可）` : '旁聽不計學分'}</span>
+                      <span class="badge ${tr.allowCredits?'badge-emerald':'badge-neutral'}">${tr.allowCredits?'核發正式學分':'旁聽修習'}</span>
                     </div>
                     <div style="font-size:12.5px;color:var(--ink-secondary);">${tr.note}</div>
                   </div>
@@ -2169,7 +2254,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                       <td><select data-prom="${s.code}" class="select" style="width:auto;padding:4px 8px;">${state.tracks.map(tr => `<option value="${tr.code}" ${tr.code===s.track?'selected':''}>${tr.tw}</option>`).join('')}</select></td>
                       <td class="mono">${enCnt} 門</td>
                       <td>
-                        ${g.tr.allowCredits ? `<span class="badge mono ${g.eligible?'badge-emerald':'badge-gold'}">${g.earned} / ${g.reqCredits} 學分${g.customReq!==null&&g.customReq!==undefined?' (個別)':''}</span>` : `<span class="badge badge-neutral">旁聽 (${g.hours}h/${g.tr.minHours}h)</span>`}
+                        ${g.tr.allowCredits ? `<span class="badge mono ${g.eligible?'badge-emerald':'badge-gold'}">${g.earned} / ${g.reqCredits} 學分${g.customReq!==null&&g.customReq!==undefined?' (個別)':''}${g.eligible?' ✓':''}</span>` : `<span class="badge badge-neutral">旁聽不計學分（累計 ${g.hours}h）</span>`}
                         ${g.adj !== 0 ? `<div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:2px;">抵免 ${g.adj>0?'+'+g.adj:g.adj}</div>` : ''}
                       </td>
                       <td><button data-open-roster="${s.code}" class="btn btn-primary btn-sm">📋 選課與學分</button></td>
@@ -2467,11 +2552,9 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                 <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
               </div>
               <div class="form-grid">
-                <div class="form-field"><label class="form-label">畢業所需學分數</label><input id="trCredits" type="number" step="0.5" class="input mono" value="${tr.reqCredits}" /></div>
-                <div class="form-field"><label class="form-label">最少完成課程門數</label><input id="trCourses" type="number" class="input mono" value="${tr.minCourses}" /></div>
-                <div class="form-field"><label class="form-label">最低累計學習時數 (小時)</label><input id="trHours" type="number" step="0.5" class="input mono" value="${tr.minHours}" /></div>
-                <div class="form-field" style="justify-content:center;gap:8px;">
-                  <label class="flex-gap" style="font-size:13px;cursor:pointer;"><input id="trAllowCr" type="checkbox" ${tr.allowCredits?'checked':''} /> 修課核發正式學分</label>
+                <div class="form-field full"><label class="form-label">畢業所需學分數（滿足此學分數即可畢業，可隨時調整）</label><input id="trCredits" type="number" step="0.5" min="0" class="input mono" value="${tr.reqCredits}" /></div>
+                <div class="form-field full" style="justify-content:center;gap:8px;">
+                  <label class="flex-gap" style="font-size:13px;cursor:pointer;"><input id="trAllowCr" type="checkbox" ${tr.allowCredits?'checked':''} /> 修課核發正式學分（旁聽生可關閉）</label>
                   <label class="flex-gap" style="font-size:13px;cursor:pointer;"><input id="trReqAs" type="checkbox" ${tr.requireAssign?'checked':''} /> 規定須通過作業批改</label>
                 </div>
                 <div class="form-field full"><label class="form-label">畢業／結業條件補充說明</label><textarea id="trNote" class="textarea">${tr.note}</textarea></div>
@@ -3174,13 +3257,25 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         saveLearning(); Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'ALL',videoOnly:false}); state.loggedIn = false; state.currentUserCode = ''; state.loginError = '';
         state.portalMode = wasStaff ? 'staff' : 'student';
         state.loginTab = wasStaff ? 'admin' : 'student';
-        state.loginInputId = wasStaff ? 'admin@nmbc-lms.edu' : 'STD-2026-001';
+        state.loginInputId = wasStaff ? 'micpu' : 'STD-2026-001';
         state.intendedRoute = '/myclass';
         state.intendedStaffRoute = '';
         try { sessionStorage.removeItem('nmbc_ui_preview_active_session_v1'); } catch {}
         navigateState({ replace: true });
         render();
       });
+      document.querySelectorAll('[data-tz-select]').forEach(sel => sel.addEventListener('change', (e) => {
+        const nextTz = e.target.value;
+        const stu = state.students.find(s => s.code === state.actor);
+        if (!stu || !nextTz) return;
+        stu.tz = nextTz;
+        try {
+          const savedTz = JSON.parse(localStorage.getItem(STUDENT_TZ_KEY) || '{}');
+          savedTz[stu.code] = nextTz;
+          localStorage.setItem(STUDENT_TZ_KEY, JSON.stringify(savedTz));
+        } catch {}
+        showToast(`🌐 時區已切換為 ${nextTz}（${fmtClock(nextTz)}）`);
+      }));
       document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; render(); }));
       document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => { state.driveTimerOn = false; state.videoPlaying = false; if(b.dataset.pending) Object.assign(state,{hallTrack:'ALL',hallSearch:'',hallStatus:'PENDING',videoOnly:false});
         state.view = b.dataset.sview; navigateState(); render(); window.scrollTo(0,0); }));
@@ -3245,14 +3340,14 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         const target = state.tracks.find(x => x.code === state.editTrackModal.code);
         if (target) {
           target.reqCredits = Math.max(0, Number(document.getElementById('trCredits').value) || 0);
-          target.minCourses = Math.max(0, Number(document.getElementById('trCourses').value) || 0);
-          target.minHours = Math.max(0, Number(document.getElementById('trHours').value) || 0);
+          target.minCourses = 0;
+          target.minHours = 0;
           target.allowCredits = document.getElementById('trAllowCr').checked;
           target.requireAssign = document.getElementById('trReqAs').checked;
           target.note = document.getElementById('trNote').value.trim();
         }
         state.editTrackModal = null;
-        showToast(`✅ 已更新「${target.tw}」的畢業條件！學生端首頁與成績單已同步更新。`);
+        showToast(`✅ 已更新「${target.tw}」的畢業學分條件！學生端首頁與成績單已同步更新。`);
       });
 
       // Admin course access control edit

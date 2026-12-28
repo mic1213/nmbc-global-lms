@@ -361,6 +361,7 @@ function AppShell() {
           viewMode={view === 'transcript' ? 'transcript' : 'dashboard'}
           onOpenCourse={handleOpenCourse}
           onOpenHall={() => handleNavigateView('hall')}
+          onUserUpdate={(u) => setUser((prev) => ({ ...prev, ...u }))}
         />
       )}
     </div>
