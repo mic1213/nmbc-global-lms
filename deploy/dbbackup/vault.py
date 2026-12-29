@@ -18,7 +18,7 @@ def require(condition, message):
         raise RuntimeError(message)
 
 def password(key,kind):
-    require(len(key)==32 and kind in ('host','video'), 'invalid key or repository')
+    require(len(key)==32 and kind in ('host','video','files'), 'invalid key or repository')
     return hmac.new(key,b'NMBC/restic/v1/'+kind.encode(),'sha256').hexdigest()
 
 def capture(*cmd,timeout=60):
@@ -55,6 +55,8 @@ def log(*args):
 class Vault:
     def __init__(self,kind):
         self.kind=kind
+    def connect(self):
+        kind=self.kind
         self.env=dict(os.environ,**drive(),GOMAXPROCS='2',GOMEMLIMIT='650MiB',
                       RESTIC_PASSWORD=password((CONFIG/'key').read_bytes(),kind),
                       RESTIC_CACHE_DIR='/var/cache/nmbc-vault',
@@ -103,7 +105,7 @@ class Vault:
         log('RESTORE VERIFIED',self.kind,snap[:10],report)
 
 @contextmanager
-def locked(kind):
+def locked(kind,defer=False):
     os.umask(0o077)
     require(socket.gethostname()=='nmbc-lms' and os.geteuid()==0,'wrong host')
     require(capture('docker','volume','inspect','nmbc-global-lms_lms_data','--format','{{.Mountpoint}}')==str(DATA),'unexpected volume')
@@ -112,7 +114,9 @@ def locked(kind):
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         free(1*GIB)
         v=Vault(kind)
-        v.init()
+        if not defer:
+            v.connect()
+            v.init()
         yield v
 
 def digest(path):
@@ -163,7 +167,7 @@ if __name__=='__main__':
     if sys.argv[1:2]==['video']:
         video()
     elif sys.argv[1:2]==['status']:
-        for kind in ('video','host'):
+        for kind in ('video','host','files'):
             f=STATE/(kind+'.ok')
             print(kind,f.read_text() if f.exists() else 'not verified yet')
     else:
