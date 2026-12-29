@@ -677,6 +677,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
 
     const t = (k) => I18N[state.lang]?.[k] || I18N['zh-TW'][k] || k;
     const pick = (o) => state.lang === 'en' ? o.en : state.lang === 'zh-CN' ? o.cn : o.tw;
+    const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     const getRegion = (c) => REGIONS.find(r => r.code === c) || REGIONS[0];
     const getTrack = (code) => state.tracks.find(x => x.code === code) || state.tracks[0];
     const getEnrollment = (stu, cid) => state.enrollments.find(e => e.stu === stu && e.courseId === cid) || { status: 'NOT_ENROLLED', reason: '', note: '', customCredits: null, studyMode: 'online' };
@@ -3070,7 +3071,6 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       if (state.editCourseModal) {
         const c = state.courses.find(x => x.id === state.editCourseModal);
         if (c) {
-          const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;');
           const categories = Array.from(new Set(['聖經研究', '聖靈與恩賜', '門徒建造', '國度治理', '神學研究', '實踐神學', '牧會宣教', '實習實踐', ...state.courses.map(x => x.category).filter(Boolean)]));
           html += `
             <div class="modal-backdrop" id="modalBg">
