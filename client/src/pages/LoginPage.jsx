@@ -89,7 +89,7 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
         method: 'POST',
         body: { identifier, password, portalRole: effectiveRole },
       });
-      setStoredToken(data.token);
+      setStoredToken(data.token, isStaff ? 'staff' : 'student');
       if (data.user?.preferred_lang) {
         setLang(data.user.preferred_lang);
       }

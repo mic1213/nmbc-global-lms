@@ -1,12 +1,65 @@
-const TOKEN_KEY = 'meridian_lms_token';
+const LEGACY_TOKEN_KEY = 'meridian_lms_token';
+const STUDENT_TOKEN_KEY = 'meridian_lms_student_token';
+const STAFF_TOKEN_KEY = 'meridian_lms_staff_token';
 
-export function getStoredToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+export function getPortalScope(explicitPortal) {
+  if (explicitPortal === 'staff' || explicitPortal === 'student') return explicitPortal;
+  const p = typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
+  return p === '/staff-cms' || p.startsWith('/staff-cms/') ? 'staff' : 'student';
 }
 
-export function setStoredToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+function keyForPortal(portal) {
+  return getPortalScope(portal) === 'staff' ? STAFF_TOKEN_KEY : STUDENT_TOKEN_KEY;
+}
+
+function decodeJwtRole(token) {
+  try {
+    const parts = String(token || '').split('.');
+    if (parts.length < 2) return '';
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '='));
+    return JSON.parse(json)?.role || '';
+  } catch {
+    return '';
+  }
+}
+
+export function getStoredToken(portal) {
+  const scope = getPortalScope(portal);
+  const key = keyForPortal(scope);
+  const existing = localStorage.getItem(key);
+  if (existing) return existing;
+
+  // One-time seamless migration from legacy shared key without cross-portal leakage
+  const legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
+  if (legacy) {
+    const role = decodeJwtRole(legacy);
+    const isLegacyStaff = role === 'admin' || role === 'teacher';
+    if ((scope === 'staff' && isLegacyStaff) || (scope === 'student' && role === 'student')) {
+      localStorage.setItem(key, legacy);
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+      return legacy;
+    }
+  }
+  return '';
+}
+
+export function setStoredToken(token, portal) {
+  const scope = getPortalScope(portal);
+  const key = keyForPortal(scope);
+  if (token) {
+    localStorage.setItem(key, token);
+  } else {
+    localStorage.removeItem(key);
+    const legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
+    if (legacy) {
+      const role = decodeJwtRole(legacy);
+      const isLegacyStaff = role === 'admin' || role === 'teacher';
+      if ((scope === 'staff' && isLegacyStaff) || (scope === 'student' && role === 'student')) {
+        localStorage.removeItem(LEGACY_TOKEN_KEY);
+      }
+    }
+  }
 }
 
 export async function apiFetch(path, options = {}) {

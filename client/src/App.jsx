@@ -184,23 +184,43 @@ function AppShell() {
     return () => window.removeEventListener('lms:session-replaced', onSessionReplaced);
   }, []);
 
+  const currentPortal = isStaffPath(pathname) ? 'staff' : 'student';
+
   useEffect(() => {
-    const token = getStoredToken();
+    let cancelled = false;
+    const token = getStoredToken(currentPortal);
     if (!token) {
+      setUser(null);
       setBooting(false);
       return;
     }
+    setBooting(true);
     apiFetch('/api/auth/me')
       .then((res) => {
-        setUser(res.user);
-        if (res.user?.preferred_lang) setLang(res.user.preferred_lang);
-        syncViewFromPath(window.location.pathname || '/', res.user);
+        if (cancelled) return;
+        const u = res.user;
+        const isStaffUser = u?.role === 'admin' || u?.role === 'teacher';
+        if ((currentPortal === 'staff' && !isStaffUser) || (currentPortal === 'student' && isStaffUser)) {
+          setStoredToken('', currentPortal);
+          setUser(null);
+          return;
+        }
+        setUser(u);
+        if (u?.preferred_lang) setLang(u.preferred_lang);
+        syncViewFromPath(window.location.pathname || '/', u);
       })
       .catch(() => {
-        setStoredToken('');
+        if (cancelled) return;
+        setStoredToken('', currentPortal);
+        setUser(null);
       })
-      .finally(() => setBooting(false));
-  }, []);
+      .finally(() => {
+        if (!cancelled) setBooting(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPortal]);
 
   // Keep view & page title synchronized with pathname
   useEffect(() => {
@@ -262,7 +282,7 @@ function AppShell() {
 
   const handleLogout = () => {
     const wasStaff = user?.role === 'admin' || user?.role === 'teacher';
-    setStoredToken('');
+    setStoredToken('', wasStaff ? 'staff' : 'student');
     setUser(null);
     setSelectedCourseId(null);
     setView('home');
