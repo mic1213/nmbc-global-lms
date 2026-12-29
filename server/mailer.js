@@ -299,8 +299,7 @@ function wrapEmailLayout({ title, badgeText, badgeBg = '#10223b', badgeColor = '
           </tr>
           <tr>
             <td style="padding:16px 26px;background:#f9fafb;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.6;color:#6b7280;">
-              本信件由 NMBC 職場聖經學院線上學習平台自動寄出。<br/>
-              若有任何課程或修業疑問，請直接回覆本信至 <a href="mailto:${escapeHtml(fromEmail)}" style="color:#10223b;">${escapeHtml(fromEmail)}</a>，或登入平台：<a href="${escapeHtml(siteUrl)}" style="color:#10223b;">${escapeHtml(siteUrl)}</a>
+              本信件由 NMBC 職場聖經學院線上學習平台自動寄出&nbsp;&nbsp;請勿直接回覆
             </td>
           </tr>
         </table>
@@ -379,6 +378,8 @@ export function notifyCourseOpened(studentIds, courseId) {
       '',
       `祝福您學習蒙恩！`,
       `NMBC 職場聖經學院 教務處`,
+      '',
+      `本信件由 NMBC 職場聖經學院線上學習平台自動寄出  請勿直接回覆`,
     ].join('\n');
 
     const bodyHtml = `
@@ -447,8 +448,10 @@ export function notifyAssignmentGraded({ userId, courseId, status, feedback = ''
     `前往查看詳細回饋與修業進度：${courseUrl}`,
     '',
     `NMBC 職場聖經學院 教務處`,
+    '',
+    `本信件由 NMBC 職場聖經學院線上學習平台自動寄出  請勿直接回覆`,
   ]
-    .filter(Boolean)
+    .filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''))
     .join('\n');
 
   const bodyHtml = `
@@ -498,7 +501,7 @@ export async function sendTestEmail(toEmail) {
   const cfg = getRawEmailSettings();
   const subject = '【NMBC 職場聖經學院】Google Workspace 官方通知信測試成功';
   const nowStr = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
-  const text = `恭喜！NMBC 職場聖經學院 LMS 系統已成功透過 Google Workspace（${cfg.mode === 'gmail_api' ? 'Gmail API' : 'SMTP'}）寄出官方通知信。\n\n寄件人：${cfg.fromName} <${cfg.fromEmail}>\n測試時間（台北）：${nowStr}\n網站連結：${cfg.siteUrl}`;
+  const text = `恭喜！NMBC 職場聖經學院 LMS 系統已成功透過 Google Workspace（${cfg.mode === 'gmail_api' ? 'Gmail API' : 'SMTP'}）寄出官方通知信。\n\n寄件人：${cfg.fromName} <${cfg.fromEmail}>\n測試時間（台北）：${nowStr}\n網站連結：${cfg.siteUrl}\n\n本信件由 NMBC 職場聖經學院線上學習平台自動寄出  請勿直接回覆`;
   const bodyHtml = `
     <p style="margin:0 0 12px;">恭喜！您的 NMBC 職場聖經學院 LMS 系統已成功連線 <strong>Google Workspace</strong> 並寄出官方通知信。</p>
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;font-size:13.5px;color:#334155;">
