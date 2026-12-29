@@ -19,7 +19,7 @@ def main():
             require(not (root/'etc/nmbc-backup/key').exists(),'unexpected key')
             require(not (root/'var/lib/nmbc-material/images.tar').exists(),'scope exceeded')
             drill(root)
-        (STATE/'boot.ok').write_text(json.dumps(dict(snapshot=snap,boot=True,
+        (STATE/'boot.ok').write_text(json.dumps(dict(snapshot=snap,boot=True,mode="kernel-ext4-systemd",
             utc=datetime.datetime.now(datetime.timezone.utc).isoformat())))
         log('BOOT VERIFIED',snap[:10])
 if __name__=='__main__':

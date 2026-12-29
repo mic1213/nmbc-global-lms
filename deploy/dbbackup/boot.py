@@ -8,6 +8,13 @@ def drill(root):
     kernel=sorted((root/'boot').glob('vmlinuz-*'))[-1]
     initrd=kernel.with_name(kernel.name.replace('vmlinuz-', 'initrd.img-'))
     require(kernel.is_file() and initrd.is_file(),'restored kernel or initrd missing')
+    # The production initramfs was built for the provider's storage. Check its
+    # archive separately. Only direct-boot if this kernel has all necessary drivers.
+    config=kernel.with_name(kernel.name.replace('vmlinuz-', 'config-')).read_text().splitlines()
+    require(all('CONFIG_'+x+'=y' in config for x in ['VIRTIO_BLK','VIRTIO_PCI','EXT4_FS']),'direct-boot driver missing')
+    listing=subprocess.check_output(['lsinitramfs',initrd],timeout=60,stderr=subprocess.DEVNULL).splitlines()
+    require(any(x in listing for x in [b'init', b'./init']) and any(b'systemd' in x for x in listing),'incomplete initramfs')
+    log('Recovered kernel drivers and initramfs archive checked')
     for name in ('dev','sys','proc','run','tmp','var/tmp','var/log','var/cache','var/lib','home','root','mnt','media','srv'):
         (root/name).mkdir(exist_ok=True)
     require(root.is_relative_to(STATE) and root!=STATE,'isolated directory required')
@@ -18,8 +25,8 @@ Description=NMBC recovery test
 DefaultDependencies=no
 [Service]
 Type=oneshot
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=null
+StandardError=null
 ExecStart=/bin/sh /nmbc-boot-test
 ExecStartPost=/usr/bin/systemctl --force --force poweroff
 """)
@@ -43,17 +50,17 @@ echo NMBC_GUEST_BOOT_PASSED >/dev/console
             f.truncate(used+2*GIB)
         subprocess.run(['mkfs.ext4','-q','-F','-d',root,t/'root.raw'],check=True,timeout=240)
         shutil.copy(kernel,t/'linux')
-        shutil.copy(initrd,t/'ramdisk')
         # Unprivileged TCG. Only this private temporary directory can be used as cwd.
         uid=pwd.getpwnam('nobody')
-        for f in (t/'linux',t/'ramdisk',t/'root.raw',t):
+        for f in (t/'linux',t/'root.raw',t):
             os.chown(f,uid.pw_uid,uid.pw_gid)
         args=['qemu-system-x86_64','-machine','pc,accel=tcg','-cpu','max','-smp','1','-m','768',
               '-display','none','-monitor','none','-serial','stdio','-nic','none','-no-reboot',
               '-sandbox','on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny',
-              '-drive','if=virtio,file=root.raw,format=raw','-kernel','linux','-initrd','ramdisk',
-              '-append','root=/dev/vda rootfstype=ext4 rw console=ttyS0 panic=2 noresume systemd.log_target=console systemd.show_status=yes cloud-init=disabled systemd.unit=nmbc-boot-test.service']
-        log('Starting offline kernel/initramfs/systemd boot drill')
+              '-drive','if=virtio,file=root.raw,format=raw','-kernel','linux',
+              '-object','rng-random,id=random0,filename=/dev/urandom','-device','virtio-rng-pci,rng=random0',
+              '-append','root=/dev/vda rootfstype=ext4 rootwait rw init=/usr/lib/systemd/systemd fstab=no console=ttyS0 panic=2 noresume systemd.log_target=console systemd.show_status=yes cloud-init=disabled systemd.unit=nmbc-boot-test.service']
+        log('Starting offline direct kernel/ext4/systemd boot drill')
         try:
             res=subprocess.run(args,cwd=t,user=uid.pw_uid,group=uid.pw_gid,extra_groups=[],
                 env={'PATH':'/usr/bin:/bin','HOME':'.'},stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
@@ -73,4 +80,4 @@ echo NMBC_GUEST_BOOT_PASSED >/dev/console
             for line in lines[-6:]:
                 log('guest',re.sub('[^ -~]','',line))
             raise RuntimeError('offline guest did not report success')
-        log('GUEST BOOT OK: restored kernel, initrd, ext4, systemd, system files')
+        log('GUEST BOOT OK: restored kernel, ext4, systemd, system files')
