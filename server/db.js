@@ -655,6 +655,20 @@ function runSafeMigrations() {
   if (!courseCols.includes('category')) {
     db.exec("ALTER TABLE courses ADD COLUMN category TEXT NOT NULL DEFAULT '聖經研究'");
   }
+
+  const subCols = db.prepare('PRAGMA table_info(assignment_submissions)').all().map((c) => c.name);
+  if (!subCols.includes('gdrive_file_id')) {
+    db.exec("ALTER TABLE assignment_submissions ADD COLUMN gdrive_file_id TEXT NOT NULL DEFAULT ''");
+  }
+  if (!subCols.includes('gdrive_web_url')) {
+    db.exec("ALTER TABLE assignment_submissions ADD COLUMN gdrive_web_url TEXT NOT NULL DEFAULT ''");
+  }
+  if (!subCols.includes('gdrive_sync_status')) {
+    db.exec("ALTER TABLE assignment_submissions ADD COLUMN gdrive_sync_status TEXT NOT NULL DEFAULT ''");
+  }
+  if (!subCols.includes('gdrive_sync_error')) {
+    db.exec("ALTER TABLE assignment_submissions ADD COLUMN gdrive_sync_error TEXT NOT NULL DEFAULT ''");
+  }
 }
 
 /**

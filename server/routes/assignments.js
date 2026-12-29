@@ -4,9 +4,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { db } from '../db.js';
-import { requireTeacherOrAdmin, requireAuth } from '../auth.js';
+import { requireAdmin, requireTeacherOrAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit } from '../creditEngine.js';
 import { notifyAssignmentGraded } from '../mailer.js';
+import {
+  getAssignmentsDriveFolderId,
+  trashDriveFile,
+  uploadAssignmentToDrive,
+} from '../gdrive.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
@@ -28,6 +33,56 @@ const upload = multer({
 });
 
 const router = express.Router();
+
+async function syncSubmissionToDrive(submissionId) {
+  const folderId = getAssignmentsDriveFolderId();
+  if (!folderId) return { skipped: true, reason: '未設定 Google Drive 作業資料夾' };
+
+  const row = db
+    .prepare(`
+      SELECT s.*, c.code AS course_code, c.title_zh_tw AS course_title_zh_tw,
+             u.student_code, u.full_name AS student_name
+      FROM assignment_submissions s
+      JOIN courses c ON s.course_id = c.id
+      JOIN users u ON s.user_id = u.id
+      WHERE s.id = ?
+    `)
+    .get(Number(submissionId));
+  if (!row) return { skipped: true, reason: '找不到作業紀錄' };
+
+  const fileFullPath = row.file_path ? path.join(UPLOAD_DIR, path.basename(row.file_path)) : '';
+  try {
+    const result = await uploadAssignmentToDrive({
+      folderId,
+      courseCode: row.course_code,
+      courseTitle: row.course_title_zh_tw,
+      studentCode: row.student_code,
+      studentName: row.student_name,
+      version: row.version || 1,
+      contentText: row.content_text || '',
+      fileFullPath,
+      originalFileName: row.file_name || '',
+    });
+    if (result?.ok && result.fileId) {
+      db.prepare(`
+        UPDATE assignment_submissions
+        SET gdrive_file_id = ?, gdrive_web_url = ?, gdrive_sync_status = 'UPLOADED', gdrive_sync_error = ''
+        WHERE id = ?
+      `).run(result.fileId, result.webViewLink || '', row.id);
+      return result;
+    }
+    return result;
+  } catch (err) {
+    const msg = err?.message || String(err);
+    db.prepare(`
+      UPDATE assignment_submissions
+      SET gdrive_sync_status = 'FAILED', gdrive_sync_error = ?
+      WHERE id = ?
+    `).run(msg.slice(0, 400), row.id);
+    console.error(`[Assignments] Google Drive upload failed for submission #${row.id}:`, msg);
+    return { ok: false, error: msg };
+  }
+}
 
 // POST /api/assignments/course/:courseId/submit — student submits text + optional file attachment
 router.post('/course/:courseId/submit', requireAuth, upload.single('attachment'), (req, res) => {
@@ -74,6 +129,11 @@ router.post('/course/:courseId/submit', requireAuth, upload.single('attachment')
 
   const submission = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(info.lastInsertRowid);
   const courseProgress = evaluateCourseCredit(req.user.id, courseId);
+
+  // Asynchronously mirror student submission to configured Google Shared Drive folder
+  if (getAssignmentsDriveFolderId()) {
+    syncSubmissionToDrive(submission.id).catch(() => {});
+  }
 
   res.status(201).json({ submission, courseProgress });
 });
@@ -212,6 +272,72 @@ router.post('/:id/grade', requireAuth, requireTeacherOrAdmin, (req, res) => {
     submission: updated,
     creditResult,
   });
+});
+
+// POST /api/assignments/:id/sync-drive — admin manually uploads/retries syncing a submission to Google Shared Drive
+router.post('/:id/sync-drive', requireAuth, requireAdmin, async (req, res) => {
+  const subId = Number(req.params.id);
+  const sub = db.prepare('SELECT id FROM assignment_submissions WHERE id = ?').get(subId);
+  if (!sub) return res.status(404).json({ error: 'Submission not found' });
+
+  const result = await syncSubmissionToDrive(subId);
+  const updated = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(subId);
+  if (!result?.ok) {
+    return res.status(400).json({
+      ok: false,
+      error: result?.error || result?.reason || '上傳 Google 雲端失敗',
+      submission: updated,
+    });
+  }
+  res.json({ ok: true, submission: updated, drive: result });
+});
+
+// DELETE /api/assignments/:id — admin permanently deletes an assignment submission & cleans up files/credits
+router.delete('/:id', requireAuth, requireAdmin, async (req, res) => {
+  const subId = Number(req.params.id);
+  const sub = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(subId);
+  if (!sub) return res.status(404).json({ error: 'Submission not found' });
+
+  db.prepare('DELETE FROM assignment_submissions WHERE id = ?').run(subId);
+
+  // Clean up local disk attachment if present
+  if (sub.file_path) {
+    try {
+      const fullPath = path.join(UPLOAD_DIR, path.basename(sub.file_path));
+      if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+    } catch {
+      // ignore fs cleanup error
+    }
+  }
+
+  // Best-effort trash mirrored cloud copy in Google Drive if present
+  if (sub.gdrive_file_id) {
+    trashDriveFile(sub.gdrive_file_id).catch(() => {});
+  }
+
+  // If this deleted submission was APPROVED and no other APPROVED submission remains, revert AWARDED course credit when assignment is required
+  if (sub.status === 'APPROVED') {
+    const remainingApproved = db
+      .prepare("SELECT id FROM assignment_submissions WHERE course_id = ? AND user_id = ? AND status = 'APPROVED' LIMIT 1")
+      .get(sub.course_id, sub.user_id);
+    if (!remainingApproved) {
+      const course = db.prepare('SELECT assignment_required FROM courses WHERE id = ?').get(sub.course_id);
+      const stuLevel = db
+        .prepare('SELECT al.require_assignment_pass FROM users u LEFT JOIN academic_levels al ON u.academic_level_id = al.id WHERE u.id = ?')
+        .get(sub.user_id);
+      const reqAssign = Boolean(course?.assignment_required) && (stuLevel ? Boolean(stuLevel.require_assignment_pass) : true);
+      if (reqAssign) {
+        db.prepare(`
+          UPDATE course_credits
+          SET status = 'IN_PROGRESS', credits_earned = 0, awarded_at = '', updated_at = datetime('now')
+          WHERE user_id = ? AND course_id = ? AND status = 'AWARDED'
+        `).run(sub.user_id, sub.course_id);
+      }
+    }
+  }
+
+  const creditResult = evaluateCourseCredit(sub.user_id, sub.course_id);
+  res.json({ ok: true, deletedId: subId, creditResult });
 });
 
 export default router;

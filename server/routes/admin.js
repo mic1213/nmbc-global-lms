@@ -2,7 +2,11 @@ import express from 'express';
 import { db } from '../db.js';
 import { getLoginSettings, hashPassword, requireAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit, evaluateGraduationStatus } from '../creditEngine.js';
-import { getDriveStatus } from '../gdrive.js';
+import {
+  getDriveStatus,
+  saveAssignmentsDriveFolderId,
+  testDriveAssignmentsFolder,
+} from '../gdrive.js';
 import {
   getPublicEmailSettings,
   getRecentEmailLogs,
@@ -826,6 +830,31 @@ router.post('/settings/gdrive', async (req, res) => {
     res.json({ ok: true, status });
   } catch (err) {
     res.status(400).json({ error: `Invalid JSON: ${err.message}` });
+  }
+});
+
+// POST /api/admin/settings/gdrive-assignments-folder — save & verify Google Shared Drive folder for student assignments
+router.post('/settings/gdrive-assignments-folder', async (req, res) => {
+  const { folderUrlOrId = '' } = req.body || {};
+  try {
+    const folderId = saveAssignmentsDriveFolderId(folderUrlOrId);
+    const status = await getDriveStatus();
+    if (!folderId) {
+      return res.json({ ok: true, folderId: '', testResult: null, status });
+    }
+    try {
+      const testResult = await testDriveAssignmentsFolder(folderId);
+      return res.json({ ok: true, folderId, testResult, status });
+    } catch (testErr) {
+      return res.json({
+        ok: true,
+        folderId,
+        testResult: { canWrite: false, error: testErr.message },
+        status,
+      });
+    }
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

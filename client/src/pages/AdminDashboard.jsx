@@ -65,6 +65,12 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [lessonModal, setLessonModal] = useState(null);
   const [courseDetailMap, setCourseDetailMap] = useState({});
   const [gradingTarget, setGradingTarget] = useState(null);
+  const [deleteSubModal, setDeleteSubModal] = useState(null); // warning confirmation modal for deleting submission
+  const [deletingSub, setDeletingSub] = useState(false);
+  const [syncingSubId, setSyncingSubId] = useState(null);
+  const [assignFolderInput, setAssignFolderInput] = useState('');
+  const [savingAssignFolder, setSavingAssignFolder] = useState(false);
+  const [assignFolderTest, setAssignFolderTest] = useState(null);
   const [transcodingId, setTranscodingId] = useState(null);
   const [materialsModal, setMaterialsModal] = useState(null); // { course, materials }
   const [editCourseModal, setEditCourseModal] = useState(null);
@@ -767,6 +773,12 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     }
   };
 
+  useEffect(() => {
+    if (overview?.driveStatus?.assignmentsFolderId && !assignFolderInput) {
+      setAssignFolderInput(overview.driveStatus.assignmentsFolderId);
+    }
+  }, [overview?.driveStatus?.assignmentsFolderId]);
+
   const handleSaveDriveSa = async (e) => {
     e.preventDefault();
     try {
@@ -779,6 +791,62 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
       showToast('Google Drive API Service Account 設定已更新！');
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleSaveAssignmentsFolder = async (e) => {
+    e.preventDefault();
+    setSavingAssignFolder(true);
+    setAssignFolderTest(null);
+    try {
+      const res = await apiFetch('/api/admin/settings/gdrive-assignments-folder', {
+        method: 'POST',
+        body: { folderUrlOrId: assignFolderInput },
+      });
+      setAssignFolderInput(res.folderId || '');
+      setAssignFolderTest(res.testResult || null);
+      await refreshAll();
+      if (!res.folderId) {
+        showToast('已停用作業自動上傳至 Google 雲端硬碟。');
+      } else if (res.testResult?.canWrite) {
+        showToast(`✅ 已綁定作業雲端資料夾「${res.testResult.name}」，上傳權限驗證通過！`);
+      } else {
+        showToast('⚠️ 已儲存資料夾 ID，但服務帳號尚未取得寫入權限（請查看下方提示）。');
+      }
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSavingAssignFolder(false);
+    }
+  };
+
+  const handleConfirmDeleteSubmission = async () => {
+    if (!deleteSubModal) return;
+    setDeletingSub(true);
+    try {
+      await apiFetch(`/api/assignments/${deleteSubModal.id}`, { method: 'DELETE' });
+      const label = `${deleteSubModal.student_name} (${deleteSubModal.course_code})`;
+      setDeleteSubModal(null);
+      await refreshAll();
+      showToast(`🗑️ 已永久刪除作業紀錄：${label}，並重新檢核該生學分狀態。`);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setDeletingSub(false);
+    }
+  };
+
+  const handleSyncSubToDrive = async (subId) => {
+    setSyncingSubId(subId);
+    try {
+      await apiFetch(`/api/assignments/${subId}/sync-drive`, { method: 'POST' });
+      await refreshSubmissions(statusFilter);
+      showToast('☁️ 作業已成功上傳至 Google 共用雲端硬碟！');
+    } catch (err) {
+      alert(err.message);
+      await refreshSubmissions(statusFilter);
+    } finally {
+      setSyncingSubId(null);
     }
   };
 
@@ -1892,7 +1960,48 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                         {sub.student_watch_percent}% / {sub.required_watch_percent}%
                       </span>
                     </td>
-                    <td style={{ maxWidth: 260, fontSize: 13 }}>{sub.content_text || '（附件）'}</td>
+                    <td style={{ maxWidth: 260, fontSize: 13 }}>
+                      <div>{sub.content_text || '（附件繳交）'}</div>
+                      <div className="flex-gap" style={{ marginTop: 4, flexWrap: 'wrap' }}>
+                        {sub.file_name && (
+                          <a
+                            href={withAuthQuery(`/api/assignments/${sub.id}/download`)}
+                            className="badge badge-neutral"
+                            style={{ textDecoration: 'none', fontSize: 11.5 }}
+                            title="下載學生附件"
+                          >
+                            📎 {sub.file_name}
+                          </a>
+                        )}
+                        {sub.gdrive_web_url ? (
+                          <a
+                            href={sub.gdrive_web_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="badge badge-emerald"
+                            style={{ textDecoration: 'none', fontSize: 11.5 }}
+                            title="已自動備份至 Google 共用雲端硬碟"
+                          >
+                            ☁️ 雲端檢視
+                          </a>
+                        ) : overview?.driveStatus?.assignmentsFolderId ? (
+                          <button
+                            type="button"
+                            className={`badge ${sub.gdrive_sync_status === 'FAILED' ? 'badge-crimson' : 'badge-neutral'}`}
+                            style={{ border: 'none', cursor: 'pointer', fontSize: 11.5 }}
+                            disabled={syncingSubId === sub.id}
+                            title={sub.gdrive_sync_error || '點擊手動上傳此筆作業至 Google 共用雲端硬碟'}
+                            onClick={() => handleSyncSubToDrive(sub.id)}
+                          >
+                            {syncingSubId === sub.id
+                              ? '☁️ 上傳中…'
+                              : sub.gdrive_sync_status === 'FAILED'
+                              ? '⚠️ 雲端上傳失敗・重試'
+                              : '☁️ 上傳雲端'}
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
                     <td className="mono text-muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
                       {sub.submitted_at ? formatDateTimeInTz(sub.submitted_at, user?.timezone || 'Asia/Taipei', lang) : '—'}
                     </td>
@@ -1902,16 +2011,26 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                       </span>
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          setGradingTarget(sub);
-                          setGradeForm({ score: null, feedback: sub.feedback || '' });
-                        }}
-                      >
-                        {sub.status === 'SUBMITTED' ? '進入批改' : '重評'}
-                      </button>
+                      <div className="flex-gap" style={{ flexWrap: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            setGradingTarget(sub);
+                            setGradeForm({ score: null, feedback: sub.feedback || '' });
+                          }}
+                        >
+                          {sub.status === 'SUBMITTED' ? '進入批改' : '重評'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          title="刪除此筆作業（需二次確認）"
+                          onClick={() => setDeleteSubModal(sub)}
+                        >
+                          <Trash2 size={13} /> 刪除
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1947,6 +2066,59 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
               </div>
             </form>
           </div>
+
+          {/* Student Assignment Cloud Backup to Google Shared Drive */}
+          <div className="card card-pad">
+            <div className="flex-between" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+              <div className="flex-gap">
+                <FileCheck2 size={20} color="var(--navy)" />
+                <h3 style={{ fontSize: 18 }}>☁️ 學員作業自動上傳至 Google 共用雲端硬碟</h3>
+              </div>
+              <span className={`badge ${overview?.driveStatus?.assignmentsFolderId ? 'badge-emerald' : 'badge-neutral'}`}>
+                {overview?.driveStatus?.assignmentsFolderId ? '✅ 已啟用雲端備份' : '尚未設定資料夾'}
+              </span>
+            </div>
+            <p className="text-secondary" style={{ fontSize: 13.5, marginBottom: 12, lineHeight: 1.65 }}>
+              設定後，學員每次繳交作業（附件檔或純文字心得）都會自動依課程建立子資料夾，同步上傳備份至您的 <strong>Google 共用雲端硬碟</strong>（使用機構 100 TB 空間，完全免費且不佔 VPS 硬碟空間）。
+              {overview?.driveStatus?.serviceAccountEmail && (
+                <>
+                  <br />
+                  請先將服務帳號 <code className="mono">{overview.driveStatus.serviceAccountEmail}</code> 在該共用雲端硬碟的權限設為 <strong>「內容管理員」或「協作者」</strong>。
+                </>
+              )}
+            </p>
+            <form onSubmit={handleSaveAssignmentsFolder} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                <input
+                  className="input mono"
+                  style={{ flex: '1 1 320px', fontSize: 13 }}
+                  placeholder="貼上 Google 共用雲端硬碟作業資料夾連結（https://drive.google.com/drive/folders/...）或留空停用"
+                  value={assignFolderInput}
+                  onChange={(e) => setAssignFolderInput(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary btn-sm" disabled={savingAssignFolder}>
+                  {savingAssignFolder ? '驗證中…' : '💾 儲存並驗證上傳權限'}
+                </button>
+              </div>
+              {assignFolderTest && (
+                <div
+                  className={assignFolderTest.canWrite ? 'alert-emerald' : 'alert-crimson'}
+                  style={
+                    assignFolderTest.canWrite
+                      ? undefined
+                      : { background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 14px', borderRadius: 8, fontSize: 13 }
+                  }
+                >
+                  {assignFolderTest.canWrite ? (
+                    <>✅ 驗證成功！資料夾「<strong>{assignFolderTest.name}</strong>」具備寫入權限，學員繳交作業後將自動同步上傳。</>
+                  ) : (
+                    <>⚠️ {assignFolderTest.error || `可讀取資料夾「${assignFolderTest.name || ''}」，但目前服務帳號僅有檢視權限（無法寫入），請到共用雲端硬碟將權限改為「內容管理員」或「協作者」後重新驗證。`}</>
+                  )}
+                </div>
+              )}
+            </form>
+          </div>
+
           <div className="card card-pad">
             <div className="flex-gap" style={{ marginBottom: 10 }}>
               <AlertTriangle size={18} color="var(--gold)" />
@@ -2429,6 +2601,64 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 <button type="submit" className="btn btn-primary">儲存</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Warning & Confirmation for Deleting an Assignment Submission */}
+      {deleteSubModal && (
+        <div className="modal-backdrop" onClick={() => !deletingSub && setDeleteSubModal(null)}>
+          <div className="modal-panel" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 style={{ color: '#b91c1c', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={20} color="#b91c1c" /> 警告：確定刪除此筆作業？
+              </h3>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={deletingSub} onClick={() => setDeleteSubModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div
+              style={{
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#991b1b',
+                borderRadius: 10,
+                padding: '12px 14px',
+                fontSize: 13.5,
+                lineHeight: 1.65,
+                marginBottom: 14,
+              }}
+            >
+              <strong>⚠️ 此動作無法復原！</strong>
+              <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
+                <li>將永久刪除該筆作業繳交紀錄與已上傳附件（若已同步至 Google 雲端亦將移至垃圾桶）。</li>
+                <li>若該筆作業原本已批改通過並核發本課程學分，刪除後系統將<strong>重新檢核該生此課學分</strong>。</li>
+              </ul>
+            </div>
+            <div style={{ padding: 12, background: 'var(--bg-inset)', borderRadius: 8, fontSize: 13.5, marginBottom: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div><strong>學員：</strong>{deleteSubModal.student_name} <span className="mono text-muted">({deleteSubModal.student_code})</span></div>
+              <div><strong>課程：</strong><span className="mono">{deleteSubModal.course_code}</span> · {deleteSubModal.course_title_zh_tw}</div>
+              <div>
+                <strong>目前狀態：</strong>
+                <span className={`badge ${deleteSubModal.status === 'APPROVED' ? 'badge-emerald' : deleteSubModal.status === 'NEEDS_REVISION' ? 'badge-crimson' : 'badge-gold'}`}>
+                  {t(`status_${deleteSubModal.status}`)}
+                </span>
+              </div>
+              {deleteSubModal.file_name && <div><strong>附件檔案：</strong>📎 {deleteSubModal.file_name}</div>}
+              {deleteSubModal.content_text && (
+                <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', maxHeight: 72, overflow: 'hidden' }}>
+                  <strong>作業摘要：</strong>{deleteSubModal.content_text}
+                </div>
+              )}
+            </div>
+            <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-secondary" disabled={deletingSub} onClick={() => setDeleteSubModal(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-danger" disabled={deletingSub} onClick={handleConfirmDeleteSubmission}>
+                <Trash2 size={14} /> {deletingSub ? '刪除中…' : '確認永久刪除'}
+              </button>
+            </div>
           </div>
         </div>
       )}

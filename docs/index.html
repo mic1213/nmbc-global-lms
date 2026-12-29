@@ -434,6 +434,7 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       editCourseModal: null,
       createCourseModal: null,
       gradeModal: null,
+      deleteGradeModal: null,
       pwModal: false,
       resetPwModal: null,
       accountRoleFilter: '',
@@ -2633,7 +2634,10 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                         <div style="font-size:12px;color:var(--ink-secondary);max-height:34px;overflow:hidden;">${x.cs.feedback ? '💬 ' + x.cs.feedback : '尚未填寫回饋'}</div>
                       </td>
                       <td>
-                        <button data-open-grade="${x.s.code}:${x.c.id}" class="btn btn-sm ${x.cs.status==='SUBMITTED'?'btn-primary':'btn-secondary'}">👁️ 查看與填寫回饋</button>
+                        <div class="flex-gap" style="flex-wrap:nowrap;">
+                          <button data-open-grade="${x.s.code}:${x.c.id}" class="btn btn-sm ${x.cs.status==='SUBMITTED'?'btn-primary':'btn-secondary'}">👁️ 查看與填寫回饋</button>
+                          <button data-del-grade="${x.s.code}:${x.c.id}" class="btn btn-sm btn-danger" title="刪除此筆作業（需二次確認）">🗑️ 刪除</button>
+                        </div>
                       </td>
                     </tr>`).join('')}
                   </tbody>
@@ -2989,6 +2993,39 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
             </div>
           `;
         }
+      }
+      if (state.deleteGradeModal) {
+        const { stu, courseId } = state.deleteGradeModal;
+        const s = state.students.find(x => x.code === stu);
+        const c = state.courses.find(x => x.id === courseId);
+        const cs = getCS(stu, courseId);
+        html += `
+          <div class="modal-backdrop" id="modalBg">
+            <div class="modal-panel" style="max-width:480px;" onclick="event.stopPropagation()">
+              <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                <h3 style="color:#b91c1c;">⚠️ 警告：確定刪除此筆作業？</h3>
+                <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+              </div>
+              <div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.65;margin-bottom:14px;">
+                <strong>⚠️ 此操作無法復原！</strong>
+                <ul style="margin:6px 0 0 18px;padding:0;">
+                  <li>將永久移除該筆作業繳交紀錄、附件與教師回饋。</li>
+                  <li>若原本已通過並核發本課學分，刪除後系統將重新計算該生學分。</li>
+                </ul>
+              </div>
+              <div style="padding:12px;background:var(--bg-inset);border-radius:8px;font-size:13.5px;margin-bottom:16px;display:flex;flex-direction:column;gap:5px;">
+                <div><strong>學員：</strong>${esc(s?.name || stu)} <span class="mono" style="color:var(--ink-muted);">(${esc(stu)})</span></div>
+                <div><strong>課程：</strong><span class="mono">${esc(c?.code || '')}</span> · ${esc(c ? pick(c) : '')}</div>
+                ${cs.fileName ? `<div><strong>附件：</strong>📎 ${esc(cs.fileName)}</div>` : ''}
+                ${cs.answer ? `<div style="font-size:12.5px;color:var(--ink-secondary);max-height:66px;overflow:hidden;"><strong>作業摘要：</strong>${esc(cs.answer)}</div>` : ''}
+              </div>
+              <div class="flex-gap" style="justify-content:flex-end;">
+                <button id="cancelModal" class="btn btn-secondary">取消</button>
+                <button id="confirmDelGradeBtn" class="btn btn-danger">🗑️ 確認永久刪除</button>
+              </div>
+            </div>
+          </div>
+        `;
       }
       if (state.gradeModal) {
         const { stu, courseId } = state.gradeModal;
@@ -4257,8 +4294,24 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         showToast(enCount > 0 ? `✅ 已建立新課程：${code}，並同步為 ${enCount} 位學員開通修課權限！` : `✅ 已建立新課程：${code}`);
       });
 
+      // Delete assignment with warning confirmation modal
+      document.querySelectorAll('[data-del-grade]').forEach(b => b.addEventListener('click', () => {
+        const [stu, cid] = b.dataset.delGrade.split(':');
+        state.deleteGradeModal = { stu, courseId: Number(cid) };
+        render();
+      }));
+      document.getElementById('confirmDelGradeBtn')?.addEventListener('click', () => {
+        if (!state.deleteGradeModal) return;
+        const { stu, courseId } = state.deleteGradeModal;
+        const s = state.students.find(x => x.code === stu);
+        const c = state.courses.find(x => x.id === courseId);
+        delete state.courseState[`${stu}:${courseId}`];
+        state.deleteGradeModal = null;
+        showToast(`🗑️ 已永久刪除作業紀錄：${s?.name || stu} (${c?.code || courseId})`);
+      });
+
       // Modal close handlers
-      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.materialsModal = null; state.editCourseModal = null; state.createCourseModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
+      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.materialsModal = null; state.editCourseModal = null; state.createCourseModal = null; state.gradeModal = null; state.deleteGradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
       document.getElementById('closeModal')?.addEventListener('click', closeAll);
       document.getElementById('cancelModal')?.addEventListener('click', closeAll);
       document.getElementById('modalBg')?.addEventListener('click', closeAll);

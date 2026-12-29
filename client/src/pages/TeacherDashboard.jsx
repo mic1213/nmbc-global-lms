@@ -492,7 +492,17 @@ export default function TeacherDashboard({ user }) {
                     <FileText size={16} />
                     <span>學生上傳附件：{selected.file_name}</span>
                   </div>
-                  <div className="flex-gap">
+                  <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                    {selected.gdrive_web_url && (
+                      <a
+                        href={selected.gdrive_web_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-emerald btn-sm"
+                      >
+                        ☁️ Google Drive 開啟
+                      </a>
+                    )}
                     <a
                       href={withAuthQuery(`/api/assignments/${selected.id}/preview`)}
                       target="_blank"
@@ -508,6 +518,18 @@ export default function TeacherDashboard({ user }) {
                       <Download size={14} /> 下載檔案
                     </a>
                   </div>
+                </div>
+              )}
+              {!selected.file_name && selected.gdrive_web_url && (
+                <div style={{ marginTop: 10 }}>
+                  <a
+                    href={selected.gdrive_web_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-emerald btn-sm"
+                  >
+                    ☁️ 在 Google 雲端硬碟檢視此作業
+                  </a>
                 </div>
               )}
             </div>
