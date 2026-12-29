@@ -181,13 +181,9 @@ def host():
             log('OS, EFI, proxy, images, SQLite and attachments verified',report)
             test_app(restored/'lms',ids[0])
             log('Isolated LMS health and login pages OK')
-            import datetime
-            do_boot='drill' in sys.argv or datetime.datetime.now(backup.ZONE).weekday()==6
-            if do_boot:
-                boot.drill(root)
-            v.stamp(snap,dict(**report,revision=meta['version'][:7],probe='ok',boot=do_boot,offline_http='ok'))
-            if do_boot:
-                (STATE/'boot.ok').write_bytes((STATE/'host.ok').read_bytes())
+            # Keep high-resource boot drills out of unattended production jobs.
+            boot.inspect_os(root)
+            v.stamp(snap,dict(**report,revision=meta['version'][:7],probe='ok',boot=False,initramfs='checked',offline_http='ok'))
         require(json.loads(capture('curl','-fsS','https://lms.nmbc-academy.org/api/health'))['ok'],'public health check failed')
         log('Production health OK')
         v.retain()

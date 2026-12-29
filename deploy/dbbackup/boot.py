@@ -3,18 +3,23 @@ import os, pwd, shutil, subprocess, tempfile
 from pathlib import Path
 from vault import STATE, GIB, free, require, log
 
-def drill(root):
-    # The recovery target is synthetic. No restored network services, timers or login sessions.
+def inspect_os(root):
+    # Static archive check for daily jobs. This does not allocate a VM or guest disk.
     kernel=sorted((root/'boot').glob('vmlinuz-*'))[-1]
     initrd=kernel.with_name(kernel.name.replace('vmlinuz-', 'initrd.img-'))
     require(kernel.is_file() and initrd.is_file(),'restored kernel or initrd missing')
+    listing=subprocess.check_output(['lsinitramfs',initrd],timeout=60,stderr=subprocess.DEVNULL).splitlines()
+    require(any(x in listing for x in [b'init', b'./init']) and any(b'systemd' in x for x in listing),'incomplete initramfs')
+    log('Recovered kernel and initramfs archive checked')
+    return kernel
+
+def drill(root):
+    require(root.is_relative_to(STATE) and root!=STATE,'isolated directory required')
+    kernel=inspect_os(root)
     # The production initramfs was built for the provider's storage. Check its
     # archive separately. Only direct-boot if this kernel has all necessary drivers.
     config=kernel.with_name(kernel.name.replace('vmlinuz-', 'config-')).read_text().splitlines()
     require(all('CONFIG_'+x+'=y' in config for x in ['VIRTIO_BLK','VIRTIO_PCI','EXT4_FS']),'direct-boot driver missing')
-    listing=subprocess.check_output(['lsinitramfs',initrd],timeout=60,stderr=subprocess.DEVNULL).splitlines()
-    require(any(x in listing for x in [b'init', b'./init']) and any(b'systemd' in x for x in listing),'incomplete initramfs')
-    log('Recovered kernel drivers and initramfs archive checked')
     for name in ('dev','sys','proc','run','tmp','var/tmp','var/log','var/cache','var/lib','home','root','mnt','media','srv'):
         (root/name).mkdir(exist_ok=True)
     require(root.is_relative_to(STATE) and root!=STATE,'isolated directory required')
