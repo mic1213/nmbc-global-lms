@@ -163,16 +163,26 @@ export function extractGoogleDriveFolderId(input) {
   return '';
 }
 
+export const DEFAULT_ASSIGNMENTS_DRIVE_FOLDER_ID = '1qRN-YOYo1UGHaSHJA0H6lYmewKndNhHz';
+
 export function getAssignmentsDriveFolderId() {
   const row = db.prepare("SELECT value FROM system_settings WHERE key = 'gdrive_assignments_folder_id'").get();
-  if (row && row.value && row.value.trim()) return row.value.trim();
-  return String(process.env.GOOGLE_DRIVE_ASSIGNMENTS_FOLDER_ID || '').trim();
+  if (row) {
+    const val = String(row.value || '').trim();
+    if (val === '__DISABLED__') return '';
+    if (val) return val;
+  }
+  return String(process.env.GOOGLE_DRIVE_ASSIGNMENTS_FOLDER_ID || DEFAULT_ASSIGNMENTS_DRIVE_FOLDER_ID).trim();
 }
 
 export function saveAssignmentsDriveFolderId(rawUrlOrId) {
   const clean = String(rawUrlOrId || '').trim();
   if (!clean) {
-    db.prepare("DELETE FROM system_settings WHERE key = 'gdrive_assignments_folder_id'").run();
+    db.prepare(`
+      INSERT INTO system_settings (key, value, updated_at)
+      VALUES ('gdrive_assignments_folder_id', '__DISABLED__', datetime('now'))
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+    `).run();
     return '';
   }
   const folderId = extractGoogleDriveFolderId(clean);
