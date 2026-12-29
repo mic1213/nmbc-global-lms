@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Shield } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { formatLocalClock, getCountryMeta, getTimezoneOptions } from '../utils/timezone.js';
-import { apiFetch } from '../utils/api.js';
+import { apiFetch, setStoredToken } from '../utils/api.js';
 import { applyLayoutMode, getSavedLayoutMode } from '../utils/layoutMode.js';
 
 export default function Navbar({ user, onNavigate, currentView, onLogout, onUserUpdate }) {
@@ -32,10 +32,11 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
     setPwOk('');
     setPwSaving(true);
     try {
-      await apiFetch('/api/auth/change-password', {
+      const changed = await apiFetch('/api/auth/change-password', {
         method: 'POST',
         body: { currentPassword: curPw, newPassword: newPw },
       });
+      setStoredToken(changed.token);
       setPwOk('✅ 密碼已成功更新！');
       setCurPw('');
       setNewPw('');

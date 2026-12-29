@@ -7,7 +7,7 @@ export default function LoginSettingsPanel() {
     studentLoginEnabled: true,
     teacherLoginEnabled: true,
     studentSingleDevice: true,
-    minPasswordLength: 6,
+    minPasswordLength: 12,
     sessionDays: 7,
     adminCanSwitchTeacher: true,
     loginBannerNote: '',
@@ -215,11 +215,11 @@ export default function LoginSettingsPanel() {
             <label className="form-label">密碼最低字元長度</label>
             <input
               type="number"
-              min={4}
+              min={10}
               max={20}
               className="input mono"
               value={settings.minPasswordLength}
-              onChange={(e) => setSettings((s) => ({ ...s, minPasswordLength: Number(e.target.value) || 6 }))}
+              onChange={(e) => setSettings((s) => ({ ...s, minPasswordLength: Number(e.target.value) || 12 }))}
             />
           </div>
 
@@ -290,10 +290,10 @@ export default function LoginSettingsPanel() {
           <div className="form-field">
             <label className="form-label">初始密碼 *（至少 {settings.minPasswordLength} 碼）</label>
             <input
-              type="text"
+              type="password" autoComplete="new-password"
               required
               className="input mono"
-              placeholder="例如：nmbc2026"
+              placeholder="輸入初始密碼"
               value={newAcc.password}
               onChange={(e) => setNewAcc((a) => ({ ...a, password: e.target.value }))}
             />
@@ -433,7 +433,7 @@ export default function LoginSettingsPanel() {
             <div className="form-field" style={{ marginBottom: 16 }}>
               <label className="form-label">輸入新密碼（至少 {settings.minPasswordLength} 碼）</label>
               <input
-                type="text"
+                type="password" autoComplete="new-password"
                 required
                 minLength={settings.minPasswordLength}
                 className="input mono"

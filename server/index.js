@@ -20,7 +20,11 @@ ensureDemoLessonsEncryptedHls().catch((err) => console.error('[HLS boot error]',
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(cors());
+if (process.env.NODE_ENV !== 'production') app.use(cors({origin:/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/}));
+app.use('/api',(_req,res,next)=>{
+  res.set({'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
+  next();
+});
 app.use(express.json({ limit: '4mb' }));
 
 // Health check

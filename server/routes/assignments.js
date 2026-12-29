@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { db } from '../db.js';
 import { requireAdmin, requireTeacherOrAdmin, requireAuth } from '../auth.js';
-import { evaluateCourseCredit } from '../creditEngine.js';
+import { isEnrolled, evaluateCourseCredit } from '../creditEngine.js';
 import { notifyAssignmentGraded } from '../mailer.js';
 import {
   getAssignmentsDriveFolderId,
@@ -85,7 +85,10 @@ async function syncSubmissionToDrive(submissionId) {
 }
 
 // POST /api/assignments/course/:courseId/submit — student submits text + optional file attachment
-router.post('/course/:courseId/submit', requireAuth, upload.single('attachment'), (req, res) => {
+router.post('/course/:courseId/submit', requireAuth, (req, res, next) => {
+  if (!isEnrolled(req.user.id, Number(req.params.courseId))) return res.status(403).json({error:'尚未取得修課權限'});
+  next();
+}, upload.single('attachment'), (req, res) => {
   const courseId = Number(req.params.courseId);
   const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
   if (!course) return res.status(404).json({ error: 'Course not found' });
@@ -128,7 +131,7 @@ router.post('/course/:courseId/submit', requireAuth, upload.single('attachment')
     );
 
   const submission = db.prepare('SELECT * FROM assignment_submissions WHERE id = ?').get(info.lastInsertRowid);
-  const courseProgress = evaluateCourseCredit(req.user.id, courseId);
+  const courseProgress = evaluateCourseCredit(req.user.id, courseId, { persist: true });
 
   // Asynchronously mirror student submission to configured Google Shared Drive folder
   if (getAssignmentsDriveFolderId()) {
@@ -165,6 +168,8 @@ router.get('/:id/preview', requireAuth, (req, res) => {
   const fullPath = path.join(UPLOAD_DIR, path.basename(sub.file_path));
   if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'File missing on disk' });
 
+  res.set('Cache-Control', 'private, no-store');
+  if (!/\.(pdf|gif|jpe?g|png|webp|txt)$/i.test(fullPath)) return res.download(fullPath,sub.file_name || sub.file_path);
   res.sendFile(fullPath);
 });
 
@@ -256,7 +261,7 @@ router.post('/:id/grade', requireAuth, requireTeacherOrAdmin, (req, res) => {
     `)
     .get(subId);
   // Immediately re-evaluate credit eligibility!
-  const creditResult = evaluateCourseCredit(sub.user_id, sub.course_id);
+  const creditResult = evaluateCourseCredit(sub.user_id, sub.course_id, { persist: true });
 
   // Send official Google Workspace email notification to student
   notifyAssignmentGraded({
@@ -336,7 +341,7 @@ router.delete('/:id', requireAuth, requireAdmin, async (req, res) => {
     }
   }
 
-  const creditResult = evaluateCourseCredit(sub.user_id, sub.course_id);
+  const creditResult = evaluateCourseCredit(sub.user_id, sub.course_id, { persist: true });
   res.json({ ok: true, deletedId: subId, creditResult });
 });
 

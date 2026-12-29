@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -230,6 +231,19 @@ export function initDatabase() {
   `);
 
   runSafeMigrations();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS login_sessions (
+      sid TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS login_user ON login_sessions(user_id);
+    CREATE TRIGGER IF NOT EXISTS invalidate_login
+    AFTER UPDATE OF password_hash,role,status ON users
+    WHEN OLD.password_hash <> NEW.password_hash OR OLD.role <> NEW.role OR OLD.status <> NEW.status
+    BEGIN
+      DELETE FROM login_sessions WHERE user_id=NEW.id;
+    END;
+  `);
 
   const countUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
   if (countUsers === 0) {
@@ -513,7 +527,7 @@ function ensureOfficialNmbcStaffAccounts() {
       .prepare('SELECT id FROM users WHERE lower(student_code) = lower(?) OR lower(email) = lower(?)')
       .get(s.code, s.email);
     if (!existing) {
-      const hash = bcrypt.hashSync(s.defaultPass, 10);
+      const hash = bcrypt.hashSync(process.env.NODE_ENV === 'production' ? randomBytes(32).toString('hex') : s.defaultPass, 10);
       insertUser.run(s.code, s.email, hash, s.name, s.role, s.notes);
     }
   }
@@ -945,13 +959,18 @@ function ensureNmbcCorinthiansCourse() {
 }
 
 function seedInitialData() {
+  const prod = process.env.NODE_ENV === 'production';
+  const initial = prod ? process.env.NMBC_BOOTSTRAP_PASSWORD : 'admin123';
+  if (prod && (!initial || initial.length < 16 || Buffer.byteLength(initial)>72)) {
+    throw new Error('Empty production database requires a one-time NMBC_BOOTSTRAP_PASSWORD (16+ chars)');
+  }
   ensureThreeDegreeTracks();
   const bachId = db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get().id;
   const mastId = db.prepare("SELECT id FROM academic_levels WHERE code = 'MAST'").get().id;
   const audId = db.prepare("SELECT id FROM academic_levels WHERE code = 'AUD'").get().id;
 
-  const adminHash = bcrypt.hashSync('admin123', 10);
-  const studentHash = bcrypt.hashSync('student123', 10);
+  const adminHash = bcrypt.hashSync(initial, 10);
+  const studentHash = bcrypt.hashSync(prod ? randomBytes(32).toString('hex') : 'student123', 10);
 
   const insertUser = db.prepare(`
     INSERT INTO users (student_code, email, password_hash, full_name, role, academic_level_id, country_code, timezone, preferred_lang, status, notes)

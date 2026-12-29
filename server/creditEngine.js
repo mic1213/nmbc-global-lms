@@ -59,7 +59,17 @@ export function safeParseJson(str, fallback) {
  * - Supports per-student `course_enrollments.custom_credits` override
  * - Respects student track's `allow_credit_award` & `require_assignment_pass`
  */
-export function evaluateCourseCredit(userId, courseId) {
+export function isEnrolled(userId, courseId) {
+  return Boolean(db.prepare(`SELECT 1 FROM course_enrollments e
+    JOIN users u ON u.id=e.user_id AND u.role='student'
+    WHERE e.user_id=? AND e.course_id=? AND e.status='ENROLLED'
+    AND NOT EXISTS (SELECT 1 FROM student_bachelor_courses b
+      WHERE b.user_id=e.user_id AND b.course_id=e.course_id)`).get(userId,courseId));
+}
+
+// Read-only by default. Only a grading, attendance, enrollment or study event may write.
+export function evaluateCourseCredit(userId, courseId, { persist = false } = {}) {
+  const readOnly = !persist || !isEnrolled(userId, courseId);
   const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
   if (!course) return null;
 
@@ -132,7 +142,7 @@ export function evaluateCourseCredit(userId, courseId) {
     const lessonPct = inPersonAttended ? 100 : Math.min(100, Number(((achieved / target) * 100).toFixed(1)));
     const lessonMet = inPersonAttended || lessonPct >= course.required_watch_percent;
 
-    if (prog && (lessonMet ? 1 : 0) !== prog.is_completed) {
+    if (!readOnly && prog && (lessonMet ? 1 : 0) !== prog.is_completed) {
       db.prepare("UPDATE lesson_progress SET is_completed = ?, updated_at = datetime('now') WHERE id = ?")
         .run(lessonMet ? 1 : 0, prog.id);
     }
@@ -180,7 +190,7 @@ export function evaluateCourseCredit(userId, courseId) {
   let justAwarded = false;
   let awardedAt = existingCredit?.awarded_at || '';
 
-  if (allowCreditAward && watchRequirementMet && assignmentRequirementMet) {
+  if (!readOnly && allowCreditAward && watchRequirementMet && assignmentRequirementMet) {
     if (!creditAwarded) {
       awardedAt = new Date().toISOString();
       if (existingCredit) {
@@ -203,7 +213,7 @@ export function evaluateCourseCredit(userId, courseId) {
       db.prepare("UPDATE course_credits SET credits_earned = ?, updated_at = datetime('now') WHERE id = ?")
         .run(effectiveCourseCredits, existingCredit.id);
     }
-  } else if (!creditAwarded) {
+  } else if (!readOnly && !creditAwarded) {
     if (existingCredit) {
       db.prepare(`
         UPDATE course_credits
@@ -234,7 +244,7 @@ export function evaluateCourseCredit(userId, courseId) {
     totalStudySeconds,
     allowCreditAward,
     creditsPossible: allowCreditAward ? effectiveCourseCredits : 0,
-    creditsEarned: creditAwarded ? effectiveCourseCredits : 0,
+    creditsEarned: creditAwarded ? (readOnly ? Number(existingCredit.credits_earned) : effectiveCourseCredits) : 0,
     customCreditsApplied: hasCustomCourseCredits,
     creditAwarded,
     justAwarded,

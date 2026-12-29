@@ -282,6 +282,7 @@ function AppShell() {
 
   const handleLogout = () => {
     const wasStaff = user?.role === 'admin' || user?.role === 'teacher';
+    apiFetch('/api/auth/logout', {method: 'POST', keepalive: true}).catch(() => {});
     setStoredToken('', wasStaff ? 'staff' : 'student');
     setUser(null);
     setSelectedCourseId(null);

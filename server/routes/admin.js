@@ -1,7 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
-import { getLoginSettings, hashPassword, requireAdmin, requireAuth } from '../auth.js';
-import { evaluateCourseCredit, evaluateGraduationStatus } from '../creditEngine.js';
+import { getLoginSettings, passwordError, hashPassword, requireAdmin, requireAuth } from '../auth.js';
+import { isEnrolled, evaluateCourseCredit, evaluateGraduationStatus } from '../creditEngine.js';
 import {
   getDriveStatus,
   saveAssignmentsDriveFolderId,
@@ -294,6 +294,7 @@ router.post('/enrollments/assign', (req, res) => {
       continue;
     }
     upsert.run(cid, u.id, String(review_note || '').trim(), req.user.id, nowIso);
+    evaluateCourseCredit(u.id, cid, { persist: true });
     assignedIds.push(u.id);
     assignedCount += 1;
   }
@@ -339,6 +340,7 @@ router.patch('/enrollments/:id', (req, res) => {
   `).run(status, String(review_note || '').trim(), req.user.id, new Date().toISOString(), id);
 
   if (status === 'ENROLLED' && existing.status !== 'ENROLLED') {
+    evaluateCourseCredit(existing.user_id, existing.course_id, { persist: true });
     notifyCourseOpened([existing.user_id], existing.course_id);
   }
 
@@ -375,6 +377,7 @@ router.get('/students', (_req, res) => {
 
   const students = rows.map((st) => ({
     ...st,
+    earned_credits: Number((st.earned_credits + Number(st.credit_adjustment || 0)).toFixed(1)),
     graduation: evaluateGraduationStatus(st.id),
   }));
 
@@ -384,6 +387,7 @@ router.get('/students', (_req, res) => {
 // POST /api/admin/students — Admin provisions a new student account & academic track
 router.post('/students', (req, res) => {
   const b = req.body || {};
+  if (b.password && passwordError(b.password)) return res.status(400).json({error:passwordError(b.password)});
   if (!b.full_name || !b.email || !b.password) {
     return res.status(400).json({ error: 'Name, email, and initial password are required.' });
   }
@@ -442,6 +446,7 @@ router.patch('/students/:id', (req, res) => {
   if (!existing) return res.status(404).json({ error: 'Student not found' });
 
   const b = req.body || {};
+  if (b.new_password && passwordError(b.new_password)) return res.status(400).json({error:passwordError(b.new_password)});
   const nextLevelId = b.academic_level_id !== undefined ? Number(b.academic_level_id) : existing.academic_level_id;
   const nextCustomReq =
     b.custom_required_credits === undefined
@@ -481,8 +486,8 @@ router.patch('/students/:id', (req, res) => {
     studentId
   );
 
-  if (b.new_password && String(b.new_password).trim().length >= 6) {
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(String(b.new_password).trim()), studentId);
+  if (b.new_password && String(b.new_password).length) {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(String(b.new_password)), studentId);
   }
 
   if (nextLevelId !== existing.academic_level_id) {
@@ -648,7 +653,7 @@ router.put('/students/:id/enrollments', (req, res) => {
             : Math.max(0, Number(item.custom_credits));
         const mode = ['online', 'in_person', 'hybrid'].includes(item.study_mode) ? item.study_mode : 'online';
         upsertEnroll.run(cid, studentId, cc, mode, req.user.id, nowIso);
-        evaluateCourseCredit(studentId, cid);
+        evaluateCourseCredit(studentId, cid, { persist: true });
         if (!previouslyEnrolledSet.has(cid)) {
           notifyCourseOpened([studentId], cid);
         }
@@ -731,6 +736,7 @@ router.post('/attendance/in-person', (req, res) => {
     return res.status(400).json({ error: 'Provide lessonId or (courseId + allLessons: true)' });
   }
 
+  if (!isEnrolled(uid, targetCourseId)) return res.status(409).json({error:'此學員尚未取得修課權限。'});
   const flag = attended ? 1 : 0;
   const nowIso = flag ? new Date().toISOString() : '';
 
@@ -757,7 +763,7 @@ router.post('/attendance/in-person', (req, res) => {
     );
   }
 
-  const courseProgress = evaluateCourseCredit(uid, targetCourseId);
+  const courseProgress = evaluateCourseCredit(uid, targetCourseId, { persist: true });
   res.json({ ok: true, courseId: targetCourseId, userId: uid, attended: Boolean(flag), courseProgress });
 });
 
@@ -872,8 +878,8 @@ router.put('/login-settings', (req, res) => {
     teacherLoginEnabled: b.teacherLoginEnabled !== undefined ? Boolean(b.teacherLoginEnabled) : cur.teacherLoginEnabled,
     studentSingleDevice: b.studentSingleDevice !== undefined ? Boolean(b.studentSingleDevice) : cur.studentSingleDevice,
     allowSelfRegister: false, // always admin-provisioned
-    minPasswordLength: Math.max(4, Math.min(20, Number(b.minPasswordLength ?? cur.minPasswordLength) || 6)),
-    sessionDays: Math.max(1, Math.min(30, Number(b.sessionDays ?? cur.sessionDays) || 7)),
+    minPasswordLength: Math.max(10, Math.min(20, Math.trunc(Number(b.minPasswordLength ?? cur.minPasswordLength) || 12))),
+    sessionDays: Math.max(1, Math.min(30, Math.trunc(Number(b.sessionDays ?? cur.sessionDays) || 7))),
     adminCanSwitchTeacher: b.adminCanSwitchTeacher !== undefined ? Boolean(b.adminCanSwitchTeacher) : cur.adminCanSwitchTeacher,
     courseHallEnabled: b.courseHallEnabled !== undefined ? Boolean(b.courseHallEnabled) : (cur.courseHallEnabled !== false),
     loginBannerNote: String(b.loginBannerNote ?? cur.loginBannerNote ?? '').trim(),
@@ -948,11 +954,12 @@ router.get('/accounts', (_req, res) => {
 // POST /api/admin/accounts — 新增教師或管理員帳號（或學員帳號）
 router.post('/accounts', (req, res) => {
   const b = req.body || {};
+  if (b.password && passwordError(b.password)) return res.status(400).json({error:passwordError(b.password)});
   const role = ['admin', 'teacher', 'student'].includes(b.role) ? b.role : 'teacher';
   const fullName = String(b.full_name || '').trim();
   const email = String(b.email || '').trim().toLowerCase();
-  const minLen = Math.max(4, Number(getLoginSettings().minPasswordLength) || 6);
-  const password = String(b.password || '').trim();
+  const minLen = getLoginSettings().minPasswordLength;
+  const password = String(b.password || '');
 
   if (!fullName || !email) {
     return res.status(400).json({ error: '請填寫姓名與登入 Email。' });
@@ -1011,6 +1018,7 @@ router.patch('/accounts/:id', (req, res) => {
   if (!target) return res.status(404).json({ error: '找不到此帳號。' });
 
   const b = req.body || {};
+  if (b.new_password && passwordError(b.new_password)) return res.status(400).json({error:passwordError(b.new_password)});
   const nextStatus = ['active', 'suspended', 'on_leave', 'graduated'].includes(b.status) ? b.status : target.status;
   const nextRole = ['admin', 'teacher', 'student'].includes(b.role) ? b.role : target.role;
   const nextName = b.full_name !== undefined ? String(b.full_name).trim() || target.full_name : target.full_name;
@@ -1026,9 +1034,9 @@ router.patch('/accounts/:id', (req, res) => {
     WHERE id = ?
   `).run(nextName, nextRole, nextStatus, nextNotes, targetId);
 
-  if (b.new_password && String(b.new_password).trim().length > 0) {
-    const minLen = Math.max(4, Number(getLoginSettings().minPasswordLength) || 6);
-    const pw = String(b.new_password).trim();
+  if (b.new_password && String(b.new_password).length > 0) {
+    const minLen = getLoginSettings().minPasswordLength;
+    const pw = String(b.new_password);
     if (pw.length < minLen) {
       return res.status(400).json({ error: `新密碼至少需 ${minLen} 個字元。` });
     }
@@ -1046,11 +1054,17 @@ router.patch('/accounts/:id', (req, res) => {
 
 // GET /api/admin/students/export-csv — export all or single student course records snapshot (UTF-8 BOM CSV)
 router.get('/students/export-csv', (req, res) => {
-  const singleId = Number(req.query.studentId || 0);
+  const rawId = req.query.studentId;
+  if (Object.keys(req.query).some(k => k !== 'studentId')) return res.status(400).send('匯出參數錯誤');
+  if (rawId !== undefined && (typeof rawId !== 'string' || !/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(Number(rawId)))) {
+    return res.status(400).send('學員編號格式錯誤');
+  }
+  const singleId = Number(rawId || 0);
+  res.setHeader('Cache-Control', 'no-store');
   const students = singleId
     ? db
         .prepare(`
-          SELECT u.*, al.name_zh_tw AS level_name_zh_tw
+          SELECT u.id, u.student_code, u.full_name, al.name_zh_tw AS level_name_zh_tw
           FROM users u
           LEFT JOIN academic_levels al ON u.academic_level_id = al.id
           WHERE u.role = 'student' AND u.id = ?
@@ -1058,7 +1072,7 @@ router.get('/students/export-csv', (req, res) => {
         .all(singleId)
     : db
         .prepare(`
-          SELECT u.*, al.name_zh_tw AS level_name_zh_tw
+          SELECT u.id, u.student_code, u.full_name, al.name_zh_tw AS level_name_zh_tw
           FROM users u
           LEFT JOIN academic_levels al ON u.academic_level_id = al.id
           WHERE u.role = 'student'
@@ -1066,6 +1080,7 @@ router.get('/students/export-csv', (req, res) => {
         `)
         .all();
 
+  if (singleId && !students.length) return res.status(404).send('找不到學員');
   const courses = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
   const labels = {
     ENROLLED: '已核准',
@@ -1090,6 +1105,7 @@ router.get('/students/export-csv', (req, res) => {
 
     const enrollRows = db.prepare('SELECT * FROM course_enrollments WHERE user_id = ?').all(s.id);
     const enrollMap = new Map(enrollRows.map((e) => [e.course_id, e]));
+    const recorded = new Set(db.prepare('SELECT course_id FROM course_credits WHERE user_id = ?').all(s.id).map(r => r.course_id));
     const bachSet = new Set(
       db.prepare('SELECT course_id FROM student_bachelor_courses WHERE user_id = ?').all(s.id).map((r) => r.course_id)
     );
@@ -1101,7 +1117,8 @@ router.get('/students/export-csv', (req, res) => {
         .prepare('SELECT * FROM assignment_submissions WHERE user_id = ? AND course_id = ? ORDER BY version DESC, id DESC LIMIT 1')
         .get(s.id, c.id);
       const enStatus = en?.status || 'NOT_ENROLLED';
-      const prog = enStatus === 'ENROLLED' || latestSub ? evaluateCourseCredit(s.id, c.id) : null;
+      const prog = en || latestSub || recorded.has(c.id)
+        ? evaluateCourseCredit(s.id, c.id) : null;
       const pct = Math.round(prog?.courseWatchPercent || 0);
       const subStatus = latestSub?.status || 'NOT_SUBMITTED';
       const awarded = Boolean(prog?.creditAwarded);
@@ -1113,7 +1130,7 @@ router.get('/students/export-csv', (req, res) => {
         c.title_zh_tw,
         isBachExcluded ? '學士已修排除' : labels[enStatus] || enStatus,
         active ? `${pct}%` : '',
-        `${c.required_watch_percent || 80}%`,
+        `${c.required_watch_percent ?? 80}%`,
         active ? labels[subStatus] || subStatus : '',
         latestSub?.feedback || '',
         latestSub?.submitted_at || '',

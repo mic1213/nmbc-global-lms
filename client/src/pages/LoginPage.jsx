@@ -8,13 +8,13 @@ const STAFF_TABS = [
   {
     role: 'admin',
     label: '🛡️ 管理員登入',
-    placeholder: '管理員帳號（如 micpu、jesshuang）或 Email',
+    placeholder: '管理員帳號或 Email',
     hint: '教務管理後台（/staff-cms）：控管學籍、畢業學分、33 門課表、Google Drive 加密影片、實體面授與帳號設定。',
   },
   {
     role: 'teacher',
     label: '👨‍🏫 教師登入',
-    placeholder: '教師帳號（如 peterchu、debbychung）或 Email',
+    placeholder: '教師帳號或 Email',
     hint: '授課教師專屬入口（/staff-cms）：登入後直接進入「作業批改與教師回饋系統」。',
   },
 ];
@@ -26,17 +26,6 @@ const STUDENT_TAB = {
   hint: '全球學員專屬入口（/login）：支援旁聽生／學士生／碩士生／博士生，具單一裝置登入保護與跨時區學習紀錄。',
 };
 
-const DEMO_ACCOUNTS = [
-  { role: 'student', label: '🇹🇼 林佳穎 (台北・學士生)', id: 'STD-2026-001', pass: 'student123' },
-  { role: 'student', label: '🇺🇸 Emily Chen (紐約・碩士生)', id: 'STD-2026-002', pass: 'student123' },
-  { role: 'student', label: '🇦🇪 Layla Al-Mansoor (杜拜・碩士生)', id: 'STD-2026-004', pass: 'student123' },
-  { role: 'student', label: '🇨🇳 张明远 (上海・旁聽生)', id: 'STD-2026-007', pass: 'student123' },
-  { role: 'teacher', label: '👨‍🏫 朱植森 院長 (授課教師)', id: 'peterchu', pass: 't123456' },
-  { role: 'teacher', label: '👨‍🏫 鍾采靈 院長 (授課教師)', id: 'debbychung', pass: 't123456' },
-  { role: 'admin', label: '🛡️ 濮誌慶 管理員 (Admin)', id: 'micpu', pass: 'admin123' },
-  { role: 'admin', label: '🛡️ 黃佳穗 秘書 (Admin)', id: 'jesshuang', pass: 'admin123' },
-];
-
 export default function LoginPage({ portalMode = 'student', onLoginSuccess, sessionNotice = '', onNavigatePath }) {
   const isStaff = portalMode === 'staff';
   const { lang, setLang, t } = useI18n();
@@ -46,12 +35,6 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
   const [loginSettings, setLoginSettings] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  const showDemoHelpers =
-    typeof window !== 'undefined' &&
-    (new URLSearchParams(window.location.search).get('demo') === '1' ||
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1');
 
   useEffect(() => {
     applyLayoutMode('auto');
@@ -290,34 +273,6 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
             </div>
           )}
 
-          {/* Quick Demo Credentials (only shown on localhost or ?demo=1) */}
-          {showDemoHelpers && (
-            <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border-hairline)' }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 10 }}>
-                ⚡ 測試模式快速帶入（{activeTab.label}）
-              </div>
-              <div style={{ display: 'grid', gap: 7 }}>
-                {DEMO_ACCOUNTS.filter((acc) => acc.role === (isStaff ? portalRole : 'student')).map((acc) => (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ justifyContent: 'space-between', width: '100%' }}
-                    onClick={() => {
-                      setIdentifier(acc.id);
-                      setPassword(acc.pass);
-                      setError('');
-                    }}
-                  >
-                    <span>{acc.label}</span>
-                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                      {acc.id} / {acc.pass}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </main>
     </div>

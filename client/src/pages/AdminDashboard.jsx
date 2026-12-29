@@ -23,7 +23,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
-import { apiFetch, getStoredToken, withAuthQuery } from '../utils/api.js';
+import { apiFetch, getStoredToken, openAttachment } from '../utils/api.js';
 import {
   GLOBAL_REGIONS,
   formatDateTimeInTz,
@@ -341,9 +341,10 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     setTimeout(() => setToast(''), 5500);
   };
 
-  const handleExportStudiesCsv = async () => {
+  const handleExportStudiesCsv = async (scope) => {
     try {
-      const qs = exportScope && exportScope !== 'all' ? `?studentId=${encodeURIComponent(exportScope)}` : '';
+      if (scope !== 'all' && !/^[1-9]\d*$/.test(String(scope))) throw new Error('請先選擇學員');
+      const qs = scope !== 'all' ? `?studentId=${encodeURIComponent(scope)}` : '';
       const token = getStoredToken();
       const res = await fetch(`/api/admin/students/export-csv${qs}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -355,16 +356,16 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const scopeLabel = exportScope === 'all'
+      const scopeLabel = scope === 'all'
         ? '全體學員'
-        : (students.find((s) => String(s.id) === String(exportScope))?.student_code || exportScope);
+        : (students.find((s) => String(s.id) === String(scope))?.student_code || scope);
       const dateStr = new Date().toISOString().slice(0, 10);
       a.href = url;
       a.download = `NMBC_修課快照_${scopeLabel}_${dateStr}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
       showToast('✅ 已匯出修課紀錄 CSV！');
     } catch (err) {
       showToast(`❌ 匯出失敗：${err.message}`);
@@ -863,10 +864,10 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
           </p>
         </div>
         <div className="flex-gap">
-          <a href={withAuthQuery('/api/admin/students/export-csv')} className="btn btn-secondary btn-sm">
+          <button type="button" onClick={() => handleExportStudiesCsv('all')} className="btn btn-secondary btn-sm">
             <Download size={15} />
             {t('exportCsvBtn')}
-          </a>
+          </button>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -877,7 +878,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                   student_code: '',
                   full_name: '',
                   email: '',
-                  password: 'student123',
+                  password: '',
                   academic_level_id: levels[0]?.id || 1,
                   country_code: 'TW',
                   timezone: 'Asia/Taipei',
@@ -1094,7 +1095,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                     </option>
                   ))}
                 </select>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportStudiesCsv}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleExportStudiesCsv(exportScope)}>
                   📥 匯出修課紀錄 CSV
                 </button>
               </div>
@@ -1964,14 +1965,13 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                       <div>{sub.content_text || '（附件繳交）'}</div>
                       <div className="flex-gap" style={{ marginTop: 4, flexWrap: 'wrap' }}>
                         {sub.file_name && (
-                          <a
-                            href={withAuthQuery(`/api/assignments/${sub.id}/download`)}
+                          <button type="button" onClick={() => openAttachment(sub, 'download')}
                             className="badge badge-neutral"
                             style={{ textDecoration: 'none', fontSize: 11.5 }}
                             title="下載學生附件"
                           >
                             📎 {sub.file_name}
-                          </a>
+                          </button>
                         )}
                         {sub.gdrive_web_url ? (
                           <a
@@ -2286,6 +2286,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 <label className="form-label">{studentModal.mode === 'create' ? '初始密碼 *' : '重設密碼（留空不變更）'}</label>
                 <input
                   className="input"
+                  type="password" autoComplete="new-password"
                   required={studentModal.mode === 'create'}
                   value={studentModal.mode === 'create' ? studentModal.data.password : studentModal.data.new_password}
                   onChange={(e) =>

@@ -68,7 +68,7 @@ router.post('/lesson/:lessonId/playback-token', requireAuth, (req, res) => {
   }
 
   const hls = getHlsStatus(lessonId);
-  const playbackToken = signPlaybackToken(req.user, lessonId);
+  const playbackToken = signPlaybackToken(req.user, lessonId, req.sessionId);
   const today = new Date().toISOString().slice(0, 10);
   const watermarkText = `${req.user.full_name} | ${req.user.student_code} | ${req.user.email} | ${today}`;
 
@@ -187,7 +187,16 @@ router.get('/demo/:filename', (req, res) => {
 });
 
 // GET /api/videos/lesson/:lessonId/stream — authenticated Google Drive API HTTP Range proxy stream
-router.get('/lesson/:lessonId/stream', requireAuth, async (req, res) => {
+function streamAuth(req, res, next) {
+  if (!req.query.pt) return requireAuth(req, res, next);
+  const lessonId = Number(req.params.lessonId);
+  const p = Number.isSafeInteger(lessonId) && lessonId > 0 && verifyPlaybackToken(req.query.pt, lessonId);
+  if (!p) return res.status(401).end();
+  req.user = { id: p.uid, role: p.role };
+  next();
+}
+
+router.get('/lesson/:lessonId/stream', streamAuth, async (req, res) => {
   const lesson = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(req.params.lessonId));
   if (!lesson) return res.status(404).json({ error: 'Lesson not found' });
 

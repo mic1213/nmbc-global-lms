@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Upload, FileText, CheckCircle2, Clock, AlertCircle, Download } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
-import { apiFetch, withAuthQuery } from '../utils/api.js';
+import { apiFetch, openAttachment } from '../utils/api.js';
 import { formatDateTimeInTz } from '../utils/timezone.js';
 
 export default function AssignmentPanel({ course, submissions = [], userTimezone, onSubmitted }) {
@@ -176,15 +176,14 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
                 )}
 
                 {sub.file_name && (
-                  <a
-                    href={withAuthQuery(`/api/assignments/${sub.id}/download`)}
+                  <button type="button" onClick={() => openAttachment(sub, 'download')}
                     className="btn btn-secondary btn-sm"
                     style={{ marginBottom: 10 }}
                   >
                     <Download size={14} />
                     <FileText size={14} />
                     {sub.file_name}
-                  </a>
+                  </button>
                 )}
 
                 {sub.feedback && (

@@ -6,11 +6,39 @@ import {
   getPublicUser,
   hashPassword,
   requireAuth,
-  signToken,
+  signToken, passwordError,
   verifyPassword,
 } from '../auth.js';
 
 const router = express.Router();
+router.use((_req,res,next)=>{ res.set('Cache-Control','no-store'); next(); });
+
+// Limit consecutive failures per IP and per account at this single LMS instance.
+const failures = new Map();
+const windowMs = 10 * 60_000;
+function guard(keys, res, now) {
+  for (const [key,limit] of keys) {
+    const row=failures.get(key);
+    if (row && row.until>now && row.n>=limit) {
+      res.set('Retry-After',String(Math.ceil((row.until-now)/1000)));
+      res.status(429).json({error:'嘗試次數過多，請稍後再試。'});
+      return false;
+    }
+  }
+  return true;
+}
+function failed(keys,now) {
+  for (const [key] of keys) {
+    const row=failures.get(key);
+    if (row && row.until>now) row.n++;
+    else {
+      if(failures.size>=20000) failures.delete(failures.keys().next().value);
+      failures.set(key,{n:1,until:now+windowMs});
+    }
+  }
+}
+setInterval(()=>{for(const [k,v] of failures) if(v.until<=Date.now()) failures.delete(k);},windowMs).unref();
+
 
 const ROLE_LABELS = {
   student: '🎓 學員登入',
@@ -29,12 +57,19 @@ router.post('/login', (req, res) => {
   if (!identifier || !password) {
     return res.status(400).json({ error: '請輸入帳號（學號／Email）與密碼。' });
   }
-  const normalized = String(identifier).trim();
+  if (typeof identifier!=='string' || typeof password!=='string' || identifier.length>320 ||
+      typeof portalRole !== 'string' || !Object.hasOwn(ROLE_LABELS,portalRole)) return res.status(400).json({error:'請選擇正確登入入口。'});
+  const normalized = identifier.trim();
   const user = db
     .prepare('SELECT * FROM users WHERE lower(email) = lower(?) OR upper(student_code) = upper(?)')
     .get(normalized, normalized);
 
-  if (!user || !verifyPassword(String(password), user.password_hash)) {
+  const now=Date.now();
+  const keys=[['ip:'+req.ip,50]];
+  if(user) keys.push(['login:'+user.id,10]);
+  if (!guard(keys,res,now)) return;
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    failed(keys,now);
     return res.status(401).json({ error: '帳號或密碼錯誤，請重新確認。' });
   }
   if (user.status === 'suspended') {
@@ -73,9 +108,15 @@ router.post('/login', (req, res) => {
     user.id
   );
 
+  failures.delete('login:'+user.id);
   const token = signToken(user, sessionId);
   const publicUser = getPublicUser(user.id);
   return res.json({ token, user: publicUser, loginSettings: loginCfg });
+});
+
+router.post('/logout', requireAuth, (req,res)=>{
+  db.prepare('DELETE FROM login_sessions WHERE sid=? AND user_id=?').run(req.sessionId,req.user.id);
+  res.status(204).end();
 });
 
 // GET /api/auth/me
@@ -90,7 +131,7 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({
     user: {
       ...req.user,
-      earned_credits: Number(earnedRow?.total_credits || 0),
+      earned_credits: Number(((earnedRow?.total_credits || 0) + (req.user.credit_adjustment || 0)).toFixed(1)),
       total_watch_seconds: Number(studyRow?.watch_sec || 0),
       total_reading_seconds: Number(studyRow?.reading_sec || 0),
     },
@@ -123,17 +164,21 @@ router.patch('/preferences', requireAuth, (req, res) => {
 // POST /api/auth/change-password
 router.post('/change-password', requireAuth, (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
-  const minLen = Math.max(4, Number(getLoginSettings().minPasswordLength) || 6);
-  if (!currentPassword || !newPassword || String(newPassword).length < minLen) {
-    return res.status(400).json({ error: `新密碼至少需 ${minLen} 個字元。` });
-  }
+  const error = passwordError(newPassword);
+  if (error || !currentPassword) return res.status(400).json({error:error || '請輸入目前密碼。'});
+  const keys=[['password:'+req.user.id,10]];
+  if (!guard(keys,res,Date.now())) return;
   const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
   if (!verifyPassword(String(currentPassword), row.password_hash)) {
+    failed(keys,Date.now());
     return res.status(400).json({ error: '目前密碼不正確。' });
   }
   db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
     .run(hashPassword(String(newPassword)), req.user.id);
-  res.json({ ok: true });
+  failures.delete(keys[0][0]);
+  const sid=createSessionId();
+  db.prepare('UPDATE users SET active_session_id=? WHERE id=?').run(sid,req.user.id);
+  res.json({ ok: true, token:signToken(req.user,sid) });
 });
 
 export default router;

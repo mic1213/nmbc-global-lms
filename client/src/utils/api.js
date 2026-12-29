@@ -63,7 +63,8 @@ export function setStoredToken(token, portal) {
 }
 
 export async function apiFetch(path, options = {}) {
-  const token = getStoredToken();
+  const portal = getPortalScope();
+  const token = getStoredToken(portal);
   const headers = new Headers(options.headers || {});
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
@@ -78,9 +79,9 @@ export async function apiFetch(path, options = {}) {
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
-    if (res.status === 401 && typeof data === 'object' && data?.code === 'SESSION_REPLACED') {
-      setStoredToken('');
-      window.dispatchEvent(new CustomEvent('lms:session-replaced', { detail: data.error }));
+    if (res.status === 401 && path !== '/api/auth/login' && token && token === getStoredToken(portal) && portal === getPortalScope()) {
+      setStoredToken('', portal);
+      window.dispatchEvent(new CustomEvent('lms:session-replaced', { detail: data?.code === 'SESSION_REPLACED' ? data.error : '登入已逾期，請重新登入。' }));
     }
     const errMsg = typeof data === 'object' && data?.error ? data.error : `HTTP ${res.status}`;
     const err = new Error(errMsg);
@@ -91,9 +92,31 @@ export async function apiFetch(path, options = {}) {
   return data;
 }
 
-export function withAuthQuery(url) {
-  const token = getStoredToken();
-  if (!token) return url;
-  const sep = url.includes('?') ? '&' : '?';
-  return `${url}${sep}token=${encodeURIComponent(token)}`;
+export async function openAttachment(sub, action) {
+  const tab = action === 'preview' ? window.open('about:blank', '_blank') : null;
+  if (tab) tab.opener = null;
+  try {
+    const res = await fetch(`/api/assignments/${sub.id}/${action}`, {
+      headers: { Authorization: 'Bearer ' + getStoredToken() },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('無法取得附件，請確認登入狀態與檔案權限。');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    if (tab && /^(application\/pdf|image\/(png|jpeg|webp|gif)|text\/plain)(;|$)/i.test(blob.type)) {
+      tab.location.replace(url);
+    } else {
+      tab?.close();
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = sub.file_name || 'attachment';
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }
+  } catch (err) {
+    tab?.close();
+    window.alert(err.message);
+  }
 }

@@ -15,7 +15,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
-import { apiFetch, withAuthQuery } from '../utils/api.js';
+import { apiFetch, openAttachment } from '../utils/api.js';
 import { formatDateTimeInTz, getCountryMeta } from '../utils/timezone.js';
 
 const QUICK_FEEDBACKS = [
@@ -503,20 +503,16 @@ export default function TeacherDashboard({ user }) {
                         ☁️ Google Drive 開啟
                       </a>
                     )}
-                    <a
-                      href={withAuthQuery(`/api/assignments/${selected.id}/preview`)}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button type="button" onClick={() => openAttachment(selected, 'preview')}
                       className="btn btn-secondary btn-sm"
                     >
                       <ExternalLink size={14} /> 線上開啟預覽
-                    </a>
-                    <a
-                      href={withAuthQuery(`/api/assignments/${selected.id}/download`)}
+                    </button>
+                    <button type="button" onClick={() => openAttachment(selected, 'download')}
                       className="btn btn-primary btn-sm"
                     >
                       <Download size={14} /> 下載檔案
-                    </a>
+                    </button>
                   </div>
                 </div>
               )}

@@ -1,7 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../auth.js';
-import { evaluateCourseCredit, evaluateGraduationStatus, mergeSegments, safeParseJson, sumSegments } from '../creditEngine.js';
+import { isEnrolled, evaluateCourseCredit, evaluateGraduationStatus, mergeSegments, safeParseJson, sumSegments } from '../creditEngine.js';
 
 const router = express.Router();
 
@@ -35,6 +35,7 @@ router.post('/video-heartbeat', requireAuth, (req, res) => {
     return res.status(404).json({ error: 'Lesson not found' });
   }
 
+  if (!isEnrolled(req.user.id, lesson.course_id)) return res.status(403).json({ error: '尚未取得修課權限' });
   // Sync actual duration if video metadata reports a different real length (for direct/gdrive_api videos)
   let effectiveDuration = Number(lesson.duration_seconds) || 60;
   if (durationSeconds && Number(durationSeconds) >= 5 && lesson.video_source_type !== 'none') {
@@ -114,7 +115,7 @@ router.post('/video-heartbeat', requireAuth, (req, res) => {
     `).run(req.user.id, lesson.course_id, lesson.id, mode === 'embed_study' ? 'embed_study' : 'video', deltaAdded);
   }
 
-  const courseProgress = evaluateCourseCredit(req.user.id, lesson.course_id);
+  const courseProgress = evaluateCourseCredit(req.user.id, lesson.course_id, { persist: true });
   res.json({
     ok: true,
     lessonId: lesson.id,
@@ -135,6 +136,7 @@ router.post('/reading-heartbeat', requireAuth, (req, res) => {
   const lesson = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(lessonId));
   if (!lesson) return res.status(404).json({ error: 'Lesson not found' });
 
+  if (!isEnrolled(req.user.id, lesson.course_id)) return res.status(403).json({ error: '尚未取得修課權限' });
   const safeDelta = Math.max(1, Math.min(30, Number(deltaSeconds) || 0));
 
   let row = db
@@ -159,7 +161,7 @@ router.post('/reading-heartbeat', requireAuth, (req, res) => {
     VALUES (?, ?, ?, 'reading', ?)
   `).run(req.user.id, lesson.course_id, lesson.id, safeDelta);
 
-  const courseProgress = evaluateCourseCredit(req.user.id, lesson.course_id);
+  const courseProgress = evaluateCourseCredit(req.user.id, lesson.course_id, { persist: true });
   const updated = db
     .prepare('SELECT reading_seconds FROM lesson_progress WHERE user_id = ? AND lesson_id = ?')
     .get(req.user.id, lesson.id);
@@ -179,7 +181,6 @@ router.get('/transcript', requireAuth, (req, res) => {
     db.prepare('SELECT course_id, status FROM course_enrollments WHERE user_id = ?').all(req.user.id).map((e) => [e.course_id, e.status])
   );
   const records = courses
-    .filter((c) => enrollMap.get(c.id) === 'ENROLLED' || evaluateCourseCredit(req.user.id, c.id)?.totalStudySeconds > 0)
     .map((c) => {
       const evalRes = evaluateCourseCredit(req.user.id, c.id);
       return {
@@ -192,9 +193,7 @@ router.get('/transcript', requireAuth, (req, res) => {
         enrollmentStatus: enrollMap.get(c.id) || 'NOT_ENROLLED',
         ...evalRes,
       };
-    });
-
-  const totalEarnedCredits = records.reduce((sum, r) => sum + (r.creditAwarded ? r.creditsEarned : 0), 0);
+    }).filter(r => r.enrollmentStatus === 'ENROLLED' || r.totalStudySeconds > 0 || r.creditAwarded);
   const totalWatchSeconds = records.reduce((sum, r) => sum + r.totalWatchSeconds, 0);
   const totalReadingSeconds = records.reduce((sum, r) => sum + r.totalReadingSeconds, 0);
   const graduation = evaluateGraduationStatus(req.user.id);

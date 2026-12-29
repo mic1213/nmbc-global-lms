@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
+import { getLoginSettings, sessionValid } from './auth.js';
 import { db } from './db.js';
 import { streamDriveVideo } from './gdrive.js';
 
@@ -18,14 +19,14 @@ const TMP_DIR = STORAGE_ROOT ? path.join(STORAGE_ROOT, 'tmp_transcode') : path.j
 fs.mkdirSync(HLS_CACHE_DIR, { recursive: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });
 
-const PLAYBACK_SECRET = process.env.PLAYBACK_SECRET || 'nmbc-lms-hls-playback-secret-2026';
+const PLAYBACK_SECRET = crypto.randomBytes(32);
 const PLAYBACK_TTL_SECONDS = 900; // 15-minute short-lived signed playback token
 
-export function signPlaybackToken(user, lessonId) {
+export function signPlaybackToken(user, lessonId, sessionId) {
   return jwt.sign(
     {
       uid: user.id,
-      sid: user.active_session_id || '',
+      sid: sessionId,
       role: user.role,
       lid: Number(lessonId),
       type: 'hls_playback',
@@ -40,10 +41,14 @@ export function verifyPlaybackToken(token, expectedLessonId) {
   try {
     const payload = jwt.verify(token, PLAYBACK_SECRET);
     if (payload.type !== 'hls_playback') return null;
-    if (expectedLessonId && Number(payload.lid) !== Number(expectedLessonId)) return null;
+    if (!Number.isSafeInteger(expectedLessonId) || expectedLessonId <= 0 || payload.lid !== expectedLessonId) return null;
+    if (payload.role === 'student' && !db.prepare(`
+      SELECT 1 FROM lessons l JOIN course_enrollments e ON e.course_id=l.course_id
+      WHERE l.id=? AND e.user_id=? AND e.status='ENROLLED'`).get(expectedLessonId, payload.uid)) return null;
 
     // Enforce single-device session check for students
-    if (payload.role === 'student') {
+    if (!sessionValid(payload.uid, payload.sid)) return null;
+    if (payload.role === 'student' && getLoginSettings().studentSingleDevice) {
       const user = db.prepare('SELECT active_session_id, status FROM users WHERE id = ?').get(payload.uid);
       if (!user || user.status === 'suspended') return null;
       if (user.active_session_id && payload.sid !== user.active_session_id) return null;

@@ -13,7 +13,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
-import { apiFetch, withAuthQuery } from '../utils/api.js';
+import { apiFetch } from '../utils/api.js';
 import { formatVideoClock } from '../utils/timezone.js';
 
 /**
@@ -29,6 +29,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
   const stageRef = useRef(null);
   const videoRef = useRef(null);
   const hlsRef = useRef(null);
+  const refreshed = useRef(null);
 
   const [segments, setSegments] = useState(lesson?.progress?.watchedSegments || []);
   const [maxReached, setMaxReached] = useState(lesson?.progress?.maxReachedPosition || 0);
@@ -123,9 +124,15 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
   // Attach hls.js or native HLS / fallback source when playbackInfo arrives
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !lesson || !playbackInfo) return;
+    if (!v || !lesson || playbackInfo?.lessonId !== Number(lesson.id)) return;
     if (lesson.video_source_type === 'gdrive_embed' || lesson.video_source_type === 'none') return;
 
+    const previous = refreshed.current;
+    refreshed.current = {
+      lessonId: lesson.id,
+      time: previous?.lessonId === lesson.id ? v.currentTime : null,
+      play: previous?.lessonId === lesson.id && !v.paused,
+    };
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
@@ -133,7 +140,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
 
     const fallbackUrl =
       lesson.video_source_type === 'gdrive_api'
-        ? withAuthQuery(lesson.stream_url)
+        ? lesson.stream_url + '?pt=' + encodeURIComponent(playbackInfo.playbackToken)
         : lesson.stream_url;
 
     if (playbackInfo.hlsReady && playbackInfo.playlistUrl) {
@@ -181,7 +188,8 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
         hlsRef.current = null;
       }
     };
-  }, [lesson?.id, playbackInfo?.playlistUrl, playbackInfo?.hlsReady]);
+  }, [lesson?.id, playbackInfo?.playlistUrl, playbackInfo?.hlsReady,
+      lesson?.video_source_type === 'gdrive_api' ? playbackInfo?.playbackToken : null]);
 
   // Listen to fullscreen state so watermark stays overlaid in fullscreen
   useEffect(() => {
@@ -369,7 +377,11 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     if (Number.isFinite(v.duration) && v.duration > 0) {
       setDuration(Math.round(v.duration));
     }
-    const resumeAt = lesson?.progress?.lastPosition || 0;
+    const resumeAt = refreshed.current?.time ?? lesson?.progress?.lastPosition ?? 0;
+    if (refreshed.current?.play) {
+      refreshed.current.play = false;
+      v.play().catch(() => {});
+    }
     if (resumeAt > 1 && resumeAt < (v.duration || 30) - 2) {
       v.currentTime = resumeAt;
       segStartRef.current = resumeAt;
