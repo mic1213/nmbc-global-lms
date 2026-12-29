@@ -355,8 +355,30 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
         String(b.assignment_due_at || '').trim(),
         b.is_published === false ? 0 : 1
       );
-    const created = db.prepare('SELECT * FROM courses WHERE id = ?').get(info.lastInsertRowid);
-    res.status(201).json({ course: { ...created, allowed_level_codes: allowedCodes } });
+    const createdCourseId = Number(info.lastInsertRowid);
+    let enrolledCount = 0;
+    if (Array.isArray(b.initial_student_ids) && b.initial_student_ids.length > 0) {
+      const uniqueIds = [...new Set(b.initial_student_ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+      const nowIso = new Date().toISOString();
+      const checkStudent = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'student'");
+      const upsertEnroll = db.prepare(`
+        INSERT INTO course_enrollments (course_id, user_id, status, source, review_note, reviewed_by, reviewed_at)
+        VALUES (?, ?, 'ENROLLED', 'admin_assigned', ?, ?, ?)
+        ON CONFLICT(course_id, user_id) DO UPDATE SET
+          status = 'ENROLLED',
+          source = 'admin_assigned',
+          review_note = excluded.review_note,
+          reviewed_by = excluded.reviewed_by,
+          reviewed_at = excluded.reviewed_at
+      `);
+      for (const uid of uniqueIds) {
+        if (!checkStudent.get(uid)) continue;
+        upsertEnroll.run(createdCourseId, uid, '建立課程時教務處指派修課', req.user.id, nowIso);
+        enrolledCount += 1;
+      }
+    }
+    const created = db.prepare('SELECT * FROM courses WHERE id = ?').get(createdCourseId);
+    res.status(201).json({ course: { ...created, allowed_level_codes: allowedCodes }, enrolledCount });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

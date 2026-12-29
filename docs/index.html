@@ -432,10 +432,31 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       videoModal: null,
       materialsModal: null,
       editCourseModal: null,
+      createCourseModal: null,
       gradeModal: null,
       pwModal: false,
       resetPwModal: null,
       accountRoleFilter: '',
+      stuSearch: '',
+      stuTrackFilter: 'ALL',
+      stuCountryFilter: 'ALL',
+      stuGradFilter: 'ALL',
+      stuSortBy: 'code',
+      stuSortDir: 'asc',
+      courseSearch: '',
+      courseCatFilter: 'ALL',
+      courseHallFilter: 'ALL',
+      courseTrackFilter: 'ALL',
+      courseVideoFilter: 'ALL',
+      courseSortBy: 'default',
+      courseSortDir: 'asc',
+      gradeStatusFilter: 'ALL',
+      gradeSearch: '',
+      gradeCourseFilter: 'ALL',
+      gradeTrackFilter: 'ALL',
+      gradeWatchFilter: 'ALL',
+      gradeSortBy: 'submittedAt',
+      gradeSortDir: 'desc',
       teacherStatusFilter: '',
       teacherCourseFilter: '',
       teacherSearch: '',
@@ -2163,6 +2184,88 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
       const totalCredits = state.students.reduce((sum, s) => sum + getGradEval(s.code).earned, 0);
       const filteredEnroll = state.enrollments.filter(e => !state.enrollFilter || e.status === state.enrollFilter);
 
+      const sortMark = (curBy, curDir, field) => (curBy === field ? (curDir === 'asc' ? ' ↑' : ' ↓') : ' ↕');
+      const stuCountries = [...new Set(state.students.map(s => s.country).filter(Boolean))].sort();
+      const stuTrackRank = { AUD: 1, BACH: 2, MAST: 3, DOC: 4 };
+      const filteredStudents = state.students.filter(s => {
+        if (state.stuTrackFilter !== 'ALL' && s.track !== state.stuTrackFilter) return false;
+        if (state.stuCountryFilter !== 'ALL' && s.country !== state.stuCountryFilter) return false;
+        const g = getGradEval(s.code);
+        if (state.stuGradFilter === 'ELIGIBLE' && !(g.tr.allowCredits && g.eligible)) return false;
+        if (state.stuGradFilter === 'IN_PROGRESS' && !(g.tr.allowCredits && !g.eligible)) return false;
+        if (state.stuGradFilter === 'AUDIT' && g.tr.allowCredits) return false;
+        const q = state.stuSearch.trim().toLowerCase();
+        if (q && !`${s.name} ${s.code} ${s.email || ''} ${s.tz || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => {
+        const dir = state.stuSortDir === 'asc' ? 1 : -1;
+        const ga = getGradEval(a.code), gb = getGradEval(b.code);
+        const ena = state.enrollments.filter(e => e.stu === a.code && e.status === 'ENROLLED').length;
+        const enb = state.enrollments.filter(e => e.stu === b.code && e.status === 'ENROLLED').length;
+        let cmp = 0;
+        if (state.stuSortBy === 'name') cmp = a.name.localeCompare(b.name, 'zh-Hant');
+        else if (state.stuSortBy === 'track') cmp = (stuTrackRank[a.track] || 9) - (stuTrackRank[b.track] || 9);
+        else if (state.stuSortBy === 'country') cmp = a.country.localeCompare(b.country);
+        else if (state.stuSortBy === 'enrolled') cmp = ena - enb;
+        else if (state.stuSortBy === 'credits') cmp = ga.earned - gb.earned;
+        else if (state.stuSortBy === 'hours') cmp = ga.hours - gb.hours;
+        else cmp = a.code.localeCompare(b.code, undefined, { numeric: true });
+        return cmp * dir;
+      });
+
+      const courseCats = [...new Set(state.courses.map(c => c.category).filter(Boolean))];
+      const filteredCoursesRaw = state.courses.filter(c => {
+        const inHall = c.showInHall !== false;
+        const hasVid = c.lessons.some(l => l.gdriveId || l.src);
+        if (state.courseCatFilter !== 'ALL' && c.category !== state.courseCatFilter) return false;
+        if (state.courseHallFilter === 'OPEN' && !inHall) return false;
+        if (state.courseHallFilter === 'CLOSED' && inHall) return false;
+        if (state.courseTrackFilter !== 'ALL' && !(c.allowedTracks || []).includes(state.courseTrackFilter)) return false;
+        if (state.courseVideoFilter === 'HAS_VIDEO' && !hasVid) return false;
+        if (state.courseVideoFilter === 'NO_VIDEO' && hasVid) return false;
+        const q = state.courseSearch.trim().toLowerCase();
+        if (q && !`${c.code} ${c.tw} ${c.cn} ${c.en} ${c.instructor} ${c.category}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const filteredCourses = state.courseSortBy === 'default'
+        ? (state.courseSortDir === 'asc' ? filteredCoursesRaw : [...filteredCoursesRaw].reverse())
+        : [...filteredCoursesRaw].sort((a, b) => {
+            const dir = state.courseSortDir === 'asc' ? 1 : -1;
+            const ena = state.enrollments.filter(e => e.courseId === a.id && e.status === 'ENROLLED').length;
+            const enb = state.enrollments.filter(e => e.courseId === b.id && e.status === 'ENROLLED').length;
+            let cmp = 0;
+            if (state.courseSortBy === 'code') cmp = a.code.localeCompare(b.code, undefined, { numeric: true });
+            else if (state.courseSortBy === 'title') cmp = pick(a).localeCompare(pick(b), 'zh-Hant');
+            else if (state.courseSortBy === 'credits') cmp = Number(a.credits || 0) - Number(b.credits || 0);
+            else if (state.courseSortBy === 'category') cmp = (a.category || '').localeCompare(b.category || '', 'zh-Hant');
+            else if (state.courseSortBy === 'instructor') cmp = (a.instructor || '').localeCompare(b.instructor || '', 'zh-Hant');
+            else if (state.courseSortBy === 'enrolled') cmp = ena - enb;
+            else if (state.courseSortBy === 'lessons') cmp = a.lessons.length - b.lessons.length;
+            return cmp * dir;
+          });
+
+      const gradeCourses = [...new Map(subs.map(x => [x.c.id, x.c])).values()].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+      const gradeStatusRank = { SUBMITTED: 1, NEEDS_REVISION: 2, APPROVED: 3 };
+      const filteredSubs = subs.filter(x => {
+        if (state.gradeStatusFilter !== 'ALL' && x.cs.status !== state.gradeStatusFilter) return false;
+        if (state.gradeCourseFilter !== 'ALL' && String(x.c.id) !== String(state.gradeCourseFilter)) return false;
+        if (state.gradeTrackFilter !== 'ALL' && x.s.track !== state.gradeTrackFilter) return false;
+        if (state.gradeWatchFilter === 'MET' && x.pct < x.c.reqPct) return false;
+        if (state.gradeWatchFilter === 'UNMET' && x.pct >= x.c.reqPct) return false;
+        const q = state.gradeSearch.trim().toLowerCase();
+        if (q && !`${x.s.name} ${x.s.code} ${x.c.code} ${x.c.tw} ${x.cs.answer || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => {
+        const dir = state.gradeSortDir === 'asc' ? 1 : -1;
+        let cmp = 0;
+        if (state.gradeSortBy === 'student') cmp = a.s.name.localeCompare(b.s.name, 'zh-Hant');
+        else if (state.gradeSortBy === 'course') cmp = a.c.code.localeCompare(b.c.code, undefined, { numeric: true });
+        else if (state.gradeSortBy === 'watch') cmp = a.pct - b.pct;
+        else if (state.gradeSortBy === 'status') cmp = (gradeStatusRank[a.cs.status] || 9) - (gradeStatusRank[b.cs.status] || 9);
+        else cmp = String(a.cs.submittedAt || '').localeCompare(String(b.cs.submittedAt || ''));
+        return cmp * dir;
+      });
+
       return `
         <div class="container" style="padding-top:24px;padding-bottom:56px;">
           <div style="margin-bottom:18px;">
@@ -2241,27 +2344,71 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
               </div>
             </div>
 
-            <div class="card table-wrap">
-              <table>
-                <thead><tr><th>學號 / 姓名</th><th>地區與時區</th><th>學籍身分</th><th>已修課</th><th>畢業學分進度</th><th>管理操作</th></tr></thead>
-                <tbody>
-                  ${state.students.map(s => {
-                    const r = getRegion(s.country); const g = getGradEval(s.code);
-                    const enCnt = state.enrollments.filter(e => e.stu === s.code && e.status === 'ENROLLED').length;
-                    return `<tr>
-                      <td><strong>${s.name}</strong><div class="mono" style="font-size:12px;color:var(--ink-muted);">${s.code}</div></td>
-                      <td>${r.flag} ${r.tw} <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">(${s.tz})</span></td>
-                      <td><select data-prom="${s.code}" class="select" style="width:auto;padding:4px 8px;">${state.tracks.map(tr => `<option value="${tr.code}" ${tr.code===s.track?'selected':''}>${tr.tw}</option>`).join('')}</select></td>
-                      <td class="mono">${enCnt} 門</td>
-                      <td>
-                        ${g.tr.allowCredits ? `<span class="badge mono ${g.eligible?'badge-emerald':'badge-gold'}">${g.earned} / ${g.reqCredits} 學分${g.customReq!==null&&g.customReq!==undefined?' (個別)':''}${g.eligible?' ✓':''}</span>` : `<span class="badge badge-neutral">旁聽不計學分（累計 ${g.hours}h）</span>`}
-                        ${g.adj !== 0 ? `<div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:2px;">抵免 ${g.adj>0?'+'+g.adj:g.adj}</div>` : ''}
-                      </td>
-                      <td><button data-open-roster="${s.code}" class="btn btn-primary btn-sm">📋 選課與學分</button></td>
-                    </tr>`;
-                  }).join('')}
-                </tbody>
-              </table>
+            <div class="card">
+              <div class="card-pad flex-between" style="padding-bottom:10px;flex-wrap:wrap;gap:8px;">
+                <h3 style="font-size:15.5px;">全球學生學籍與畢業進度總表（顯示 ${filteredStudents.length} / ${state.students.length} 位）</h3>
+              </div>
+              <div style="padding:10px 16px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--bg-inset);display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <input id="stuSearchIn" class="input" style="max-width:210px;padding:6px 10px;font-size:13px;" placeholder="🔍 搜尋姓名／學號／Email…" value="${esc(state.stuSearch)}" />
+                <select id="stuTrackSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL">學籍：全部</option>
+                  ${state.tracks.map(tr => `<option value="${tr.code}" ${state.stuTrackFilter===tr.code?'selected':''}>${tr.tw} (${tr.code})</option>`).join('')}
+                </select>
+                <select id="stuCountrySel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL">地區：全部</option>
+                  ${stuCountries.map(cc => { const r = getRegion(cc); return `<option value="${cc}" ${state.stuCountryFilter===cc?'selected':''}>${r.flag} ${r.tw}</option>`; }).join('')}
+                </select>
+                <select id="stuGradSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL" ${state.stuGradFilter==='ALL'?'selected':''}>畢業狀態：全部</option>
+                  <option value="ELIGIBLE" ${state.stuGradFilter==='ELIGIBLE'?'selected':''}>✓ 已達畢業學分</option>
+                  <option value="IN_PROGRESS" ${state.stuGradFilter==='IN_PROGRESS'?'selected':''}>⏳ 學分累積中</option>
+                  <option value="AUDIT" ${state.stuGradFilter==='AUDIT'?'selected':''}>旁聽不計學分</option>
+                </select>
+                <div class="flex-gap" style="margin-left:auto;flex-wrap:wrap;">
+                  <select id="stuSortSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                    <option value="code" ${state.stuSortBy==='code'?'selected':''}>排序：學號</option>
+                    <option value="name" ${state.stuSortBy==='name'?'selected':''}>排序：姓名</option>
+                    <option value="track" ${state.stuSortBy==='track'?'selected':''}>排序：學籍身分</option>
+                    <option value="country" ${state.stuSortBy==='country'?'selected':''}>排序：國家地區</option>
+                    <option value="enrolled" ${state.stuSortBy==='enrolled'?'selected':''}>排序：已修課程數</option>
+                    <option value="credits" ${state.stuSortBy==='credits'?'selected':''}>排序：已取得學分</option>
+                    <option value="hours" ${state.stuSortBy==='hours'?'selected':''}>排序：累計時數</option>
+                  </select>
+                  <button type="button" id="stuSortDirBtn" class="btn btn-secondary btn-sm">${state.stuSortDir==='asc'?'↑ 升冪':'↓ 降冪'}</button>
+                  ${(state.stuSearch || state.stuTrackFilter !== 'ALL' || state.stuCountryFilter !== 'ALL' || state.stuGradFilter !== 'ALL') ? `<button type="button" id="resetStuFiltersBtn" class="btn btn-ghost btn-sm">✕ 清除篩選</button>` : ''}
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-stu-sort="code" style="cursor:pointer;user-select:none;">學號 / 姓名${sortMark(state.stuSortBy, state.stuSortDir, 'code')}</th>
+                      <th data-stu-sort="country" style="cursor:pointer;user-select:none;">地區與時區${sortMark(state.stuSortBy, state.stuSortDir, 'country')}</th>
+                      <th data-stu-sort="track" style="cursor:pointer;user-select:none;">學籍身分${sortMark(state.stuSortBy, state.stuSortDir, 'track')}</th>
+                      <th data-stu-sort="enrolled" style="cursor:pointer;user-select:none;">已修課${sortMark(state.stuSortBy, state.stuSortDir, 'enrolled')}</th>
+                      <th data-stu-sort="credits" style="cursor:pointer;user-select:none;">畢業學分進度${sortMark(state.stuSortBy, state.stuSortDir, 'credits')}</th>
+                      <th>管理操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${filteredStudents.length === 0 ? `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--ink-muted);">查無符合目前篩選條件的學員資料。</td></tr>` : filteredStudents.map(s => {
+                      const r = getRegion(s.country); const g = getGradEval(s.code);
+                      const enCnt = state.enrollments.filter(e => e.stu === s.code && e.status === 'ENROLLED').length;
+                      return `<tr>
+                        <td><strong>${s.name}</strong><div class="mono" style="font-size:12px;color:var(--ink-muted);">${s.code}</div></td>
+                        <td>${r.flag} ${r.tw} <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">(${s.tz})</span></td>
+                        <td><select data-prom="${s.code}" class="select" style="width:auto;padding:4px 8px;">${state.tracks.map(tr => `<option value="${tr.code}" ${tr.code===s.track?'selected':''}>${tr.tw}</option>`).join('')}</select></td>
+                        <td class="mono">${enCnt} 門</td>
+                        <td>
+                          ${g.tr.allowCredits ? `<span class="badge mono ${g.eligible?'badge-emerald':'badge-gold'}">${g.earned} / ${g.reqCredits} 學分${g.customReq!==null&&g.customReq!==undefined?' (個別)':''}${g.eligible?' ✓':''}</span>` : `<span class="badge badge-neutral">旁聽不計學分（累計 ${g.hours}h）</span>`}
+                          ${g.adj !== 0 ? `<div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:2px;">抵免 ${g.adj>0?'+'+g.adj:g.adj}</div>` : ''}
+                        </td>
+                        <td><button data-open-roster="${s.code}" class="btn btn-primary btn-sm">📋 選課與學分</button></td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ` : ''}
 
@@ -2331,12 +2478,55 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
                   共 <strong>${state.courses.length} 門課程</strong>（合計 <strong>${state.courses.reduce((s,c)=>s+Number(c.credits||0),0)} 學分</strong>）｜大廳開放 <strong>${state.courses.filter(c=>c.showInHall!==false).length} 門</strong> · 隱藏 <strong>${state.courses.filter(c=>c.showInHall===false).length} 門</strong> ｜ 已綁影片 ${state.courses.filter(c=>c.lessons.some(l=>l.gdriveId || l.src)).length} 門
                 </div>
               </div>
-              <button type="button" id="toggleCourseHallBtn" class="btn btn-sm ${state.loginSettings.courseHallEnabled===false?'btn-emerald':'btn-danger'}" style="font-weight:700;">
-                ${state.loginSettings.courseHallEnabled===false ? '✅ 開放課程大廳' : '🚫 關閉課程大廳'}
-              </button>
+              <div class="flex-gap" style="flex-wrap:wrap;">
+                <button type="button" id="openCreateCourseBtn" class="btn btn-primary btn-sm">➕ 建立新課程</button>
+                <button type="button" id="toggleCourseHallBtn" class="btn btn-sm ${state.loginSettings.courseHallEnabled===false?'btn-emerald':'btn-danger'}" style="font-weight:700;">
+                  ${state.loginSettings.courseHallEnabled===false ? '✅ 開放課程大廳' : '🚫 關閉課程大廳'}
+                </button>
+              </div>
             </div>
+
+            <div class="card card-pad" style="margin-bottom:14px;padding:12px 16px;">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <input id="courseSearchIn" class="input" style="max-width:220px;padding:6px 10px;font-size:13px;" placeholder="🔍 搜尋課號／課名／授課老師…" value="${esc(state.courseSearch)}" />
+                <select id="courseCatSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL">分類：全部</option>
+                  ${courseCats.map(cat => `<option value="${esc(cat)}" ${state.courseCatFilter===cat?'selected':''}>${cat}</option>`).join('')}
+                </select>
+                <select id="courseHallSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL" ${state.courseHallFilter==='ALL'?'selected':''}>大廳狀態：全部</option>
+                  <option value="OPEN" ${state.courseHallFilter==='OPEN'?'selected':''}>🌐 大廳開放</option>
+                  <option value="CLOSED" ${state.courseHallFilter==='CLOSED'?'selected':''}>🚫 大廳已關閉</option>
+                </select>
+                <select id="courseTrackSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL">開放學籍：全部</option>
+                  ${state.tracks.map(tr => `<option value="${tr.code}" ${state.courseTrackFilter===tr.code?'selected':''}>${tr.tw} (${tr.code})</option>`).join('')}
+                </select>
+                <select id="courseVideoSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL" ${state.courseVideoFilter==='ALL'?'selected':''}>影片狀態：全部</option>
+                  <option value="HAS_VIDEO" ${state.courseVideoFilter==='HAS_VIDEO'?'selected':''}>🎬 已有課程影片</option>
+                  <option value="NO_VIDEO" ${state.courseVideoFilter==='NO_VIDEO'?'selected':''}>🎞️ 尚無影片（候補）</option>
+                </select>
+                <div class="flex-gap" style="margin-left:auto;flex-wrap:wrap;">
+                  <span class="mono" style="font-size:12.5px;color:var(--ink-muted);">顯示 ${filteredCourses.length} / ${state.courses.length} 門</span>
+                  <select id="courseSortSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                    <option value="default" ${state.courseSortBy==='default'?'selected':''}>排序：預設順序</option>
+                    <option value="code" ${state.courseSortBy==='code'?'selected':''}>排序：課程代碼</option>
+                    <option value="title" ${state.courseSortBy==='title'?'selected':''}>排序：課程名稱</option>
+                    <option value="credits" ${state.courseSortBy==='credits'?'selected':''}>排序：學分數</option>
+                    <option value="category" ${state.courseSortBy==='category'?'selected':''}>排序：課程分類</option>
+                    <option value="instructor" ${state.courseSortBy==='instructor'?'selected':''}>排序：授課老師</option>
+                    <option value="enrolled" ${state.courseSortBy==='enrolled'?'selected':''}>排序：已修課人數</option>
+                    <option value="lessons" ${state.courseSortBy==='lessons'?'selected':''}>排序：單元數</option>
+                  </select>
+                  <button type="button" id="courseSortDirBtn" class="btn btn-secondary btn-sm">${state.courseSortDir==='asc'?'↑ 升冪':'↓ 降冪'}</button>
+                  ${(state.courseSearch || state.courseCatFilter !== 'ALL' || state.courseHallFilter !== 'ALL' || state.courseTrackFilter !== 'ALL' || state.courseVideoFilter !== 'ALL') ? `<button type="button" id="resetCourseFiltersBtn" class="btn btn-ghost btn-sm">✕ 清除篩選</button>` : ''}
+                </div>
+              </div>
+            </div>
+
             <div style="display:flex;flex-direction:column;gap:12px;">
-              ${state.courses.map(c => {
+              ${filteredCourses.length === 0 ? `<div class="card card-pad" style="text-align:center;color:var(--ink-muted);padding:28px;">查無符合目前篩選條件的課程。</div>` : filteredCourses.map(c => {
                 const enCnt = state.enrollments.filter(e => e.courseId === c.id && e.status === 'ENROLLED').length;
                 const hasRealVideo = c.lessons.some(l => l.gdriveId || l.src);
                 const matCnt = getCourseMaterials(c.id).length;
@@ -2376,30 +2566,78 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
             <div class="notice-gold" style="margin-bottom:14px;">
               💡 授課教師也可直接由右上角切換至<strong>「👨‍🏫 教師系統（批改作業）」</strong>獨立工作台檢閱作業與撰寫回饋。
             </div>
-            <div class="card table-wrap">
-              <table>
-                <thead><tr><th>學生 / 學籍</th><th>課程</th><th>影片觀看 %</th><th>作業內容與附件</th><th>狀態與教師回饋</th><th>批改操作</th></tr></thead>
-                <tbody>
-                  ${subs.map(x => `<tr>
-                    <td><strong>${x.s.name}</strong><div style="font-size:12px;color:var(--ink-muted);">${x.s.code} · ${getTrack(x.s.track).tw}</div></td>
-                    <td><strong>${x.c.code}</strong> · ${pick(x.c)}</td>
-                    <td class="mono"><span class="badge ${x.pct>=x.c.reqPct?'badge-emerald':'badge-gold'}">${x.pct}% / ${x.c.reqPct}%</span></td>
-                    <td style="max-width:250px;">
-                      <div style="font-size:13px;max-height:42px;overflow:hidden;">${x.cs.answer || '（附件繳交）'}</div>
-                      ${x.cs.fileName ? `<div style="margin-top:4px;"><span class="badge badge-neutral">📎 ${x.cs.fileName}</span></div>` : ''}
-                    </td>
-                    <td style="max-width:220px;">
-                      <div class="flex-gap" style="margin-bottom:3px;">
-                        <span class="badge ${x.cs.status==='APPROVED'?'badge-emerald':x.cs.status==='NEEDS_REVISION'?'badge-crimson':'badge-gold'}">${x.cs.status==='APPROVED'?'✓ 已通過':x.cs.status==='NEEDS_REVISION'?'↩️ 需補交':'⏳ 待批改'}</span>
-                      </div>
-                      <div style="font-size:12px;color:var(--ink-secondary);max-height:34px;overflow:hidden;">${x.cs.feedback ? '💬 ' + x.cs.feedback : '尚未填寫回饋'}</div>
-                    </td>
-                    <td>
-                      <button data-open-grade="${x.s.code}:${x.c.id}" class="btn btn-sm ${x.cs.status==='SUBMITTED'?'btn-primary':'btn-secondary'}">👁️ 查看與填寫回饋</button>
-                    </td>
-                  </tr>`).join('')}
-                </tbody>
-              </table>
+            <div class="card">
+              <div class="card-pad flex-between" style="flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--border);">
+                <h3 style="font-size:16px;">作業批改佇列（顯示 ${filteredSubs.length} / ${subs.length} 份）</h3>
+                <div class="flex-gap" style="flex-wrap:wrap;">
+                  ${[['ALL','全部狀態'],['SUBMITTED','⏳ 待批改'],['APPROVED','✓ 已通過'],['NEEDS_REVISION','↩️ 需補交']].map(([v,l]) => `
+                    <button type="button" data-gstat="${v}" class="btn btn-sm ${state.gradeStatusFilter===v?'btn-primary':'btn-secondary'}">${l}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div style="padding:10px 16px;border-bottom:1px solid var(--border);background:var(--bg-inset);display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <input id="gradeSearchIn" class="input" style="max-width:220px;padding:6px 10px;font-size:13px;" placeholder="🔍 搜尋學生／學號／課程／作業…" value="${esc(state.gradeSearch)}" />
+                <select id="gradeCourseSel" class="select" style="width:auto;max-width:220px;padding:6px 10px;font-size:13px;">
+                  <option value="ALL">課程：全部</option>
+                  ${gradeCourses.map(c => `<option value="${c.id}" ${String(state.gradeCourseFilter)===String(c.id)?'selected':''}>${c.code} · ${c.tw}</option>`).join('')}
+                </select>
+                <select id="gradeTrackSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL">學籍：全部</option>
+                  ${state.tracks.map(tr => `<option value="${tr.code}" ${state.gradeTrackFilter===tr.code?'selected':''}>${tr.tw} (${tr.code})</option>`).join('')}
+                </select>
+                <select id="gradeWatchSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="ALL" ${state.gradeWatchFilter==='ALL'?'selected':''}>觀看進度：全部</option>
+                  <option value="MET" ${state.gradeWatchFilter==='MET'?'selected':''}>✓ 已達觀看門檻</option>
+                  <option value="UNMET" ${state.gradeWatchFilter==='UNMET'?'selected':''}>⏳ 尚未達門檻</option>
+                </select>
+                <div class="flex-gap" style="margin-left:auto;flex-wrap:wrap;">
+                  <select id="gradeSortSel" class="select" style="width:auto;padding:6px 10px;font-size:13px;">
+                    <option value="submittedAt" ${state.gradeSortBy==='submittedAt'?'selected':''}>排序：繳交時間</option>
+                    <option value="student" ${state.gradeSortBy==='student'?'selected':''}>排序：學生姓名</option>
+                    <option value="course" ${state.gradeSortBy==='course'?'selected':''}>排序：課程代碼</option>
+                    <option value="watch" ${state.gradeSortBy==='watch'?'selected':''}>排序：影片觀看 %</option>
+                    <option value="status" ${state.gradeSortBy==='status'?'selected':''}>排序：批改狀態</option>
+                  </select>
+                  <button type="button" id="gradeSortDirBtn" class="btn btn-secondary btn-sm">${state.gradeSortDir==='asc'?'↑ 升冪':'↓ 降冪'}</button>
+                  ${(state.gradeSearch || state.gradeStatusFilter !== 'ALL' || state.gradeCourseFilter !== 'ALL' || state.gradeTrackFilter !== 'ALL' || state.gradeWatchFilter !== 'ALL') ? `<button type="button" id="resetGradeFiltersBtn" class="btn btn-ghost btn-sm">✕ 清除篩選</button>` : ''}
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-grade-sort="student" style="cursor:pointer;user-select:none;">學生 / 學籍${sortMark(state.gradeSortBy, state.gradeSortDir, 'student')}</th>
+                      <th data-grade-sort="course" style="cursor:pointer;user-select:none;">課程${sortMark(state.gradeSortBy, state.gradeSortDir, 'course')}</th>
+                      <th data-grade-sort="watch" style="cursor:pointer;user-select:none;">影片觀看 %${sortMark(state.gradeSortBy, state.gradeSortDir, 'watch')}</th>
+                      <th>作業內容與附件</th>
+                      <th data-grade-sort="submittedAt" style="cursor:pointer;user-select:none;">繳交時間${sortMark(state.gradeSortBy, state.gradeSortDir, 'submittedAt')}</th>
+                      <th data-grade-sort="status" style="cursor:pointer;user-select:none;">狀態與教師回饋${sortMark(state.gradeSortBy, state.gradeSortDir, 'status')}</th>
+                      <th>批改操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${filteredSubs.length === 0 ? `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--ink-muted);">查無符合目前篩選條件的作業紀錄。</td></tr>` : filteredSubs.map(x => `<tr>
+                      <td><strong>${x.s.name}</strong><div style="font-size:12px;color:var(--ink-muted);">${x.s.code} · ${getTrack(x.s.track).tw}</div></td>
+                      <td><strong>${x.c.code}</strong> · ${pick(x.c)}</td>
+                      <td class="mono"><span class="badge ${x.pct>=x.c.reqPct?'badge-emerald':'badge-gold'}">${x.pct}% / ${x.c.reqPct}%</span></td>
+                      <td style="max-width:230px;">
+                        <div style="font-size:13px;max-height:42px;overflow:hidden;">${x.cs.answer || '（附件繳交）'}</div>
+                        ${x.cs.fileName ? `<div style="margin-top:4px;"><span class="badge badge-neutral">📎 ${x.cs.fileName}</span></div>` : ''}
+                      </td>
+                      <td class="mono" style="font-size:12px;color:var(--ink-muted);white-space:nowrap;">${x.cs.submittedAt ? fmtTz(x.cs.submittedAt, 'Asia/Taipei') : '—'}</td>
+                      <td style="max-width:210px;">
+                        <div class="flex-gap" style="margin-bottom:3px;">
+                          <span class="badge ${x.cs.status==='APPROVED'?'badge-emerald':x.cs.status==='NEEDS_REVISION'?'badge-crimson':'badge-gold'}">${x.cs.status==='APPROVED'?'✓ 已通過':x.cs.status==='NEEDS_REVISION'?'↩️ 需補交':'⏳ 待批改'}</span>
+                        </div>
+                        <div style="font-size:12px;color:var(--ink-secondary);max-height:34px;overflow:hidden;">${x.cs.feedback ? '💬 ' + x.cs.feedback : '尚未填寫回饋'}</div>
+                      </td>
+                      <td>
+                        <button data-open-grade="${x.s.code}:${x.c.id}" class="btn btn-sm ${x.cs.status==='SUBMITTED'?'btn-primary':'btn-secondary'}">👁️ 查看與填寫回饋</button>
+                      </td>
+                    </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ` : ''}
 
@@ -2889,6 +3127,102 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
             </div>
           `;
         }
+      }
+      if (state.createCourseModal) {
+        const nc = state.createCourseModal;
+        const q = (nc.stuSearch || '').trim().toLowerCase();
+        const visibleStus = state.students.filter(s => {
+          if (nc.stuTrack && nc.stuTrack !== 'ALL' && s.track !== nc.stuTrack) return false;
+          if (q && !`${s.name} ${s.code} ${s.email || ''}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        html += `
+          <div class="modal-backdrop" id="modalBg">
+            <div class="modal-panel" style="max-width:680px;" onclick="event.stopPropagation()">
+              <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+                <h3>➕ 建立新課程</h3>
+                <button id="closeModal" class="btn btn-ghost btn-sm">✕</button>
+              </div>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label class="form-label">課程代碼 *</label>
+                  <input id="ncCode" type="text" class="input mono" placeholder="例如：COR-201" value="${esc(nc.code)}" />
+                </div>
+                <div class="form-field">
+                  <label class="form-label">課程分類</label>
+                  <input id="ncCategory" type="text" class="input" value="${esc(nc.category)}" placeholder="聖經研究" />
+                </div>
+                <div class="form-field full">
+                  <label class="form-label">課程名稱 *</label>
+                  <input id="ncTitle" type="text" class="input" value="${esc(nc.tw)}" placeholder="例如：從羅馬書看職場恩典" />
+                </div>
+                <div class="form-field full">
+                  <label class="form-label">授課老師</label>
+                  <input id="ncInstructor" type="text" class="input" value="${esc(nc.instructor)}" />
+                </div>
+                <div class="form-field">
+                  <label class="form-label">學分數</label>
+                  <input id="ncCredits" type="number" step="0.5" min="0" class="input mono" value="${nc.credits}" />
+                </div>
+                <div class="form-field">
+                  <label class="form-label">影片觀看門檻 (%)</label>
+                  <input id="ncReqPct" type="number" min="10" max="100" class="input mono" value="${nc.reqPct}" />
+                </div>
+                <div class="form-field full">
+                  <label class="form-label">開放修讀學籍</label>
+                  <div class="flex-gap" style="flex-wrap:wrap;">
+                    ${state.tracks.map(tr => `
+                      <label class="flex-gap" style="font-size:13px;cursor:pointer;">
+                        <input type="checkbox" data-nc-track="${tr.code}" ${nc.allowedTracks.includes(tr.code)?'checked':''} />
+                        ${tr.tw}
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+                <div class="form-field full">
+                  <div class="flex-between" style="margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+                    <label class="form-label" style="margin-bottom:0;">👥 勾選初始上課學員（建立課程時同步開通修課權限）</label>
+                    <span class="badge badge-emerald mono">已勾選 ${nc.selectedStudents.length} / ${state.students.length} 位</span>
+                  </div>
+                  <div style="border:1px solid var(--border);border-radius:10px;background:var(--bg-inset);padding:10px;display:flex;flex-direction:column;gap:8px;">
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                      <input id="ncStuSearch" class="input" style="flex:1 1 160px;padding:5px 9px;font-size:12.5px;" placeholder="🔍 搜尋姓名／學號…" value="${esc(nc.stuSearch || '')}" />
+                      <select id="ncStuTrackSel" class="select" style="width:auto;padding:5px 8px;font-size:12.5px;">
+                        <option value="ALL">全部學籍</option>
+                        ${state.tracks.map(tr => `<option value="${tr.code}" ${nc.stuTrack===tr.code?'selected':''}>${tr.tw}</option>`).join('')}
+                      </select>
+                      <button type="button" id="ncStuSelectAllBtn" class="btn btn-secondary btn-sm">全選目前名單</button>
+                      <button type="button" id="ncStuClearBtn" class="btn btn-ghost btn-sm">清空已選</button>
+                    </div>
+                    <div style="max-height:190px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;">
+                      ${visibleStus.length === 0 ? `<div style="font-size:12.5px;color:var(--ink-muted);padding:8px;">查無符合條件的學員</div>` : visibleStus.map(s => {
+                        const checked = nc.selectedStudents.includes(s.code);
+                        const r = getRegion(s.country);
+                        return `
+                          <label style="display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:7px;border:1px solid ${checked?'var(--navy)':'var(--border)'};background:${checked?'var(--navy-soft)':'#fff'};cursor:pointer;font-size:12.5px;">
+                            <input type="checkbox" data-nc-stu="${s.code}" ${checked?'checked':''} />
+                            <div style="min-width:0;flex:1;">
+                              <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.flag} ${s.name}</div>
+                              <div class="mono" style="font-size:11px;color:var(--ink-muted);">${s.code} · ${getTrack(s.track).tw}</div>
+                            </div>
+                          </label>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                </div>
+                <div class="form-field full">
+                  <label class="form-label">課程簡介</label>
+                  <textarea id="ncDesc" class="textarea">${esc(nc.desc || '')}</textarea>
+                </div>
+              </div>
+              <div class="flex-gap" style="justify-content:flex-end;margin-top:16px;">
+                <button id="cancelModal" class="btn btn-secondary">取消</button>
+                <button id="saveNewCourseBtn" class="btn btn-primary">💾 建立課程</button>
+              </div>
+            </div>
+          </div>
+        `;
       }
       if (state.materialsModal) {
         const c = state.courses.find(x => x.id === state.materialsModal);
@@ -3760,8 +4094,171 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
         }catch{authError();render()}
       });
 
+      // Admin /staff-cms/students, /courses, /grading filters & sorting
+      const bindSearchKeepFocus = (id, setter) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const run = () => {
+          const pos = el.selectionStart;
+          setter(el.value);
+          render();
+          const next = document.getElementById(id);
+          if (next) {
+            next.focus({ preventScroll: true });
+            try { next.setSelectionRange(pos, pos); } catch {}
+          }
+        };
+        el.addEventListener('input', (e) => { if (!e.isComposing) run(); });
+        el.addEventListener('compositionend', run);
+      };
+      bindSearchKeepFocus('stuSearchIn', (v) => { state.stuSearch = v; });
+      document.getElementById('stuTrackSel')?.addEventListener('change', (e) => { state.stuTrackFilter = e.target.value; render(); });
+      document.getElementById('stuCountrySel')?.addEventListener('change', (e) => { state.stuCountryFilter = e.target.value; render(); });
+      document.getElementById('stuGradSel')?.addEventListener('change', (e) => { state.stuGradFilter = e.target.value; render(); });
+      document.getElementById('stuSortSel')?.addEventListener('change', (e) => { state.stuSortBy = e.target.value; render(); });
+      document.getElementById('stuSortDirBtn')?.addEventListener('click', () => { state.stuSortDir = state.stuSortDir === 'asc' ? 'desc' : 'asc'; render(); });
+      document.getElementById('resetStuFiltersBtn')?.addEventListener('click', () => { Object.assign(state, { stuSearch: '', stuTrackFilter: 'ALL', stuCountryFilter: 'ALL', stuGradFilter: 'ALL' }); render(); });
+      document.querySelectorAll('[data-stu-sort]').forEach(th => th.addEventListener('click', () => {
+        const f = th.dataset.stuSort;
+        if (state.stuSortBy === f) state.stuSortDir = state.stuSortDir === 'asc' ? 'desc' : 'asc';
+        else { state.stuSortBy = f; state.stuSortDir = 'asc'; }
+        render();
+      }));
+
+      bindSearchKeepFocus('courseSearchIn', (v) => { state.courseSearch = v; });
+      document.getElementById('courseCatSel')?.addEventListener('change', (e) => { state.courseCatFilter = e.target.value; render(); });
+      document.getElementById('courseHallSel')?.addEventListener('change', (e) => { state.courseHallFilter = e.target.value; render(); });
+      document.getElementById('courseTrackSel')?.addEventListener('change', (e) => { state.courseTrackFilter = e.target.value; render(); });
+      document.getElementById('courseVideoSel')?.addEventListener('change', (e) => { state.courseVideoFilter = e.target.value; render(); });
+      document.getElementById('courseSortSel')?.addEventListener('change', (e) => { state.courseSortBy = e.target.value; render(); });
+      document.getElementById('courseSortDirBtn')?.addEventListener('click', () => { state.courseSortDir = state.courseSortDir === 'asc' ? 'desc' : 'asc'; render(); });
+      document.getElementById('resetCourseFiltersBtn')?.addEventListener('click', () => { Object.assign(state, { courseSearch: '', courseCatFilter: 'ALL', courseHallFilter: 'ALL', courseTrackFilter: 'ALL', courseVideoFilter: 'ALL' }); render(); });
+
+      document.querySelectorAll('[data-gstat]').forEach(b => b.addEventListener('click', () => { state.gradeStatusFilter = b.dataset.gstat; render(); }));
+      bindSearchKeepFocus('gradeSearchIn', (v) => { state.gradeSearch = v; });
+      document.getElementById('gradeCourseSel')?.addEventListener('change', (e) => { state.gradeCourseFilter = e.target.value; render(); });
+      document.getElementById('gradeTrackSel')?.addEventListener('change', (e) => { state.gradeTrackFilter = e.target.value; render(); });
+      document.getElementById('gradeWatchSel')?.addEventListener('change', (e) => { state.gradeWatchFilter = e.target.value; render(); });
+      document.getElementById('gradeSortSel')?.addEventListener('change', (e) => { state.gradeSortBy = e.target.value; render(); });
+      document.getElementById('gradeSortDirBtn')?.addEventListener('click', () => { state.gradeSortDir = state.gradeSortDir === 'asc' ? 'desc' : 'asc'; render(); });
+      document.getElementById('resetGradeFiltersBtn')?.addEventListener('click', () => { Object.assign(state, { gradeStatusFilter: 'ALL', gradeSearch: '', gradeCourseFilter: 'ALL', gradeTrackFilter: 'ALL', gradeWatchFilter: 'ALL' }); render(); });
+      document.querySelectorAll('[data-grade-sort]').forEach(th => th.addEventListener('click', () => {
+        const f = th.dataset.gradeSort;
+        if (state.gradeSortBy === f) state.gradeSortDir = state.gradeSortDir === 'asc' ? 'desc' : 'asc';
+        else { state.gradeSortBy = f; state.gradeSortDir = 'asc'; }
+        render();
+      }));
+
+      // Create New Course modal (with student checklist selector)
+      const syncNcDraft = () => {
+        if (!state.createCourseModal) return;
+        const nc = state.createCourseModal;
+        const g = (id) => document.getElementById(id);
+        if (g('ncCode')) nc.code = g('ncCode').value;
+        if (g('ncCategory')) nc.category = g('ncCategory').value;
+        if (g('ncTitle')) nc.tw = g('ncTitle').value;
+        if (g('ncInstructor')) nc.instructor = g('ncInstructor').value;
+        if (g('ncCredits')) nc.credits = Number(g('ncCredits').value) || 0;
+        if (g('ncReqPct')) nc.reqPct = Number(g('ncReqPct').value) || 80;
+        if (g('ncDesc')) nc.desc = g('ncDesc').value;
+      };
+      document.getElementById('openCreateCourseBtn')?.addEventListener('click', () => {
+        state.createCourseModal = {
+          code: '',
+          category: '聖經研究',
+          tw: '',
+          instructor: '朱植森院長 / 鍾采靈院長',
+          credits: 3,
+          reqPct: 80,
+          allowedTracks: ['AUD', 'BACH', 'MAST', 'DOC'],
+          desc: '',
+          selectedStudents: [],
+          stuSearch: '',
+          stuTrack: 'ALL',
+        };
+        render();
+      });
+      document.querySelectorAll('[data-nc-track]').forEach(cb => cb.addEventListener('change', () => {
+        syncNcDraft();
+        const tCode = cb.dataset.ncTrack;
+        const arr = state.createCourseModal.allowedTracks;
+        state.createCourseModal.allowedTracks = cb.checked ? [...new Set([...arr, tCode])] : arr.filter(x => x !== tCode);
+        render();
+      }));
+      bindSearchKeepFocus('ncStuSearch', (v) => { syncNcDraft(); if (state.createCourseModal) state.createCourseModal.stuSearch = v; });
+      document.getElementById('ncStuTrackSel')?.addEventListener('change', (e) => { syncNcDraft(); state.createCourseModal.stuTrack = e.target.value; render(); });
+      document.querySelectorAll('[data-nc-stu]').forEach(cb => cb.addEventListener('change', () => {
+        syncNcDraft();
+        const sCode = cb.dataset.ncStu;
+        const arr = state.createCourseModal.selectedStudents;
+        state.createCourseModal.selectedStudents = cb.checked ? [...new Set([...arr, sCode])] : arr.filter(x => x !== sCode);
+        render();
+      }));
+      document.getElementById('ncStuSelectAllBtn')?.addEventListener('click', () => {
+        syncNcDraft();
+        const nc = state.createCourseModal;
+        const q = (nc.stuSearch || '').trim().toLowerCase();
+        const vis = state.students.filter(s => (nc.stuTrack === 'ALL' || s.track === nc.stuTrack) && (!q || `${s.name} ${s.code} ${s.email || ''}`.toLowerCase().includes(q))).map(s => s.code);
+        nc.selectedStudents = [...new Set([...nc.selectedStudents, ...vis])];
+        render();
+      });
+      document.getElementById('ncStuClearBtn')?.addEventListener('click', () => {
+        syncNcDraft();
+        state.createCourseModal.selectedStudents = [];
+        render();
+      });
+      document.getElementById('saveNewCourseBtn')?.addEventListener('click', () => {
+        syncNcDraft();
+        const nc = state.createCourseModal;
+        const code = String(nc.code || '').trim().toUpperCase();
+        const title = String(nc.tw || '').trim();
+        if (!code || !title) { alert('請填寫課程代碼與課程名稱。'); return; }
+        if (state.courses.some(c => c.code.toUpperCase() === code)) { alert('此課程代碼已存在，請更換其他代碼。'); return; }
+        const nextId = Math.max(0, ...state.courses.map(c => c.id)) + 1;
+        const newObj = {
+          id: nextId,
+          num: nextId,
+          code,
+          category: String(nc.category || '聖經研究').trim(),
+          credits: Math.max(0, Number(nc.credits) || 0),
+          reqPct: Math.max(10, Math.min(100, Number(nc.reqPct) || 80)),
+          cover: './assets/cover-1.svg',
+          allowedTracks: nc.allowedTracks.length ? nc.allowedTracks : ['AUD', 'BACH', 'MAST', 'DOC'],
+          allowSelfApply: true,
+          showInHall: true,
+          tw: title,
+          cn: title,
+          en: title,
+          desc: String(nc.desc || '').trim() || `《${title}》課程簡介。`,
+          instructor: String(nc.instructor || 'NMBC 職場聖經學院 講師團').trim(),
+          dueUtc: '2027-06-30T15:59:00.000Z',
+          prompt: `請於完成《${title}》後撰寫實踐反思報告。`,
+          lessons: [
+            { id: nextId * 100 + 1, title: `${title} — 第 1 堂（影片候補）`, src: '', poster: '', gdriveId: '', videoPending: true, dur: 30, reading: `《${title}》第 1 堂課程精讀與講義。` },
+          ],
+        };
+        state.courses.push(newObj);
+        let enCount = 0;
+        for (const sCode of nc.selectedStudents) {
+          state.enrollments.unshift({
+            id: Date.now() + enCount,
+            courseId: nextId,
+            stu: sCode,
+            status: 'ENROLLED',
+            source: 'admin_assigned',
+            reason: '',
+            note: '建立課程時教務處指派修課',
+            customCredits: null,
+            studyMode: 'online',
+          });
+          enCount += 1;
+        }
+        state.createCourseModal = null;
+        showToast(enCount > 0 ? `✅ 已建立新課程：${code}，並同步為 ${enCount} 位學員開通修課權限！` : `✅ 已建立新課程：${code}`);
+      });
+
       // Modal close handlers
-      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.materialsModal = null; state.editCourseModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
+      const closeAll = () => { state.applyModal = null; state.editTrackModal = null; state.accessModal = null; state.rosterModal = null; state.attendanceModal = null; state.videoModal = null; state.materialsModal = null; state.editCourseModal = null; state.createCourseModal = null; state.gradeModal = null; state.pwModal = false; state.resetPwModal = null; render(); };
       document.getElementById('closeModal')?.addEventListener('click', closeAll);
       document.getElementById('cancelModal')?.addEventListener('click', closeAll);
       document.getElementById('modalBg')?.addEventListener('click', closeAll);

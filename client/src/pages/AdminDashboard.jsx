@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   BookOpen,
@@ -91,7 +91,34 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     assignment_prompt: '',
     assignment_due_at: '2027-02-28T15:59:00.000Z',
     cover_image: '/covers/cover-1.svg',
+    initial_student_ids: [],
   });
+  const [newCourseStuSearch, setNewCourseStuSearch] = useState('');
+  const [newCourseStuTrack, setNewCourseStuTrack] = useState('ALL');
+
+  // Filter & Sort states for /staff-cms/students, /courses, /grading
+  const [stuSearch, setStuSearch] = useState('');
+  const [stuTrackFilter, setStuTrackFilter] = useState('ALL');
+  const [stuCountryFilter, setStuCountryFilter] = useState('ALL');
+  const [stuGradFilter, setStuGradFilter] = useState('ALL'); // ALL | ELIGIBLE | IN_PROGRESS | AUDIT
+  const [stuSortBy, setStuSortBy] = useState('student_code');
+  const [stuSortDir, setStuSortDir] = useState('asc');
+
+  const [courseSearch, setCourseSearch] = useState('');
+  const [courseCatFilter, setCourseCatFilter] = useState('ALL');
+  const [courseHallFilter, setCourseHallFilter] = useState('ALL'); // ALL | OPEN | CLOSED
+  const [courseTrackFilter, setCourseTrackFilter] = useState('ALL');
+  const [courseVideoFilter, setCourseVideoFilter] = useState('ALL'); // ALL | HAS_VIDEO | NO_VIDEO
+  const [courseSortBy, setCourseSortBy] = useState('default');
+  const [courseSortDir, setCourseSortDir] = useState('asc');
+
+  const [gradeSearch, setGradeSearch] = useState('');
+  const [gradeCourseFilter, setGradeCourseFilter] = useState('ALL');
+  const [gradeTrackFilter, setGradeTrackFilter] = useState('ALL');
+  const [gradeWatchFilter, setGradeWatchFilter] = useState('ALL'); // ALL | MET | UNMET
+  const [gradeSortBy, setGradeSortBy] = useState('submitted_at');
+  const [gradeSortDir, setGradeSortDir] = useState('desc');
+
   const [newLesson, setNewLesson] = useState({
     title_zh_tw: '',
     title_en: '',
@@ -105,6 +132,201 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [driveParseResult, setDriveParseResult] = useState(null);
   const [gradeForm, setGradeForm] = useState({ score: 90, feedback: '' });
   const [saJsonInput, setSaJsonInput] = useState('');
+
+  const toggleSort = (curBy, curDir, setBy, setDir, field) => {
+    if (curBy === field) {
+      setDir(curDir === 'asc' ? 'desc' : 'asc');
+    } else {
+      setBy(field);
+      setDir('asc');
+    }
+  };
+  const sortIndicator = (curBy, curDir, field) => (curBy === field ? (curDir === 'asc' ? ' ↑' : ' ↓') : ' ↕');
+
+  const studentCountries = useMemo(() => {
+    const set = new Set();
+    students.forEach((s) => { if (s.country_code) set.add(s.country_code); });
+    return [...set].sort();
+  }, [students]);
+
+  const filteredStudents = useMemo(() => {
+    const q = stuSearch.trim().toLowerCase();
+    const list = students.filter((st) => {
+      if (stuTrackFilter !== 'ALL' && st.level_code !== stuTrackFilter) return false;
+      if (stuCountryFilter !== 'ALL' && st.country_code !== stuCountryFilter) return false;
+      const g = st.graduation || {};
+      if (stuGradFilter === 'ELIGIBLE' && !(g.allowCreditAward !== false && g.eligible)) return false;
+      if (stuGradFilter === 'IN_PROGRESS' && !(g.allowCreditAward !== false && !g.eligible)) return false;
+      if (stuGradFilter === 'AUDIT' && g.allowCreditAward !== false) return false;
+      if (q) {
+        const hay = `${st.full_name || ''} ${st.student_code || ''} ${st.email || ''} ${st.timezone || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const dir = stuSortDir === 'asc' ? 1 : -1;
+    const trackRank = { AUD: 1, BACH: 2, MAST: 3, DOC: 4 };
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      switch (stuSortBy) {
+        case 'full_name':
+          cmp = String(a.full_name || '').localeCompare(String(b.full_name || ''), 'zh-Hant');
+          break;
+        case 'level_code':
+          cmp = (trackRank[a.level_code] || 9) - (trackRank[b.level_code] || 9);
+          break;
+        case 'country_code':
+          cmp = String(a.country_code || '').localeCompare(String(b.country_code || ''));
+          break;
+        case 'enrolled_courses':
+          cmp = Number(a.enrolled_courses || 0) - Number(b.enrolled_courses || 0);
+          break;
+        case 'earned_credits':
+          cmp = Number(a.graduation?.earnedCredits || 0) - Number(b.graduation?.earnedCredits || 0);
+          break;
+        case 'study_seconds':
+          cmp =
+            (Number(a.total_watch_seconds || 0) + Number(a.total_reading_seconds || 0)) -
+            (Number(b.total_watch_seconds || 0) + Number(b.total_reading_seconds || 0));
+          break;
+        case 'student_code':
+        default:
+          cmp = String(a.student_code || '').localeCompare(String(b.student_code || ''), undefined, { numeric: true });
+          break;
+      }
+      return cmp * dir;
+    });
+  }, [students, stuSearch, stuTrackFilter, stuCountryFilter, stuGradFilter, stuSortBy, stuSortDir]);
+
+  const courseCategories = useMemo(() => {
+    const set = new Set();
+    courses.forEach((c) => { if (c.category) set.add(c.category); });
+    return [...set];
+  }, [courses]);
+
+  const filteredCourses = useMemo(() => {
+    const q = courseSearch.trim().toLowerCase();
+    const list = courses.filter((c) => {
+      const inHall = c.is_published !== false;
+      if (courseCatFilter !== 'ALL' && (c.category || '') !== courseCatFilter) return false;
+      if (courseHallFilter === 'OPEN' && !inHall) return false;
+      if (courseHallFilter === 'CLOSED' && inHall) return false;
+      if (courseTrackFilter !== 'ALL' && !(c.allowed_level_codes || []).includes(courseTrackFilter)) return false;
+      const hasVid = Number(c.video_lesson_count || 0) > 0;
+      if (courseVideoFilter === 'HAS_VIDEO' && !hasVid) return false;
+      if (courseVideoFilter === 'NO_VIDEO' && hasVid) return false;
+      if (q) {
+        const hay = `${c.code || ''} ${c.title_zh_tw || ''} ${c.title_zh_cn || ''} ${c.title_en || ''} ${c.instructor_name || ''} ${c.category || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (courseSortBy === 'default') {
+      return courseSortDir === 'asc' ? list : [...list].reverse();
+    }
+    const dir = courseSortDir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      switch (courseSortBy) {
+        case 'code':
+          cmp = String(a.code || '').localeCompare(String(b.code || ''), undefined, { numeric: true });
+          break;
+        case 'title':
+          cmp = String(pickField(a, 'title') || '').localeCompare(String(pickField(b, 'title') || ''), 'zh-Hant');
+          break;
+        case 'credits':
+          cmp = Number(a.credits || 0) - Number(b.credits || 0);
+          break;
+        case 'category':
+          cmp = String(a.category || '').localeCompare(String(b.category || ''), 'zh-Hant');
+          break;
+        case 'instructor':
+          cmp = String(a.instructor_name || '').localeCompare(String(b.instructor_name || ''), 'zh-Hant');
+          break;
+        case 'enrolled_count':
+          cmp = Number(a.enrolled_count || 0) - Number(b.enrolled_count || 0);
+          break;
+        case 'lesson_count':
+          cmp = Number(a.lesson_count || 0) - Number(b.lesson_count || 0);
+          break;
+        default:
+          cmp = Number(a.id || 0) - Number(b.id || 0);
+          break;
+      }
+      return cmp * dir;
+    });
+  }, [courses, courseSearch, courseCatFilter, courseHallFilter, courseTrackFilter, courseVideoFilter, courseSortBy, courseSortDir, lang]);
+
+  const gradeCourseOptions = useMemo(() => {
+    const map = new Map();
+    submissions.forEach((s) => {
+      if (s.course_id && !map.has(s.course_id)) {
+        map.set(s.course_id, { id: s.course_id, code: s.course_code, title: s.course_title_zh_tw });
+      }
+    });
+    return [...map.values()].sort((a, b) => String(a.code || '').localeCompare(String(b.code || ''), undefined, { numeric: true }));
+  }, [submissions]);
+
+  const filteredSubmissions = useMemo(() => {
+    const q = gradeSearch.trim().toLowerCase();
+    const list = submissions.filter((sub) => {
+      if (gradeCourseFilter !== 'ALL' && String(sub.course_id) !== String(gradeCourseFilter)) return false;
+      if (gradeTrackFilter !== 'ALL' && sub.level_code !== gradeTrackFilter) return false;
+      if (gradeWatchFilter === 'MET' && !sub.watch_requirement_met) return false;
+      if (gradeWatchFilter === 'UNMET' && sub.watch_requirement_met) return false;
+      if (q) {
+        const hay = `${sub.student_name || ''} ${sub.student_code || ''} ${sub.course_code || ''} ${sub.course_title_zh_tw || ''} ${sub.content_text || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const dir = gradeSortDir === 'asc' ? 1 : -1;
+    const statusRank = { SUBMITTED: 1, NEEDS_REVISION: 2, APPROVED: 3 };
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      switch (gradeSortBy) {
+        case 'student_name':
+          cmp = String(a.student_name || '').localeCompare(String(b.student_name || ''), 'zh-Hant');
+          break;
+        case 'course_code':
+          cmp = String(a.course_code || '').localeCompare(String(b.course_code || ''), undefined, { numeric: true });
+          break;
+        case 'watch_percent':
+          cmp = Number(a.student_watch_percent || 0) - Number(b.student_watch_percent || 0);
+          break;
+        case 'status':
+          cmp = (statusRank[a.status] || 9) - (statusRank[b.status] || 9);
+          break;
+        case 'submitted_at':
+        default:
+          cmp = String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''));
+          break;
+      }
+      return cmp * dir;
+    });
+  }, [submissions, gradeSearch, gradeCourseFilter, gradeTrackFilter, gradeWatchFilter, gradeSortBy, gradeSortDir]);
+
+  const newCourseFilteredStudents = useMemo(() => {
+    const q = newCourseStuSearch.trim().toLowerCase();
+    return students.filter((st) => {
+      if (newCourseStuTrack !== 'ALL' && st.level_code !== newCourseStuTrack) return false;
+      if (q) {
+        const hay = `${st.full_name || ''} ${st.student_code || ''} ${st.email || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [students, newCourseStuSearch, newCourseStuTrack]);
+
+  const toggleInitialStudent = (studentId) => {
+    setNewCourse((prev) => {
+      const ids = prev.initial_student_ids || [];
+      return {
+        ...prev,
+        initial_student_ids: ids.includes(studentId) ? ids.filter((id) => id !== studentId) : [...ids, studentId],
+      };
+    });
+  };
 
   const showToast = (msg) => {
     setToast(msg);
@@ -419,10 +641,35 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const handleSaveCourse = async (e) => {
     e.preventDefault();
     try {
-      await apiFetch('/api/courses', { method: 'POST', body: newCourse });
+      const createdCode = newCourse.code;
+      const res = await apiFetch('/api/courses', { method: 'POST', body: newCourse });
       setCourseModal(false);
+      setNewCourse({
+        code: '',
+        title_zh_tw: '',
+        title_en: '',
+        description_zh_tw: '',
+        instructor_name: 'NMBC 職場聖經學院 講師團',
+        category: '聖經研究',
+        credits: 3.0,
+        allowed_level_codes: ['AUD', 'BACH', 'MAST', 'DOC'],
+        allow_self_apply: true,
+        required_watch_percent: 80,
+        assignment_required: true,
+        assignment_prompt: '',
+        assignment_due_at: '2027-02-28T15:59:00.000Z',
+        cover_image: '/covers/cover-1.svg',
+        initial_student_ids: [],
+      });
+      setNewCourseStuSearch('');
+      setNewCourseStuTrack('ALL');
       await refreshAll();
-      showToast(`已建立新課程：${newCourse.code}`);
+      const cnt = Number(res.enrolledCount || 0);
+      showToast(
+        cnt > 0
+          ? `✅ 已建立新課程：${createdCode}，並同步為 ${cnt} 位學員開通修課權限！`
+          : `✅ 已建立新課程：${createdCode}`
+      );
     } catch (err) {
       alert(err.message);
     }
@@ -756,7 +1003,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
           {/* Student Registry Table */}
           <div className="card">
             <div className="card-pad flex-between" style={{ paddingBottom: 12, flexWrap: 'wrap', gap: 10 }}>
-              <h3 style={{ fontSize: 16 }}>全球學生學籍與畢業進度總表 ({students.length})</h3>
+              <h3 style={{ fontSize: 16 }}>
+                全球學生學籍與畢業進度總表（顯示 {filteredStudents.length} / {students.length} 位）
+              </h3>
               <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                 <select
                   className="select"
@@ -776,21 +1025,133 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 </button>
               </div>
             </div>
+
+            {/* Filter & Sort Toolbar for /staff-cms/students */}
+            <div
+              style={{
+                padding: '12px 20px',
+                borderTop: '1px solid var(--border-hairline)',
+                borderBottom: '1px solid var(--border-hairline)',
+                background: 'var(--bg-inset)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                alignItems: 'center',
+              }}
+            >
+              <input
+                className="input"
+                style={{ maxWidth: 220, padding: '6px 10px', fontSize: 13 }}
+                placeholder="🔍 搜尋姓名／學號／Email…"
+                value={stuSearch}
+                onChange={(e) => setStuSearch(e.target.value)}
+              />
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={stuTrackFilter}
+                onChange={(e) => setStuTrackFilter(e.target.value)}
+              >
+                <option value="ALL">學籍：全部</option>
+                {levels.map((lv) => (
+                  <option key={lv.code} value={lv.code}>{lv.name_zh_tw} ({lv.code})</option>
+                ))}
+              </select>
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={stuCountryFilter}
+                onChange={(e) => setStuCountryFilter(e.target.value)}
+              >
+                <option value="ALL">地區：全部</option>
+                {studentCountries.map((cc) => {
+                  const m = getCountryMeta(cc);
+                  return <option key={cc} value={cc}>{m.flag} {getCountryName(cc, lang)}</option>;
+                })}
+              </select>
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={stuGradFilter}
+                onChange={(e) => setStuGradFilter(e.target.value)}
+              >
+                <option value="ALL">畢業狀態：全部</option>
+                <option value="ELIGIBLE">✓ 已達畢業學分</option>
+                <option value="IN_PROGRESS">⏳ 學分累積中</option>
+                <option value="AUDIT">旁聽不計學分</option>
+              </select>
+              <div className="flex-gap" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
+                <select
+                  className="select"
+                  style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                  value={stuSortBy}
+                  onChange={(e) => setStuSortBy(e.target.value)}
+                >
+                  <option value="student_code">排序：學號</option>
+                  <option value="full_name">排序：姓名</option>
+                  <option value="level_code">排序：學籍身分</option>
+                  <option value="country_code">排序：國家地區</option>
+                  <option value="enrolled_courses">排序：已修課程數</option>
+                  <option value="earned_credits">排序：已取得學分</option>
+                  <option value="study_seconds">排序：累計學習時數</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setStuSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                >
+                  {stuSortDir === 'asc' ? '↑ 升冪' : '↓ 降冪'}
+                </button>
+                {(stuSearch || stuTrackFilter !== 'ALL' || stuCountryFilter !== 'ALL' || stuGradFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setStuSearch('');
+                      setStuTrackFilter('ALL');
+                      setStuCountryFilter('ALL');
+                      setStuGradFilter('ALL');
+                    }}
+                  >
+                    ✕ 清除篩選
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>學號 / 姓名</th>
-                    <th>學籍身分</th>
-                    <th>地區與時區</th>
-                    <th>已修課程</th>
-                    <th>畢業學分進度</th>
-                    <th>累計時數</th>
+                    <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(stuSortBy, stuSortDir, setStuSortBy, setStuSortDir, 'student_code')}>
+                      學號 / 姓名{sortIndicator(stuSortBy, stuSortDir, 'student_code')}
+                    </th>
+                    <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(stuSortBy, stuSortDir, setStuSortBy, setStuSortDir, 'level_code')}>
+                      學籍身分{sortIndicator(stuSortBy, stuSortDir, 'level_code')}
+                    </th>
+                    <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(stuSortBy, stuSortDir, setStuSortBy, setStuSortDir, 'country_code')}>
+                      地區與時區{sortIndicator(stuSortBy, stuSortDir, 'country_code')}
+                    </th>
+                    <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(stuSortBy, stuSortDir, setStuSortBy, setStuSortDir, 'enrolled_courses')}>
+                      已修課程{sortIndicator(stuSortBy, stuSortDir, 'enrolled_courses')}
+                    </th>
+                    <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(stuSortBy, stuSortDir, setStuSortBy, setStuSortDir, 'earned_credits')}>
+                      畢業學分進度{sortIndicator(stuSortBy, stuSortDir, 'earned_credits')}
+                    </th>
+                    <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(stuSortBy, stuSortDir, setStuSortBy, setStuSortDir, 'study_seconds')}>
+                      累計時數{sortIndicator(stuSortBy, stuSortDir, 'study_seconds')}
+                    </th>
                     <th>操作</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {students.map((st) => {
+                  {filteredStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: 28, color: 'var(--ink-muted)' }}>
+                        查無符合目前篩選條件的學員資料。
+                      </td>
+                    </tr>
+                  ) : filteredStudents.map((st) => {
                     const meta = getCountryMeta(st.country_code);
                     const g = st.graduation || {};
                     return (
@@ -1079,7 +1440,108 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             </button>
           </div>
 
-          {courses.map((course) => {
+          {/* Filter & Sort Toolbar for /staff-cms/courses */}
+          <div className="card card-pad" style={{ padding: '12px 16px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <input
+                className="input"
+                style={{ maxWidth: 230, padding: '6px 10px', fontSize: 13 }}
+                placeholder="🔍 搜尋課號／課名／授課老師…"
+                value={courseSearch}
+                onChange={(e) => setCourseSearch(e.target.value)}
+              />
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={courseCatFilter}
+                onChange={(e) => setCourseCatFilter(e.target.value)}
+              >
+                <option value="ALL">分類：全部</option>
+                {courseCategories.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={courseHallFilter}
+                onChange={(e) => setCourseHallFilter(e.target.value)}
+              >
+                <option value="ALL">大廳狀態：全部</option>
+                <option value="OPEN">🌐 大廳開放</option>
+                <option value="CLOSED">🚫 大廳已關閉</option>
+              </select>
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={courseTrackFilter}
+                onChange={(e) => setCourseTrackFilter(e.target.value)}
+              >
+                <option value="ALL">開放學籍：全部</option>
+                {levels.map((lv) => (
+                  <option key={lv.code} value={lv.code}>{lv.name_zh_tw} ({lv.code})</option>
+                ))}
+              </select>
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={courseVideoFilter}
+                onChange={(e) => setCourseVideoFilter(e.target.value)}
+              >
+                <option value="ALL">影片狀態：全部</option>
+                <option value="HAS_VIDEO">🎬 已有課程影片</option>
+                <option value="NO_VIDEO">🎞️ 尚無影片（候補）</option>
+              </select>
+              <div className="flex-gap" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
+                <span className="text-muted mono" style={{ fontSize: 12.5 }}>
+                  顯示 {filteredCourses.length} / {courses.length} 門
+                </span>
+                <select
+                  className="select"
+                  style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                  value={courseSortBy}
+                  onChange={(e) => setCourseSortBy(e.target.value)}
+                >
+                  <option value="default">排序：預設順序</option>
+                  <option value="code">排序：課程代碼</option>
+                  <option value="title">排序：課程名稱</option>
+                  <option value="credits">排序：學分數</option>
+                  <option value="category">排序：課程分類</option>
+                  <option value="instructor">排序：授課老師</option>
+                  <option value="enrolled_count">排序：已修課人數</option>
+                  <option value="lesson_count">排序：單元數</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setCourseSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                >
+                  {courseSortDir === 'asc' ? '↑ 升冪' : '↓ 降冪'}
+                </button>
+                {(courseSearch || courseCatFilter !== 'ALL' || courseHallFilter !== 'ALL' || courseTrackFilter !== 'ALL' || courseVideoFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setCourseSearch('');
+                      setCourseCatFilter('ALL');
+                      setCourseHallFilter('ALL');
+                      setCourseTrackFilter('ALL');
+                      setCourseVideoFilter('ALL');
+                    }}
+                  >
+                    ✕ 清除篩選
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {filteredCourses.length === 0 ? (
+            <div className="card card-pad" style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: 32 }}>
+              查無符合目前篩選條件的課程。
+            </div>
+          ) : filteredCourses.map((course) => {
             const lessons = courseDetailMap[course.id];
             const inHall = course.is_published !== false;
             return (
@@ -1262,12 +1724,14 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
         <div className="card">
           <div className="card-pad flex-between" style={{ flexWrap: 'wrap', gap: 12, borderBottom: '1px solid var(--border-hairline)' }}>
             <div>
-              <h3 style={{ fontSize: 17 }}>作業批改與自動學分審核佇列</h3>
+              <h3 style={{ fontSize: 17 }}>
+                作業批改與自動學分審核佇列（顯示 {filteredSubmissions.length} / {submissions.length} 份）
+              </h3>
               <p className="text-secondary" style={{ fontSize: 13 }}>
-                批改評定「通過」時，系統會依該生學籍（學士／碩士／旁聽）自動檢核並核發學分！
+                批改評定「通過」時，系統會依該生學籍（旁聽／學士／碩士／博士）自動檢核並核發學分！
               </p>
             </div>
-            <div className="flex-gap">
+            <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
               {[
                 { val: '', label: t('allStatuses') },
                 { val: 'SUBMITTED', label: t('status_SUBMITTED') },
@@ -1289,20 +1753,125 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             </div>
           </div>
 
+          {/* Filter & Sort Toolbar for /staff-cms/grading */}
+          <div
+            style={{
+              padding: '12px 20px',
+              borderBottom: '1px solid var(--border-hairline)',
+              background: 'var(--bg-inset)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              alignItems: 'center',
+            }}
+          >
+            <input
+              className="input"
+              style={{ maxWidth: 230, padding: '6px 10px', fontSize: 13 }}
+              placeholder="🔍 搜尋學生／學號／課程／作業…"
+              value={gradeSearch}
+              onChange={(e) => setGradeSearch(e.target.value)}
+            />
+            <select
+              className="select"
+              style={{ width: 'auto', maxWidth: 220, padding: '6px 10px', fontSize: 13 }}
+              value={gradeCourseFilter}
+              onChange={(e) => setGradeCourseFilter(e.target.value)}
+            >
+              <option value="ALL">課程：全部</option>
+              {gradeCourseOptions.map((c) => (
+                <option key={c.id} value={String(c.id)}>{c.code} · {c.title}</option>
+              ))}
+            </select>
+            <select
+              className="select"
+              style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+              value={gradeTrackFilter}
+              onChange={(e) => setGradeTrackFilter(e.target.value)}
+            >
+              <option value="ALL">學籍：全部</option>
+              {levels.map((lv) => (
+                <option key={lv.code} value={lv.code}>{lv.name_zh_tw} ({lv.code})</option>
+              ))}
+            </select>
+            <select
+              className="select"
+              style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+              value={gradeWatchFilter}
+              onChange={(e) => setGradeWatchFilter(e.target.value)}
+            >
+              <option value="ALL">觀看進度：全部</option>
+              <option value="MET">✓ 已達觀看門檻</option>
+              <option value="UNMET">⏳ 尚未達觀看門檻</option>
+            </select>
+            <div className="flex-gap" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
+              <select
+                className="select"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                value={gradeSortBy}
+                onChange={(e) => setGradeSortBy(e.target.value)}
+              >
+                <option value="submitted_at">排序：繳交時間</option>
+                <option value="student_name">排序：學生姓名</option>
+                <option value="course_code">排序：課程代碼</option>
+                <option value="watch_percent">排序：影片觀看 %</option>
+                <option value="status">排序：批改狀態</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setGradeSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+              >
+                {gradeSortDir === 'asc' ? '↑ 升冪' : '↓ 降冪'}
+              </button>
+              {(gradeSearch || gradeCourseFilter !== 'ALL' || gradeTrackFilter !== 'ALL' || gradeWatchFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setGradeSearch('');
+                    setGradeCourseFilter('ALL');
+                    setGradeTrackFilter('ALL');
+                    setGradeWatchFilter('ALL');
+                  }}
+                >
+                  ✕ 清除篩選
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>學生 / 學籍</th>
-                  <th>課程</th>
-                  <th>影片觀看檢核</th>
+                  <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(gradeSortBy, gradeSortDir, setGradeSortBy, setGradeSortDir, 'student_name')}>
+                    學生 / 學籍{sortIndicator(gradeSortBy, gradeSortDir, 'student_name')}
+                  </th>
+                  <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(gradeSortBy, gradeSortDir, setGradeSortBy, setGradeSortDir, 'course_code')}>
+                    課程{sortIndicator(gradeSortBy, gradeSortDir, 'course_code')}
+                  </th>
+                  <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(gradeSortBy, gradeSortDir, setGradeSortBy, setGradeSortDir, 'watch_percent')}>
+                    影片觀看檢核{sortIndicator(gradeSortBy, gradeSortDir, 'watch_percent')}
+                  </th>
                   <th>繳交內容</th>
-                  <th>狀態 / 分數</th>
+                  <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(gradeSortBy, gradeSortDir, setGradeSortBy, setGradeSortDir, 'submitted_at')}>
+                    繳交時間{sortIndicator(gradeSortBy, gradeSortDir, 'submitted_at')}
+                  </th>
+                  <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort(gradeSortBy, gradeSortDir, setGradeSortBy, setGradeSortDir, 'status')}>
+                    批改狀態{sortIndicator(gradeSortBy, gradeSortDir, 'status')}
+                  </th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                {submissions.map((sub) => (
+                {filteredSubmissions.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: 28, color: 'var(--ink-muted)' }}>
+                      查無符合目前篩選條件的作業紀錄。
+                    </td>
+                  </tr>
+                ) : filteredSubmissions.map((sub) => (
                   <tr key={sub.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{sub.student_name}</div>
@@ -1317,7 +1886,10 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                         {sub.student_watch_percent}% / {sub.required_watch_percent}%
                       </span>
                     </td>
-                    <td style={{ maxWidth: 280, fontSize: 13 }}>{sub.content_text || '（附件）'}</td>
+                    <td style={{ maxWidth: 260, fontSize: 13 }}>{sub.content_text || '（附件）'}</td>
+                    <td className="mono text-muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                      {sub.submitted_at ? formatDateTimeInTz(sub.submitted_at, user?.timezone || 'Asia/Taipei', lang) : '—'}
+                    </td>
                     <td>
                       <span className={`badge ${sub.status === 'APPROVED' ? 'badge-emerald' : sub.status === 'NEEDS_REVISION' ? 'badge-crimson' : 'badge-gold'}`}>
                         {t(`status_${sub.status}`)}
@@ -1624,11 +2196,11 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
 
       {/* MODAL: Create Course */}
       {courseModal && (
-        <div className="modal-backdrop" onClick={() => setCourseModal(null)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop" onClick={() => setCourseModal(false)}>
+          <div className="modal-panel" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>建立新課程</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCourseModal(null)}><X size={18} /></button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCourseModal(false)}><X size={18} /></button>
             </div>
             <form onSubmit={handleSaveCourse} className="form-grid">
               <div className="form-field">
@@ -1643,6 +2215,10 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 <label className="form-label">課程名稱 *</label>
                 <input className="input" required value={newCourse.title_zh_tw} onChange={(e) => setNewCourse({ ...newCourse, title_zh_tw: e.target.value })} />
               </div>
+              <div className="form-field full">
+                <label className="form-label">授課老師</label>
+                <input className="input" value={newCourse.instructor_name} onChange={(e) => setNewCourse({ ...newCourse, instructor_name: e.target.value })} />
+              </div>
               <div className="form-field">
                 <label className="form-label">學分數</label>
                 <input className="input" type="number" step="0.5" value={newCourse.credits} onChange={(e) => setNewCourse({ ...newCourse, credits: Number(e.target.value) })} />
@@ -1653,7 +2229,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
               </div>
               <div className="form-field full">
                 <label className="form-label">開放修讀學籍</label>
-                <div className="flex-gap">
+                <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                   {levels.map((lv) => (
                     <label key={lv.code} className="flex-gap" style={{ cursor: 'pointer', fontSize: 13.5 }}>
                       <input
@@ -1664,6 +2240,117 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                       {lv.name_zh_tw}
                     </label>
                   ))}
+                </div>
+              </div>
+              <div className="form-field full">
+                <div className="flex-between" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+                  <label className="form-label" style={{ marginBottom: 0 }}>
+                    👥 勾選初始上課學員（建立課程時同步開通修課權限）
+                  </label>
+                  <span className="badge badge-emerald mono">
+                    已勾選 {(newCourse.initial_student_ids || []).length} / {students.length} 位
+                  </span>
+                </div>
+                <div
+                  style={{
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 10,
+                    background: 'var(--bg-inset)',
+                    padding: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <input
+                      className="input"
+                      style={{ flex: '1 1 160px', padding: '5px 9px', fontSize: 12.5 }}
+                      placeholder="🔍 搜尋姓名／學號…"
+                      value={newCourseStuSearch}
+                      onChange={(e) => setNewCourseStuSearch(e.target.value)}
+                    />
+                    <select
+                      className="select"
+                      style={{ width: 'auto', padding: '5px 8px', fontSize: 12.5 }}
+                      value={newCourseStuTrack}
+                      onChange={(e) => setNewCourseStuTrack(e.target.value)}
+                    >
+                      <option value="ALL">全部學籍</option>
+                      {levels.map((lv) => (
+                        <option key={lv.code} value={lv.code}>{lv.name_zh_tw}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        const visibleIds = newCourseFilteredStudents.map((s) => s.id);
+                        setNewCourse((prev) => ({
+                          ...prev,
+                          initial_student_ids: [...new Set([...(prev.initial_student_ids || []), ...visibleIds])],
+                        }));
+                      }}
+                    >
+                      全選目前名單
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setNewCourse((prev) => ({ ...prev, initial_student_ids: [] }))}
+                    >
+                      清空已選
+                    </button>
+                  </div>
+                  <div
+                    style={{
+                      maxHeight: 190,
+                      overflowY: 'auto',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                      gap: 6,
+                      paddingRight: 2,
+                    }}
+                  >
+                    {newCourseFilteredStudents.length === 0 ? (
+                      <div className="text-muted" style={{ fontSize: 12.5, padding: 10 }}>
+                        查無符合條件的學員
+                      </div>
+                    ) : newCourseFilteredStudents.map((st) => {
+                      const checked = (newCourse.initial_student_ids || []).includes(st.id);
+                      const meta = getCountryMeta(st.country_code);
+                      return (
+                        <label
+                          key={st.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            padding: '6px 9px',
+                            borderRadius: 7,
+                            border: `1px solid ${checked ? 'var(--navy)' : 'var(--border-hairline)'}`,
+                            background: checked ? 'var(--navy-soft)' : '#fff',
+                            cursor: 'pointer',
+                            fontSize: 12.5,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleInitialStudent(st.id)}
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {meta.flag} {st.full_name}
+                            </div>
+                            <div className="mono text-muted" style={{ fontSize: 11 }}>
+                              {st.student_code} · {st.level_name_zh_tw || TRACK_LABELS[st.level_code] || st.level_code}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
               <div className="form-field full">
