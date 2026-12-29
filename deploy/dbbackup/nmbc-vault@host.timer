@@ -1,0 +1,11 @@
+[Unit]
+Description=NMBC host backup with restore verification
+
+[Timer]
+OnCalendar=*-*-* 03:20:00 Asia/Taipei
+Persistent=true
+AccuracySec=1min
+Unit=nmbc-vault@host.service
+
+[Install]
+WantedBy=timers.target

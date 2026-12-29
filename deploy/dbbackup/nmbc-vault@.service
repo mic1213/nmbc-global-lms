@@ -1,0 +1,19 @@
+[Unit]
+Description=NMBC encrypted %i backup and restore drill
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/usr/local/lib/nmbc-vault
+UMask=0077
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+CPUQuota=120%
+MemoryMax=1600M
+LimitCORE=0
+TimeoutStartSec=12h
+Environment=TZ=Asia/Taipei
+ExecStart=/usr/bin/flock -w 14400 /run/nmbc-backups.lock /usr/bin/python3 -u /usr/local/lib/nmbc-vault/schedule.py %i

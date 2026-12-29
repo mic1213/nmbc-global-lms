@@ -97,6 +97,16 @@ class Vault:
     def restore(self,snap,target,paths=()):
         args=[item for path in paths for item in ['--include',str(path)]]
         self.run('restore',snap,'--target',target,'--verify',*args)
+    def retain(self):
+        # Only prune after a verified snapshot. Scope retention to this host and tag.
+        days,weeks=('30','8') if self.kind=='host' else ('7','4')
+        args=['forget','--host','nmbc-lms','--tag',self.kind,'--keep-daily',days,'--keep-weekly',weeks]
+        if self.kind=='host':
+            args.extend(['--keep-monthly','6'])
+        if datetime.datetime.now().weekday()==6:
+            args.extend(['--prune','--max-repack-size','256M'])
+        self.run(*args)
+        log('Retention applied',self.kind)
     def stamp(self,snap,report):
         path=STATE/(self.kind+'.ok')
         tmp=path.with_suffix('.new')
@@ -143,7 +153,17 @@ def video():
             groups.append((p,sum(f.stat().st_size for f in p.rglob('*') if f.is_file())))
         require(groups,'empty HLS source')
         snap=v.backup([HLS],['--compression','off'])
-        # Restore every directory at least on the first run. Never need a second full disk.
+        # On scheduled runs restore changed directories plus a rotating sample.
+        # Full readback on Sundays, initial enrollment, or after loss of the verified inventory.
+        prior=STATE/'video.inventory'
+        inventory={p.name:files(p) for p,_ in groups}
+        all_groups=groups[:]
+        now=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+        if prior.exists() and now.weekday()!=6 and sys.argv[-1]!='init':
+            old=json.loads(prior.read_text())
+            sample=now.toordinal()%len(groups)
+            groups=[item for i,item in enumerate(groups) if i==sample or inventory[item[0].name]!=old.get(item[0].name)]
+        # Never need a second full disk.
         batch=[]
         total=count=0
         for p,size in groups:
@@ -161,13 +181,17 @@ def video():
                 log('Video batch restored',len(batch),'directories',count,'files so far')
             total=0
             batch=[]
-        v.stamp(snap,dict(directories=len(groups),files=count,bytes=sum(x[1] for x in groups)))
+        v.stamp(snap,dict(directories=len(groups),files=count,bytes=sum(x[1] for x in groups),total=len(all_groups)))
+        new=prior.with_suffix('.tmp')
+        new.write_text(json.dumps(inventory))
+        new.replace(prior)
+        v.retain()
 
 if __name__=='__main__':
     if sys.argv[1:2]==['video']:
         video()
     elif sys.argv[1:2]==['status']:
-        for kind in ('video','host','files'):
+        for kind in ('video','host','files','boot'):
             f=STATE/(kind+'.ok')
             print(kind,f.read_text() if f.exists() else 'not verified yet')
     else:

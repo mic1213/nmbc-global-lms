@@ -1,0 +1,11 @@
+[Unit]
+Description=NMBC video backup with restore verification
+
+[Timer]
+OnCalendar=*-*-* 05:20:00 Asia/Taipei
+Persistent=true
+AccuracySec=1min
+Unit=nmbc-vault@video.service
+
+[Install]
+WantedBy=timers.target

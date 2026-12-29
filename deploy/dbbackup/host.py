@@ -4,7 +4,7 @@ import hashlib, json, os, secrets, shutil, sqlite3, stat, subprocess, sys, tarfi
 from pathlib import Path
 from vault import (APP, CONFIG, DATA, GIB, STATE, VOLUMES, capture, digest, files, free,
                    locked, log, password, require, Vault)
-import backup
+import backup, boot
 
 MATERIAL=Path('/var/lib/nmbc-material')
 LOCAL=Path('/var/backups/nmbc-files')
@@ -30,12 +30,16 @@ def stage_data(source,out):
         require(n is None or before[path][0]==n,'attachment size mismatch')
     shutil.copytree(base,out/'uploads',symlinks=True)
     require(files(out/'uploads')==before,'uploads changed during copy')
-    result=dict(uploads=before,db=digest(dbfile),counts=counts,references=len(refs))
+    # Separate fixture outside uploads and SQLite, never displayed by the LMS.
+    sample=out/'attachment-probe.bin'
+    sample.write_bytes(secrets.token_bytes(65536))
+    result=dict(sample=digest(sample),uploads=before,db=digest(dbfile),counts=counts,references=len(refs))
     (out/'proof.json').write_text(json.dumps(result))
     return result
 
 def verify_data(out,proof):
     dbfile=out/'db/lms.db'
+    require(digest(out/'attachment-probe.bin')==proof['sample'],'test attachment mismatch')
     require(digest(dbfile)==proof['db'] and files(out/'uploads')==proof['uploads'],'restore hash mismatch')
     with closing(sqlite3.connect(dbfile.as_uri()+'?mode=ro',uri=True)) as db:
         require(backup.check(db)==proof['counts'],'database mismatch')
@@ -79,7 +83,27 @@ def verify_images(archive,ids,expected):
             cfg=tf.extractfile(item['Config']).read()
             have.add('sha256:'+hashlib.sha256(cfg).hexdigest())
             require(all(tf.getmember(layer).isfile() for layer in item['Layers']),'missing image layer')
-        require(have==set(ids),'image identity mismatch')
+        # Docker using containerd may report an OCI image index or manifest ID.
+        def has_config(ref):
+            algo,value=ref['digest'].split(':',1)
+            require(algo=='sha256','unsupported image digest')
+            try:
+                raw=tf.extractfile('blobs/sha256/'+value).read()
+            except KeyError:
+                return False # platform variant not present on this host
+            require(hashlib.sha256(raw).hexdigest()==value,'OCI manifest checksum mismatch')
+            doc=json.loads(raw)
+            if 'manifests' in doc:
+                ok=any(has_config(r) for r in doc['manifests'])
+            else:
+                ok=doc.get('config',{}).get('digest') in have
+            if ok:
+                have.add(ref['digest'])
+            return ok
+        if 'index.json' in tf.getnames():
+            for ref in json.load(tf.extractfile('index.json'))['manifests']:
+                has_config(ref)
+        require(set(ids)<=have,'image identity mismatch')
 
 def test_app(data,image):
     # Use immutable local image whose ID was verified against the recovered archive.
@@ -125,6 +149,8 @@ def host():
             v.connect()
             v.init()
             ids,archive_hash=archive_images(MATERIAL)
+            verify_images(MATERIAL/'images.tar',ids,archive_hash)
+            log('Both active image identities verified before upload')
             meta={'version':capture('git','-C',str(PROJECT),'rev-parse','HEAD'),
                   'images':ids,'tar_sha256':archive_hash,
                   'disks':json.loads(capture('lsblk','-J','-o','NAME,TYPE,SIZE,FSTYPE,UUID,PARTUUID,MOUNTPOINT')),
@@ -154,9 +180,17 @@ def host():
             report=verify_data(restored/'lms',proof)
             log('OS, EFI, proxy, images, SQLite and attachments verified',report)
             test_app(restored/'lms',ids[0])
-            v.stamp(snap,dict(**report,revision=meta['version'][:7],offline_http='health+login+staff'))
+            log('Isolated LMS health and login pages OK')
+            import datetime
+            do_boot='drill' in sys.argv or datetime.datetime.now(backup.ZONE).weekday()==6
+            if do_boot:
+                boot.drill(root)
+            v.stamp(snap,dict(**report,revision=meta['version'][:7],probe='ok',boot=do_boot,offline_http='ok'))
+            if do_boot:
+                (STATE/'boot.ok').write_bytes((STATE/'host.ok').read_bytes())
         require(json.loads(capture('curl','-fsS','https://lms.nmbc-academy.org/api/health'))['ok'],'public health check failed')
         log('Production health OK')
+        v.retain()
 
 if __name__=='__main__':
     host()
