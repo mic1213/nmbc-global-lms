@@ -361,8 +361,11 @@ export async function uploadAssignmentToDrive({
     throw new Error('尚未設定 Google Service Account JSON');
   }
 
-  const courseFolderName = `${courseCode || 'COURSE'}_${String(courseTitle || '').replace(/^\d+\.\s*/, '')}`;
-  const parentId = await findOrCreateCourseSubfolder(token, targetRootId, courseFolderName);
+  const studentFolderName = `${String(studentCode || 'STUDENT').trim()} ${String(studentName || '').trim()}`.trim();
+  const cleanCourseTitle = String(courseTitle || '').replace(/^\d+\.\s*/, '').trim();
+  const courseFolderName = `${String(courseCode || 'COURSE').trim()}${cleanCourseTitle}`;
+  const studentFolderId = await findOrCreateCourseSubfolder(token, targetRootId, studentFolderName);
+  const parentId = await findOrCreateCourseSubfolder(token, studentFolderId, courseFolderName);
 
   let uploadName = '';
   let mimeType = 'text/plain; charset=utf-8';

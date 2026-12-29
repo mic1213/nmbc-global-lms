@@ -2079,7 +2079,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
               </span>
             </div>
             <p className="text-secondary" style={{ fontSize: 13.5, marginBottom: 12, lineHeight: 1.65 }}>
-              設定後，學員每次繳交作業（附件檔或純文字心得）都會自動依課程建立子資料夾，同步上傳備份至您的 <strong>Google 共用雲端硬碟</strong>（使用機構 100 TB 空間，完全免費且不佔 VPS 硬碟空間）。
+              設定後，學員每次繳交作業（附件檔或純文字心得）都會自動依 <code>/{'{學號}'} {'{姓名}'}/{'{課程編號}'}{'{課程名稱}'}/</code> 結構建立子資料夾，同步上傳備份至您的 <strong>Google 共用雲端硬碟</strong>（使用機構 100 TB 空間，完全免費且不佔 VPS 硬碟空間）。
               {overview?.driveStatus?.serviceAccountEmail && (
                 <>
                   <br />
