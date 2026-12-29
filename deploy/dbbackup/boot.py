@@ -8,8 +8,9 @@ def drill(root):
     kernel=sorted((root/'boot').glob('vmlinuz-*'))[-1]
     initrd=kernel.with_name(kernel.name.replace('vmlinuz-', 'initrd.img-'))
     require(kernel.is_file() and initrd.is_file(),'restored kernel or initrd missing')
-    for name in ('dev','sys','proc','run','tmp','var/tmp','var/log','var/cache'):
+    for name in ('dev','sys','proc','run','tmp','var/tmp','var/log','var/cache','var/lib','home','root','mnt','media','srv'):
         (root/name).mkdir(exist_ok=True)
+    require(root.is_relative_to(STATE) and root!=STATE,'isolated directory required')
     unit=root/'etc/systemd/system/nmbc-boot-test.service'
     with unit.open('x') as dst:
         dst.write("""[Unit]
@@ -17,20 +18,21 @@ Description=NMBC recovery test
 DefaultDependencies=no
 [Service]
 Type=oneshot
-StandardOutput=tty
-TTYPath=/dev/ttyS0
+StandardOutput=journal+console
+StandardError=journal+console
 ExecStart=/bin/sh /nmbc-boot-test
 ExecStartPost=/usr/bin/systemctl --force --force poweroff
 """)
     with (root/'nmbc-boot-test').open('x') as dst:
         dst.write("""set -eu
+echo NMBC_GUEST_UNIT_STARTED >/dev/console
 test -d /run/systemd/system
 test -s /opt/nmbc-global-lms/docker-compose.yml
 test -s /usr/bin/docker
 test -s /usr/bin/restic
 test -s /etc/fstab
 test -s /var/lib/nmbc-material/lms/db/lms.db
-echo NMBC_GUEST_BOOT_PASSED
+echo NMBC_GUEST_BOOT_PASSED >/dev/console
 """)
     with tempfile.TemporaryDirectory(dir=STATE) as d:
         t=Path(d)
@@ -50,7 +52,7 @@ echo NMBC_GUEST_BOOT_PASSED
               '-display','none','-monitor','none','-serial','stdio','-nic','none','-no-reboot',
               '-sandbox','on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny',
               '-drive','if=virtio,file=root.raw,format=raw','-kernel','linux','-initrd','ramdisk',
-              '-append','root=/dev/vda rw console=ttyS0 panic=2 fstab=no rd.fstab=no cloud-init=disabled systemd.unit=nmbc-boot-test.service']
+              '-append','root=/dev/vda rootfstype=ext4 rw console=ttyS0 panic=2 noresume systemd.log_target=console systemd.show_status=yes cloud-init=disabled systemd.unit=nmbc-boot-test.service']
         log('Starting offline kernel/initramfs/systemd boot drill')
         try:
             res=subprocess.run(args,cwd=t,user=uid.pw_uid,group=uid.pw_gid,extra_groups=[],
@@ -61,8 +63,14 @@ echo NMBC_GUEST_BOOT_PASSED
             out=exc.stdout or b''
         if b'NMBC_GUEST_BOOT_PASSED' not in out:
             stages=[x for x in (b'Permission denied',b'No such file',b'Could not open',b'Invalid',
-                  b'Linux version',b'Kernel panic',b'ALERT!',b'VFS:',b'EXT4-fs',b'systemd[1]',
+                  b'Linux version',b'Kernel panic',b'ALERT!',b'VFS:',b'EXT4-fs',b'systemd[1]',b'virtio_blk',b'vda:',b'sysroot',b'NMBC_GUEST_UNIT_STARTED',
+                  b'emergency mode',b'Timed out',b'Welcome to',b'initrd',b'Switching root',b'Dependency failed',
                   b'Failed to start',b'failed to boot',b'No space',b'qemu-system') if x in out]
             log('Boot diagnostic markers',stages,len(out))
+            import re
+            lines=[line[:155] for line in out.decode('ascii','ignore').splitlines()
+                    if re.search(r'Failed to (mount|start|execute|locate)|root device|waiting for .*device|Timed out waiting|Unable to mount|Dependency failed for|Start request repeated|failed with result|nmbc-boot-test.service:|Reached target (Initrd|Basic)',line,re.I)]
+            for line in lines[-6:]:
+                log('guest',re.sub('[^ -~]','',line))
             raise RuntimeError('offline guest did not report success')
         log('GUEST BOOT OK: restored kernel, initrd, ext4, systemd, system files')
