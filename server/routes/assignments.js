@@ -6,6 +6,7 @@ import multer from 'multer';
 import { db } from '../db.js';
 import { requireTeacherOrAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit } from '../creditEngine.js';
+import { notifyAssignmentGraded } from '../mailer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
@@ -196,6 +197,16 @@ router.post('/:id/grade', requireAuth, requireTeacherOrAdmin, (req, res) => {
     .get(subId);
   // Immediately re-evaluate credit eligibility!
   const creditResult = evaluateCourseCredit(sub.user_id, sub.course_id);
+
+  // Send official Google Workspace email notification to student
+  notifyAssignmentGraded({
+    userId: sub.user_id,
+    courseId: sub.course_id,
+    status,
+    feedback: String(feedback || '').trim(),
+    graderName: updated?.grader_name || req.user.full_name || '',
+    creditResult,
+  });
 
   res.json({
     submission: updated,

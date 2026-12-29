@@ -18,6 +18,7 @@ const ADMIN_TAB_SLUGS = {
   courses: 'courses',
   grading: 'grading',
   login_settings: 'login-settings',
+  email_settings: 'email-settings',
   guide: 'drive-settings',
 };
 
@@ -28,6 +29,7 @@ const SLUG_TO_ADMIN_TAB = {
   courses: 'courses',
   grading: 'grading',
   'login-settings': 'login_settings',
+  'email-settings': 'email_settings',
   'drive-settings': 'guide',
 };
 
@@ -38,6 +40,7 @@ const ADMIN_TAB_TITLES = {
   courses: '課程權限與 Drive 影片',
   grading: '作業批改',
   login_settings: '登入與帳號設定',
+  email_settings: '官方郵件通知',
   guide: 'Google Drive 串接設定',
 };
 

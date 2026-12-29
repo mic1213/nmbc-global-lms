@@ -3,6 +3,13 @@ import { db } from '../db.js';
 import { getLoginSettings, hashPassword, requireAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit, evaluateGraduationStatus } from '../creditEngine.js';
 import { getDriveStatus } from '../gdrive.js';
+import {
+  getPublicEmailSettings,
+  getRecentEmailLogs,
+  notifyCourseOpened,
+  saveEmailSettings,
+  sendTestEmail,
+} from '../mailer.js';
 
 const router = express.Router();
 router.use(requireAuth, requireAdmin);
@@ -275,6 +282,7 @@ router.post('/enrollments/assign', (req, res) => {
   const checkBach = db.prepare('SELECT id FROM student_bachelor_courses WHERE user_id = ? AND course_id = ?');
 
   let assignedCount = 0;
+  const assignedIds = [];
   const skippedNames = [];
   for (const u of targetUsers) {
     if (checkBach.get(u.id, cid)) {
@@ -282,7 +290,12 @@ router.post('/enrollments/assign', (req, res) => {
       continue;
     }
     upsert.run(cid, u.id, String(review_note || '').trim(), req.user.id, nowIso);
+    assignedIds.push(u.id);
     assignedCount += 1;
+  }
+
+  if (assignedIds.length > 0) {
+    notifyCourseOpened(assignedIds, cid);
   }
 
   res.status(201).json({
@@ -320,6 +333,10 @@ router.patch('/enrollments/:id', (req, res) => {
     SET status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ?
     WHERE id = ?
   `).run(status, String(review_note || '').trim(), req.user.id, new Date().toISOString(), id);
+
+  if (status === 'ENROLLED' && existing.status !== 'ENROLLED') {
+    notifyCourseOpened([existing.user_id], existing.course_id);
+  }
 
   const updated = db.prepare('SELECT * FROM course_enrollments WHERE id = ?').get(id);
   res.json({ enrollment: updated });
@@ -586,6 +603,12 @@ router.put('/students/:id/enrollments', (req, res) => {
 
   // 3. Sync student's course enrollment list & per-course custom credits (respecting bachelor exclusions)
   if (Array.isArray(courseList)) {
+    const previouslyEnrolledSet = new Set(
+      db
+        .prepare("SELECT course_id FROM course_enrollments WHERE user_id = ? AND status = 'ENROLLED'")
+        .all(studentId)
+        .map((r) => Number(r.course_id))
+    );
     const activeBachSet =
       bachelorIds !== null
         ? bachelorIds
@@ -622,6 +645,9 @@ router.put('/students/:id/enrollments', (req, res) => {
         const mode = ['online', 'in_person', 'hybrid'].includes(item.study_mode) ? item.study_mode : 'online';
         upsertEnroll.run(cid, studentId, cc, mode, req.user.id, nowIso);
         evaluateCourseCredit(studentId, cid);
+        if (!previouslyEnrolledSet.has(cid)) {
+          notifyCourseOpened([studentId], cid);
+        }
       } else {
         revokeEnroll.run(req.user.id, nowIso, cid, studentId);
       }
@@ -831,6 +857,47 @@ router.put('/login-settings', (req, res) => {
   `).run(JSON.stringify(next));
 
   res.json({ ok: true, settings: next });
+});
+
+// GET /api/admin/email-settings — Google Workspace email notification config + recent logs
+router.get('/email-settings', (_req, res) => {
+  res.json({
+    settings: getPublicEmailSettings(),
+    logs: getRecentEmailLogs(30),
+  });
+});
+
+// PUT /api/admin/email-settings — Save Google Workspace email notification config
+router.put('/email-settings', (req, res) => {
+  try {
+    const settings = saveEmailSettings(req.body || {});
+    res.json({ ok: true, settings });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// POST /api/admin/email-settings/test — Send a test email immediately via configured Google Workspace settings
+router.post('/email-settings/test', async (req, res) => {
+  const toEmail = String(req.body?.toEmail || req.user?.email || '').trim();
+  if (!toEmail) {
+    return res.status(400).json({ error: '請輸入收件測試信箱地址。' });
+  }
+  const result = await sendTestEmail(toEmail);
+  const logs = getRecentEmailLogs(30);
+  if (!result.ok) {
+    return res.status(400).json({
+      ok: false,
+      error: result.error || result.reason || '測試信寄送失敗，請確認 Google Workspace 設定。',
+      logs,
+    });
+  }
+  res.json({
+    ok: true,
+    messageId: result.messageId,
+    provider: result.provider,
+    logs,
+  });
 });
 
 // GET /api/admin/accounts — 全平台帳號清單（管理員 / 教師 / 學員）

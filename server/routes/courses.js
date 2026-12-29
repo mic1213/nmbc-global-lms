@@ -8,6 +8,7 @@ import { getLoginSettings, requireAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit, safeParseJson } from '../creditEngine.js';
 import { buildDriveEmbedUrl, extractGoogleDriveFileId, fetchDriveFileMetadata } from '../gdrive.js';
 import { getHlsStatus } from '../hlsEngine.js';
+import { notifyCourseOpened } from '../mailer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_STORAGE_DIR) : '';
@@ -357,6 +358,7 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
       );
     const createdCourseId = Number(info.lastInsertRowid);
     let enrolledCount = 0;
+    const enrolledIds = [];
     if (Array.isArray(b.initial_student_ids) && b.initial_student_ids.length > 0) {
       const uniqueIds = [...new Set(b.initial_student_ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
       const nowIso = new Date().toISOString();
@@ -374,8 +376,12 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
       for (const uid of uniqueIds) {
         if (!checkStudent.get(uid)) continue;
         upsertEnroll.run(createdCourseId, uid, '建立課程時教務處指派修課', req.user.id, nowIso);
+        enrolledIds.push(uid);
         enrolledCount += 1;
       }
+    }
+    if (enrolledIds.length > 0) {
+      notifyCourseOpened(enrolledIds, createdCourseId);
     }
     const created = db.prepare('SELECT * FROM courses WHERE id = ?').get(createdCourseId);
     res.status(201).json({ course: { ...created, allowed_level_codes: allowedCodes }, enrolledCount });

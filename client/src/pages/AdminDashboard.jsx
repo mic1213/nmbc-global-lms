@@ -20,6 +20,7 @@ import {
   UserCheck,
   GraduationCap,
   Lock,
+  Mail,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch, getStoredToken, withAuthQuery } from '../utils/api.js';
@@ -31,6 +32,7 @@ import {
   getCountryName,
 } from '../utils/timezone.js';
 import LoginSettingsPanel from '../components/LoginSettingsPanel.jsx';
+import EmailSettingsPanel from '../components/EmailSettingsPanel.jsx';
 import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 
 const TRACK_LABELS = { AUD: '旁聽生', BACH: '學士生', MAST: '碩士生', DOC: '博士生' };
@@ -850,6 +852,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             icon: FileCheck2,
           },
           { id: 'login_settings', label: '登入與帳號設定', icon: Lock },
+          { id: 'email_settings', label: '官方郵件通知', icon: Mail },
           { id: 'guide', label: t('tabGlobalGuide'), icon: Globe },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -869,6 +872,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
 
       {/* TAB: LOGIN & ACCOUNT SETTINGS */}
       {activeTab === 'login_settings' && <LoginSettingsPanel />}
+
+      {/* TAB: OFFICIAL GOOGLE WORKSPACE EMAIL NOTIFICATIONS */}
+      {activeTab === 'email_settings' && <EmailSettingsPanel user={user} />}
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && overview && (
