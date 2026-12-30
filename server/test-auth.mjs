@@ -68,6 +68,12 @@ try {
   db.prepare("INSERT INTO course_enrollments(course_id,user_id,status) VALUES(?,?,'ENROLLED')").run(lesson.course_id,uid);
   db.prepare("UPDATE users SET academic_level_id=(SELECT id FROM academic_levels WHERE code='BACH') WHERE id=?").run(uid);
   db.prepare("UPDATE courses SET assignment_required=1, credits=3 WHERE id=?").run(lesson.course_id);
+  const bookmark = async (token, start, end) => (await request('/progress/video-heartbeat',token,{
+    lessonId:lesson.id,segmentStart:start,segmentEnd:end,currentPosition:end,elapsedWallSeconds:3
+  })).json();
+  assert.equal((await bookmark(b,0,3.25)).lastPosition,3.25);
+  assert.equal((await bookmark(c,3.25,9999)).lastPosition,3.25);
+  assert.equal((await bookmark(c,3.25,4.5)).lastPosition,4.5);
   const attendance = () => request('/admin/attendance/in-person',admin,{userId:uid,courseId:lesson.course_id,allLessons:true,attended:true});
   const attended = await attendance();
   assert.equal(attended.status,200);

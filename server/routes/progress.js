@@ -96,6 +96,10 @@ router.post('/video-heartbeat', requireAuth, (req, res) => {
     }
   }
 
+  // A rejected jump must not move the cross-device bookmark.
+  if (mode !== 'embed_study') {
+    lastPos = deltaAdded > 0 ? Math.min(lastPos, maxReached) : row.last_position;
+  }
   db.prepare(`
     UPDATE lesson_progress
     SET watched_segments = ?,
@@ -122,6 +126,7 @@ router.post('/video-heartbeat', requireAuth, (req, res) => {
     uniqueWatchedSeconds: uniqueWatched,
     totalWatchSeconds: totalWatch,
     maxReachedPosition: maxReached,
+    lastPosition: lastPos,
     watchedSegments: segments,
     courseProgress,
   });

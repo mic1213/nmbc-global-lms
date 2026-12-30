@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import {
   ShieldCheck,
@@ -25,11 +25,17 @@ import { formatVideoClock } from '../utils/timezone.js';
  * 3) Google Drive Preview Embed (iframe) with Active Study Timer
  */
 export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSynced, onPlayStateChange }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const stageRef = useRef(null);
   const videoRef = useRef(null);
   const hlsRef = useRef(null);
   const refreshed = useRef(null);
+  const mounted = useRef(false);
+  const requestNumber = useRef(0);
+  const started = useRef(false);
+  const [savedAt, setSavedAt] = useState(lesson?.progress?.lastPosition || 0);
+  const [resumeAt, setResumeAt] = useState(0);
+  const text = (tw, cn, en) => lang === 'en' ? en : lang === 'zh-CN' ? cn : tw;
 
   const [segments, setSegments] = useState(lesson?.progress?.watchedSegments || []);
   const [maxReached, setMaxReached] = useState(lesson?.progress?.maxReachedPosition || 0);
@@ -125,13 +131,13 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !lesson || playbackInfo?.lessonId !== Number(lesson.id)) return;
-    if (lesson.video_source_type === 'gdrive_embed' || lesson.video_source_type === 'none') return;
+    if ((lesson.video_source_type === 'gdrive_embed' && !playbackInfo.hlsReady) || lesson.video_source_type === 'none') return;
 
     const previous = refreshed.current;
     refreshed.current = {
       lessonId: lesson.id,
-      time: previous?.lessonId === lesson.id ? v.currentTime : null,
-      play: previous?.lessonId === lesson.id && !v.paused,
+      time: previous?.time ?? null,
+      play: previous?.play ?? false,
     };
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -183,6 +189,11 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     }
 
     return () => {
+      // Capture position before hls.destroy() detaches and resets the element.
+      if (v.readyState && refreshed.current) {
+        refreshed.current.time = v.currentTime;
+        refreshed.current.play = !v.paused;
+      }
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -212,23 +223,21 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     }
   };
 
-  const sendVideoHeartbeat = async (explicitEnd = null) => {
-    const v = videoRef.current;
-    if (!v || !lesson) return;
+  const sendVideoHeartbeat = async (explicitEnd = null, v = videoRef.current) => {
+    if (!v || !lesson || !started.current || !v.readyState || v.seeking || isSnappingRef.current) return;
     const nowPos = explicitEnd !== null ? explicitEnd : v.currentTime;
     const startPos = segStartRef.current;
     const elapsedWall = Math.max(0.5, (Date.now() - lastWallRef.current) / 1000);
 
-    if (nowPos <= startPos + 0.25) {
-      segStartRef.current = nowPos;
-      lastWallRef.current = Date.now();
-      return;
-    }
-
-    setSyncState('syncing');
+    if (nowPos <= startPos || !Number.isFinite(nowPos)) return;
+    // Advance before awaiting the response so pause/pagehide cannot count a segment twice.
+    const seq = ++requestNumber.current;
+    segStartRef.current = nowPos;
+    lastWallRef.current = Date.now();
+    if (mounted.current) setSyncState('syncing');
     try {
       const res = await apiFetch('/api/progress/video-heartbeat', {
-        method: 'POST',
+        method: 'POST', keepalive: true,
         body: {
           lessonId: lesson.id,
           segmentStart: Number(startPos.toFixed(2)),
@@ -240,6 +249,8 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
           mode: 'video',
         },
       });
+      if (!mounted.current || seq !== requestNumber.current) return;
+      setSavedAt(res.lastPosition);
       setSegments(res.watchedSegments || []);
       setMaxReached(res.maxReachedPosition || 0);
       maxReachedRef.current = Math.max(maxReachedRef.current, res.maxReachedPosition || 0);
@@ -253,16 +264,34 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
         onProgressSynced(res.courseProgress);
       }
     } catch {
-      setSyncState('idle');
-    } finally {
-      segStartRef.current = nowPos;
-      lastWallRef.current = Date.now();
+      if (mounted.current && seq === requestNumber.current) {
+        setSyncState('failed');
+        // Permit a retry of the same window after a network interruption.
+        if (segStartRef.current === nowPos && !v.seeking) {
+          segStartRef.current = startPos;
+          lastWallRef.current -= elapsedWall * 1000;
+        }
+      }
     }
   };
 
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const v = videoRef.current;
+    const flush = () => { if (v) sendVideoHeartbeat(null, v); };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('online', flush);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('online', flush);
+      flush();
+    };
+  }, [lesson?.id, playbackInfo?.hlsReady && lesson?.video_source_type === 'gdrive_embed']);
+
   // Periodic 5-second heartbeat while video is playing
   useEffect(() => {
-    if (!lesson || lesson.video_source_type === 'gdrive_embed' || lesson.video_source_type === 'none') return;
+    if (!lesson || lesson.video_source_type === 'none') return;
     const timer = setInterval(() => {
       const v = videoRef.current;
       if (v && !v.paused && !v.ended) {
@@ -274,7 +303,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
 
   // Active-focus study timer for Google Drive Embed iframe mode
   useEffect(() => {
-    if (!embedTimerRunning || !lesson || lesson.video_source_type !== 'gdrive_embed') return;
+    if (playbackInfo?.hlsReady || !embedTimerRunning || !lesson || lesson.video_source_type !== 'gdrive_embed') return;
     const timer = setInterval(async () => {
       if (document.hidden) return;
       setSyncState('syncing');
@@ -298,7 +327,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
       }
     }, 5000);
     return () => clearInterval(timer);
-  }, [embedTimerRunning, lesson?.id, lesson?.video_source_type]);
+  }, [embedTimerRunning, lesson?.id, lesson?.video_source_type, playbackInfo?.hlsReady]);
 
   if (!lesson) {
     return null;
@@ -360,6 +389,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
         </div>
         <div style={{ padding: '12px 16px', background: 'var(--gold-soft)', fontSize: 13, color: '#6b470f' }}>
           {t('embedTimerDesc')}
+          <p>{text('Google Drive 內嵌播放只能記錄學習時數，無法同步影片秒數。','Google Drive 内嵌播放只能记录学习时数，无法同步影片秒数。','Drive embeds track study time only. Playback position is unavailable.')}</p>
         </div>
       </div>
     );
@@ -377,14 +407,17 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     if (Number.isFinite(v.duration) && v.duration > 0) {
       setDuration(Math.round(v.duration));
     }
-    const resumeAt = refreshed.current?.time ?? lesson?.progress?.lastPosition ?? 0;
+    const saved = refreshed.current?.time ?? lesson.progress?.lastPosition ?? 0;
+    const target = isCompletedRef.current ? saved : Math.min(saved, maxReachedRef.current);
+    const length = Number.isFinite(v.duration) ? v.duration : duration;
+    const position = target > 0 && target < length - 0.25 ? target : 0;
+    if (position) v.currentTime = position;
+    segStartRef.current = position;
+    setCurrentTime(position);
+    if (!started.current) setResumeAt(position);
     if (refreshed.current?.play) {
       refreshed.current.play = false;
       v.play().catch(() => {});
-    }
-    if (resumeAt > 1 && resumeAt < (v.duration || 30) - 2) {
-      v.currentTime = resumeAt;
-      segStartRef.current = resumeAt;
     }
   };
 
@@ -436,6 +469,8 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
   };
 
   const handlePlay = () => {
+    started.current = true;
+    setResumeAt(0);
     const v = videoRef.current;
     if (v) {
       segStartRef.current = v.currentTime;
@@ -566,7 +601,10 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
             <span style={{ fontSize: 12, color: syncState === 'synced' ? '#6ee7b7' : '#94a3b8' }}>
-              {syncState === 'syncing' ? t('syncing') : syncState === 'synced' ? t('heartbeatSynced') : ''}
+              {syncState === 'syncing' ? t('syncing') : syncState === 'synced'
+                ? text('已同步至 ', '已同步至 ', 'Saved at ') + formatVideoClock(savedAt)
+                : syncState === 'failed' ? text('同步失敗，請檢查網路', '同步失败，请检查网络', 'Sync failed. Check your connection.')
+                : resumeAt > 0 ? text('從上次位置繼續 ', '从上次位置继续 ', 'Resume at ') + formatVideoClock(resumeAt) : ''}
             </span>
           </div>
         </div>

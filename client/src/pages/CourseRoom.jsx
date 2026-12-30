@@ -272,6 +272,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
               )}
 
               <VideoPlayer
+                key={activeLesson.id}
                 lesson={activeLesson}
                 requiredPercent={course.required_watch_percent}
                 onProgressSynced={handleProgressSynced}
