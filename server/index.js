@@ -21,8 +21,13 @@ ensureDemoLessonsEncryptedHls().catch((err) => console.error('[HLS boot error]',
 const app = express();
 app.set('trust proxy', 1);
 if (process.env.NODE_ENV !== 'production') app.use(cors({origin:/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/}));
-app.use('/api',(_req,res,next)=>{
-  res.set({'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
+app.use((_req, res, next) => {
+  res.set({
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  });
   next();
 });
 app.use(express.json({ limit: '4mb' }));
@@ -64,5 +69,5 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Meridian Global LMS server listening on http://localhost:${PORT}`);
+  console.log(`NMBC Global LMS server listening on http://localhost:${PORT}`);
 });

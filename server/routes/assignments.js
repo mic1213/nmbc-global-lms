@@ -18,10 +18,15 @@ const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_
 const UPLOAD_DIR = STORAGE_ROOT ? path.join(STORAGE_ROOT, 'uploads') : path.join(__dirname, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+const ALLOWED_ASSIGNMENT_EXTS = new Set([
+  '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx',
+  '.txt', '.zip', '.jpg', '.jpeg', '.png', '.webp', '.gif',
+]);
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').slice(0, 12);
+    const ext = path.extname(file.originalname || '').toLowerCase().slice(0, 12);
     const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}${ext}`;
     cb(null, unique);
   },
@@ -30,6 +35,15 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!ext || !ALLOWED_ASSIGNMENT_EXTS.has(ext)) {
+      const err = new Error('不支援此檔案格式。僅支援 PDF、Word、PowerPoint、Excel、TXT、ZIP 或圖片檔。');
+      err.status = 400;
+      return cb(err);
+    }
+    cb(null, true);
+  },
 });
 
 const router = express.Router();
@@ -168,7 +182,11 @@ router.get('/:id/preview', requireAuth, (req, res) => {
   const fullPath = path.join(UPLOAD_DIR, path.basename(sub.file_path));
   if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'File missing on disk' });
 
-  res.set('Cache-Control', 'private, no-store');
+  res.set({
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+  });
   if (!/\.(pdf|gif|jpe?g|png|webp|txt)$/i.test(fullPath)) return res.download(fullPath,sub.file_name || sub.file_path);
   res.sendFile(fullPath);
 });

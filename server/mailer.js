@@ -130,15 +130,19 @@ function escapeHtml(val) {
     .replaceAll('"', '&quot;');
 }
 
+function sanitizeHeader(val) {
+  return String(val || '').replace(/[\r\n]+/g, ' ').trim();
+}
+
 function encodeMimeWord(str) {
-  const s = String(str || '');
+  const s = sanitizeHeader(str);
   if (/^[\x20-\x7E]*$/.test(s)) return s;
   return `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`;
 }
 
 function formatFromHeader(fromName, fromEmail) {
-  const cleanEmail = String(fromEmail || '').trim();
-  const cleanName = String(fromName || '').trim();
+  const cleanEmail = sanitizeHeader(fromEmail);
+  const cleanName = sanitizeHeader(fromName);
   if (!cleanName) return cleanEmail;
   return `${encodeMimeWord(cleanName)} <${cleanEmail}>`;
 }
@@ -200,10 +204,10 @@ async function sendViaGmailApi(cfg, { toEmail, subject, text, html }) {
   }
   const accessToken = await getGmailApiAccessToken(impersonate);
   const boundary = `nmbc_${crypto.randomBytes(8).toString('hex')}`;
-  const replyTo = cfg.replyTo || cfg.fromEmail;
+  const replyTo = sanitizeHeader(cfg.replyTo || cfg.fromEmail);
   const headers = [
     `From: ${formatFromHeader(cfg.fromName, cfg.fromEmail)}`,
-    `To: ${toEmail}`,
+    `To: ${sanitizeHeader(toEmail)}`,
     `Reply-To: ${replyTo}`,
     `Subject: ${encodeMimeWord(subject)}`,
     'MIME-Version: 1.0',

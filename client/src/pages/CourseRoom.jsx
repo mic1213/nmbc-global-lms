@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
+import { cleanStudentCourseDescription } from '../utils/categoryColors.js';
 import { formatDuration } from '../utils/timezone.js';
 import VideoPlayer from '../components/VideoPlayer.jsx';
 import ReadingPanel from '../components/ReadingPanel.jsx';
@@ -18,7 +19,8 @@ import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 import AssignmentPanel from '../components/AssignmentPanel.jsx';
 
 export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
-  const { t, pickField } = useI18n();
+  const { lang, t, pickField } = useI18n();
+  const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
   const [data, setData] = useState(null);
   const [activeLessonId, setActiveLessonId] = useState(null);
   const [activeTab, setActiveTab] = useState('learn'); // learn | assignment
@@ -64,7 +66,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
     return (
       <div className="container main-content">
         <div className="card card-pad" style={{ textAlign: 'center', color: 'var(--ink-muted)' }}>
-          正在載入教室與影片資源…
+          {lbl('正在載入教室…', '正在加载教室…', 'Loading classroom…')}
         </div>
       </div>
     );
@@ -72,6 +74,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
 
   const { course, lessons, progress, submissions } = data;
   const activeLesson = lessons.find((l) => l.id === activeLessonId) || lessons[0];
+  const courseNote = cleanStudentCourseDescription(pickField(course, 'description'));
 
   return (
     <div className="container main-content">
@@ -84,7 +87,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
 
         <div className="flex-between" style={{ flexWrap: 'wrap', gap: 14 }}>
           <div>
-            <div className="flex-gap" style={{ marginBottom: 6 }}>
+            <div className="flex-gap" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-navy mono">{course.code}</span>
               <span className="badge badge-gold">
                 <Award size={12} />
@@ -101,7 +104,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
             <p className="section-subtitle">{course.instructor_name}</p>
           </div>
 
-          <div className="flex-gap">
+          <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
             <button
               type="button"
               className={`btn ${activeTab === 'learn' ? 'btn-primary' : 'btn-secondary'}`}
@@ -120,6 +123,18 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
             </button>
           </div>
         </div>
+
+        {courseNote && (
+          <div
+            className="notice-box"
+            style={{ marginTop: 14, whiteSpace: 'pre-wrap', lineHeight: 1.7 }}
+          >
+            <strong style={{ display: 'block', marginBottom: 4, color: 'var(--navy)' }}>
+              {lbl('課程說明', '课程说明', 'Course Notes')}
+            </strong>
+            {courseNote}
+          </div>
+        )}
       </div>
 
       {/* Automatic Credit Awarded Banner */}
@@ -228,7 +243,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
                         0{idx + 1}
                       </span>
                       <span className={`mono ${lp.isCompleted ? '' : 'text-muted'}`} style={{ fontSize: 11.5, color: lp.isCompleted ? 'var(--emerald)' : undefined }}>
-                        {lp.inPersonAttended ? '🏫 實體 100%' : `${lp.lessonPct || 0}%`}
+                        {lp.inPersonAttended ? `🏫 ${lbl('實體 100%', '实体 100%', 'In-person 100%')}` : `${lp.lessonPct || 0}%`}
                       </span>
                     </div>
                     <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
@@ -256,7 +271,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
         </aside>
 
         {/* Right Workspace */}
-        <main>
+        <main style={{ minWidth: 0 }}>
           {activeTab === 'learn' && activeLesson ? (
             <div>
               <div style={{ marginBottom: 14 }}>
@@ -267,7 +282,12 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
 
               {activeLesson.progress?.inPersonAttended && (
                 <div className="alert-emerald" style={{ marginBottom: 14 }}>
-                  🏫 教務處已勾選您完成本堂課「實體面授出席」（出席率已自動計為 100%，無需再補看線上影片；下方影片仍保留供您自由複習）。
+                  🏫{' '}
+                  {lbl(
+                    '教務處已勾選您完成本堂課「實體面授出席」（出席率已自動計為 100%，下方影片保留供您自由複習）。',
+                    '教务处已勾选您完成本堂课「实体面授出席」（出勤率已自动计为 100%，下方视频保留供您自由复习）。',
+                    'In-person attendance recorded (100% completed). The lecture video below remains available for review.'
+                  )}
                 </div>
               )}
 

@@ -84,7 +84,7 @@ export const DEFAULT_LOGIN_SETTINGS = {
   sessionDays: 7,
   adminCanSwitchTeacher: true,
   courseHallEnabled: true,
-  loginBannerNote: '本平台採教務處統一建置帳號制（不開放公開註冊）；學員、授課教師與管理員請由對應分頁登入。',
+  loginBannerNote: '本平台帳號由教務處統一開通；如需協助請聯繫學院教務處。',
 };
 
 export function getLoginSettings() {
@@ -121,7 +121,7 @@ export function requireAuth(req, res, next) {
         !db.prepare('SELECT 1 FROM users WHERE id=? AND active_session_id=?').get(user.id,payload.sid)) {
       return res.status(401).json({
         code: 'SESSION_REPLACED',
-        error: '偵測到您的帳號已在另一台裝置登入，本裝置已自動登出（單一裝置防共用保護）。',
+        error: '您的帳號已在另一台裝置登入，本裝置已自動登出。',
       });
     }
     if (payload.role !== user.role || !sessionValid(user.id,payload.sid)) {

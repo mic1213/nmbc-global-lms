@@ -176,8 +176,8 @@ router.post('/lesson/:lessonId/transcode-hls', requireAuth, requireAdmin, async 
   }
 });
 
-// GET /api/videos/demo/:filename — fallback local MP4 range endpoint (for legacy/dev compatibility)
-router.get('/demo/:filename', (req, res) => {
+// GET /api/videos/demo/:filename — authenticated fallback local MP4 range endpoint
+router.get('/demo/:filename', requireAuth, (req, res) => {
   const safeName = path.basename(req.params.filename);
   if (!safeName.endsWith('.mp4')) {
     return res.status(400).json({ error: 'Invalid video format' });

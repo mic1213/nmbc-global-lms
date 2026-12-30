@@ -141,9 +141,6 @@ export default function TeacherDashboard({ user }) {
             <span className="badge badge-gold">{user?.full_name}</span>
           </div>
           <h1 className="section-title">教師作業批改與回饋系統</h1>
-          <p className="section-subtitle">
-            集中檢閱全球學員繳交的線上文字作業與附件檔案、填寫專屬教師回饋評語，核准通過後將自動聯動學分核發。
-          </p>
         </div>
       </div>
 
@@ -204,10 +201,10 @@ export default function TeacherDashboard({ user }) {
             ))}
           </div>
 
-          <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+          <div className="flex-gap" style={{ flexWrap: 'wrap', maxWidth: '100%', flex: '1 1 260px', justifyContent: 'flex-end' }}>
             <select
               className="select"
-              style={{ width: 'auto', minWidth: 190 }}
+              style={{ width: 'auto', maxWidth: '100%', flex: '1 1 160px', minWidth: 0 }}
               value={courseFilter}
               onChange={(e) => setCourseFilter(e.target.value)}
             >
@@ -218,12 +215,12 @@ export default function TeacherDashboard({ user }) {
                 </option>
               ))}
             </select>
-            <div style={{ position: 'relative' }}>
+            <div style={{ position: 'relative', flex: '1 1 180px', minWidth: 0, maxWidth: '100%' }}>
               <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} />
               <input
                 type="text"
                 className="input"
-                style={{ paddingLeft: 32, width: 220 }}
+                style={{ paddingLeft: 32, width: '100%' }}
                 placeholder="搜尋學生姓名、學號或內容…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -242,7 +239,7 @@ export default function TeacherDashboard({ user }) {
             目前沒有符合篩選條件的學生作業提交。
           </div>
         ) : (
-          <table>
+          <table className="table">
             <thead>
               <tr>
                 <th>學生 / 學籍 / 地區</th>

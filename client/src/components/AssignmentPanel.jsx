@@ -1,11 +1,15 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Upload, FileText, CheckCircle2, Clock, AlertCircle, Download } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch, openAttachment } from '../utils/api.js';
 import { formatDateTimeInTz } from '../utils/timezone.js';
 
+const ALLOWED_EXT_RE = /\.(pdf|docx?|pptx?|xlsx?|txt|zip|jpe?g|png|webp|gif)$/i;
+
 export default function AssignmentPanel({ course, submissions = [], userTimezone, onSubmitted }) {
   const { lang, t } = useI18n();
+  const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
+  const fileInputRef = useRef(null);
   const [contentText, setContentText] = useState('');
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -15,12 +19,40 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
   const latest = submissions[0] || null;
   const isApproved = latest?.status === 'APPROVED';
 
+  const handleFileChange = (e) => {
+    const picked = e.target.files?.[0] || null;
+    setError('');
+    if (!picked) {
+      setFile(null);
+      return;
+    }
+    if (picked.size > 25 * 1024 * 1024) {
+      setError(lbl('附件檔案不可超過 25MB。', '附件文件不可超过 25MB。', 'Attachment size cannot exceed 25MB.'));
+      e.target.value = '';
+      setFile(null);
+      return;
+    }
+    if (!ALLOWED_EXT_RE.test(picked.name || '')) {
+      setError(
+        lbl(
+          '不支援此檔案格式。僅支援 PDF、Word、PowerPoint、Excel、TXT、ZIP 或圖片檔。',
+          '不支持此文件格式。仅支持 PDF、Word、PowerPoint、Excel、TXT、ZIP 或图片文件。',
+          'Unsupported file type. Allowed: PDF, Word, PowerPoint, Excel, TXT, ZIP, or images.'
+        )
+      );
+      e.target.value = '';
+      setFile(null);
+      return;
+    }
+    setFile(picked);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccessMsg('');
     if (!contentText.trim() && !file) {
-      setError('請輸入作業內容或選擇上傳附件 / Please enter text or attach a file.');
+      setError(lbl('請輸入作業內容或選擇上傳附件。', '请输入作业内容或选择上传附件。', 'Please enter a response or attach a file.'));
       return;
     }
 
@@ -36,7 +68,14 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
       });
       setContentText('');
       setFile(null);
-      setSuccessMsg('作業已成功提交！教務教師批改通過後，系統將自動檢核並核發學分。');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setSuccessMsg(
+        lbl(
+          '作業已成功提交！待老師批改通過後即會計入修課進度。',
+          '作业已成功提交！待老师批改通过后即会计入修课进度。',
+          'Assignment submitted. Credits will be evaluated once approved by your instructor.'
+        )
+      );
       if (onSubmitted) onSubmitted(res);
     } catch (err) {
       setError(err.message);
@@ -82,7 +121,7 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
         </div>
 
         {course.assignment_due_at && (
-          <div style={{ fontSize: 13.5, color: 'var(--ink-secondary)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontSize: 13.5, color: 'var(--ink-secondary)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Clock size={14} color="var(--gold)" />
             <span>{t('deadlineLocal')}:</span>
             <strong className="mono">{formatDateTimeInTz(course.assignment_due_at, userTimezone, lang)}</strong>
@@ -99,7 +138,12 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
             lineHeight: 1.75,
           }}
         >
-          {course.assignment_prompt || '請依據課程內容撰寫學習心得與專題報告。'}
+          {course.assignment_prompt ||
+            lbl(
+              '請依據課程內容撰寫學習心得與專題報告。',
+              '请依据课程内容撰写学习心得与专题报告。',
+              'Please write your reflection and course assignment based on the lectures.'
+            )}
         </div>
       </div>
 
@@ -132,10 +176,12 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
               {t('uploadAttachment')}
             </label>
             <input
+              ref={fileInputRef}
               id="assignment-file"
               type="file"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.jpg,.jpeg,.png,.webp,.gif"
               className="input"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              onChange={handleFileChange}
             />
           </div>
 
@@ -176,7 +222,9 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
                 )}
 
                 {sub.file_name && (
-                  <button type="button" onClick={() => openAttachment(sub, 'download')}
+                  <button
+                    type="button"
+                    onClick={() => openAttachment(sub, 'download')}
                     className="btn btn-secondary btn-sm"
                     style={{ marginBottom: 10 }}
                   >

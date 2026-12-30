@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { I18nProvider, useI18n } from './i18n/translations.js';
 import { apiFetch, getStoredToken, setStoredToken } from './utils/api.js';
 import { applyLayoutMode, getSavedLayoutMode } from './utils/layoutMode.js';
@@ -7,9 +7,10 @@ import LoginPage from './pages/LoginPage.jsx';
 import LearningHome from './pages/LearningHome.jsx';
 import StudentDashboard from './pages/StudentDashboard.jsx';
 import CourseHall from './pages/CourseHall.jsx';
-import CourseRoom from './pages/CourseRoom.jsx';
-import AdminDashboard from './pages/AdminDashboard.jsx';
-import TeacherDashboard from './pages/TeacherDashboard.jsx';
+
+const CourseRoom = lazy(() => import('./pages/CourseRoom.jsx'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard.jsx'));
+const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard.jsx'));
 
 const ADMIN_TAB_SLUGS = {
   overview: 'overview',
@@ -101,7 +102,8 @@ function pathForView(nextView, role, adminTab = 'overview') {
 }
 
 function AppShell() {
-  const { setLang } = useI18n();
+  const { lang, setLang, t } = useI18n();
+  const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState('home');
@@ -223,21 +225,22 @@ function AppShell() {
     };
   }, [currentPortal]);
 
-  // Keep view & page title synchronized with pathname
+  // Keep view & page title synchronized with pathname and language
   useEffect(() => {
     if (booting) return;
+    const brandName = t('brand');
     if (!user) {
       if (isStaffPath(pathname)) {
         if (pathname.startsWith('/staff-cms/')) {
           setPostLoginStaffPath(pathname);
           navigatePath('/staff-cms', { replace: true });
         }
-        document.title = '教務與教師入口 | NMBC 職場聖經學院';
+        document.title = `${lbl('教務與教師入口', '教务与教师入口', 'Faculty & Staff Sign In')} | ${brandName}`;
       } else {
         if (pathname === '/course-hall' || pathname === '/info' || pathname === '/myclass' || /^\/myclass\/\d+\/?$/.test(pathname)) {
           setPostLoginStudentPath(pathname);
         }
-        document.title = '學員登入 | NMBC 職場聖經學院';
+        document.title = `${lbl('學員登入', '学员登录', 'Student Sign In')} | ${brandName}`;
         if (pathname !== '/login') {
           navigatePath('/login', { replace: true });
         }
@@ -247,21 +250,21 @@ function AppShell() {
 
     syncViewFromPath(pathname, user);
     if (user.role === 'teacher' || (user.role === 'admin' && pathname === '/staff-cms/teacher')) {
-      document.title = '教師批改系統 | NMBC 職場聖經學院';
+      document.title = `${lbl('教師批改系統', '教师批改系统', 'Teacher Grading')} | ${brandName}`;
     } else if (user.role === 'admin') {
       const parsed = parseStaffPath(pathname, 'admin');
-      const label = parsed.view === 'course' ? '試看課程教室' : (ADMIN_TAB_TITLES[parsed.adminTab] || '教務管理後台');
-      document.title = `${label} | NMBC 教務後台`;
+      const label = parsed.view === 'course' ? lbl('試看課程教室', '试看课程教室', 'Course Preview') : (ADMIN_TAB_TITLES[parsed.adminTab] || t('adminPortal'));
+      document.title = `${label} | ${brandName}`;
     } else if (pathname === '/course-hall') {
-      document.title = '課程大廳 | NMBC 職場聖經學院';
+      document.title = `${lbl('課程大廳', '课程大厅', 'Course Hall')} | ${brandName}`;
     } else if (pathname === '/info') {
-      document.title = '修業成績單 | NMBC 職場聖經學院';
+      document.title = `${t('transcript')} | ${brandName}`;
     } else if (pathname === '/') {
-      document.title = '學習首頁 | NMBC 職場聖經學院';
+      document.title = `${lbl('學習首頁', '学习首页', 'Learning Home')} | ${brandName}`;
     } else {
-      document.title = '我的課程 | NMBC 職場聖經學院';
+      document.title = `${t('myCourses')} | ${brandName}`;
     }
-  }, [booting, user, pathname]);
+  }, [booting, user, pathname, lang]);
 
   const handleLoginSuccess = (loggedInUser) => {
     setSessionNotice('');
@@ -356,45 +359,53 @@ function AppShell() {
         onUserUpdate={(u) => setUser((prev) => ({ ...prev, ...u }))}
       />
 
-      {view === 'course' && selectedCourseId ? (
-        <CourseRoom
-          courseId={selectedCourseId}
-          entryLessonId={entryLesson?.cid === selectedCourseId ? entryLesson.lessonId : null}
-          user={user}
-          onBack={() => {
-            setSelectedCourseId(null);
-            handleNavigateView(user.role === 'admin' ? 'admin' : user.role === 'teacher' ? 'teacher' : 'dashboard');
-          }}
-        />
-      ) : user.role === 'teacher' || (user.role === 'admin' && view === 'teacher') ? (
-        <TeacherDashboard user={user} />
-      ) : user.role === 'admin' ? (
-        <AdminDashboard
-          user={user}
-          activeTab={adminTab}
-          onChangeTab={handleChangeAdminTab}
-          onPreviewCourse={handleOpenCourse}
-        />
-      ) : view === 'home' ? (
-        <LearningHome
-          user={user}
-          onOpenCourse={handleOpenCourse}
-          onNavigateView={handleNavigateView}
-        />
-      ) : view === 'hall' ? (
-        <CourseHall
-          user={user}
-          onOpenCourse={handleOpenCourse}
-        />
-      ) : (
-        <StudentDashboard
-          user={user}
-          viewMode={view === 'transcript' ? 'transcript' : 'dashboard'}
-          onOpenCourse={handleOpenCourse}
-          onOpenHall={() => handleNavigateView('hall')}
-          onUserUpdate={(u) => setUser((prev) => ({ ...prev, ...u }))}
-        />
-      )}
+      <Suspense
+        fallback={
+          <div className="container main-content" style={{ textAlign: 'center', color: 'var(--ink-muted)' }}>
+            {lbl('載入頁面中…', '加载页面中…', 'Loading…')}
+          </div>
+        }
+      >
+        {view === 'course' && selectedCourseId ? (
+          <CourseRoom
+            courseId={selectedCourseId}
+            entryLessonId={entryLesson?.cid === selectedCourseId ? entryLesson.lessonId : null}
+            user={user}
+            onBack={() => {
+              setSelectedCourseId(null);
+              handleNavigateView(user.role === 'admin' ? 'admin' : user.role === 'teacher' ? 'teacher' : 'dashboard');
+            }}
+          />
+        ) : user.role === 'teacher' || (user.role === 'admin' && view === 'teacher') ? (
+          <TeacherDashboard user={user} />
+        ) : user.role === 'admin' ? (
+          <AdminDashboard
+            user={user}
+            activeTab={adminTab}
+            onChangeTab={handleChangeAdminTab}
+            onPreviewCourse={handleOpenCourse}
+          />
+        ) : view === 'home' ? (
+          <LearningHome
+            user={user}
+            onOpenCourse={handleOpenCourse}
+            onNavigateView={handleNavigateView}
+          />
+        ) : view === 'hall' ? (
+          <CourseHall
+            user={user}
+            onOpenCourse={handleOpenCourse}
+          />
+        ) : (
+          <StudentDashboard
+            user={user}
+            viewMode={view === 'transcript' ? 'transcript' : 'dashboard'}
+            onOpenCourse={handleOpenCourse}
+            onOpenHall={() => handleNavigateView('hall')}
+            onUserUpdate={(u) => setUser((prev) => ({ ...prev, ...u }))}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
