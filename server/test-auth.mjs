@@ -44,6 +44,11 @@ try {
   const a = await login(), b = await login();
   assert.equal((await request('/auth/me',a)).status,401);
   assert.equal((await request('/auth/me?token='+b)).status,401);
+  assert.equal((await request('/admin/media-space', b)).status, 403);
+  const space = await request('/admin/media-space', admin);
+  assert.equal(space.headers.get('cache-control'), 'no-store');
+  const {total, available} = await space.json();
+  assert.ok(total > 0 && available >= 0 && available <= total);
   const csv = '/admin/students/export-csv';
   assert.equal((await request(csv,b)).status,403);
   assert.equal((await request(csv+'?studentId=bad',admin)).status,400);

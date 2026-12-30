@@ -10,14 +10,27 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
 
   const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
+    let live = true;
+    setLoading(true);
+    setFailed(false);
     Promise.all([apiFetch('/api/courses'), apiFetch('/api/progress/transcript')])
       .then(([cRes, tRes]) => {
+        if (!live) return;
         setCourses(cRes.courses || []);
         setGradData(tRes);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => { if (live) setFailed(true); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [attempt]);
+
+  if (failed) return <main className="container learning" role="alert">
+    <p>{lbl('無法載入修課資料，請確認網路連線。','无法加载修课资料，请确认网络连接。','Unable to load courses. Check your connection.')}</p>
+    <button className="btn btn-primary" onClick={() => retry(n => n+1)}>{lbl('重新載入','重新加载','Retry')}</button>
+  </main>;
 
   if (loading) {
     return (
@@ -30,10 +43,9 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
   const enrolled = courses.filter((c) => c.enrollment?.status === 'ENROLLED');
   const pendingCount = courses.filter((c) => c.enrollment?.status === 'PENDING').length;
 
-  const hasVideo = (c) => Number(c.lesson_count || 0) > 0 && (c.code === 'COR-101' || Number(c.progress?.courseWatchPercent || 0) > 0);
   const focusCourse =
     enrolled.find((c) => Number(c.progress?.courseWatchPercent || 0) > 0 && Number(c.progress?.courseWatchPercent || 0) < 100) ||
-    enrolled.find((c) => c.code === 'COR-101') ||
+    enrolled.find((c) => Number(c.lesson_count)>0 && !Number(c.progress?.courseWatchPercent)) ||
     enrolled[0];
 
   const focusPct = Math.round(focusCourse?.progress?.courseWatchPercent || 0);
@@ -55,18 +67,15 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
         {focusCourse ? (
           <>
             <small>
-              {focusCourse.code}　·　{lbl('共', '共', '')} {focusCourse.lesson_count || 1} {lbl('單元', '单元', 'Lessons')}
+              {focusCourse.code}　·　{lbl('共', '共', '')} {focusCourse.lesson_count || 0} {lbl('單元', '单元', 'Lessons')}
             </small>
             <h2>{cleanTitle(focusCourse)}</h2>
-            <p>
-              {hasVideo(focusCourse)
-                ? lbl('課程進度', '课程进度', 'Course progress')
-                : lbl('已核准修課・查看教材與講義', '已核准修课・查看教材与讲义', 'Materials & handouts')}{' '}
-              · {focusPct}%
-            </p>
-            <progress aria-label="Course progress" max="100" value={focusPct} />
+            {Number(focusCourse.lesson_count) > 0 && <>
+              <p>{lbl('課程進度', '课程进度', 'Course progress')} · {focusPct}%</p>
+              <progress aria-label={lbl('課程進度', '课程进度', 'Course progress')} max="100" value={focusPct} />
+            </>}
             <button type="button" className="btn" onClick={() => onOpenCourse(focusCourse.id)}>
-              {focusPct > 0
+              {focusPct >= 100 ? lbl('複習課程 →','复习课程 →','Review course →') : focusPct > 0
                 ? lbl('繼續上課 →', '继续上课 →', 'Resume course →')
                 : lbl('進入教室 →', '进入教室 →', 'Open classroom →')}
             </button>

@@ -1,3 +1,5 @@
+import { statfs } from 'node:fs/promises';
+import { HLS_CACHE_DIR } from '../hlsEngine.js';
 import express from 'express';
 import { db } from '../db.js';
 import { getLoginSettings, passwordError, hashPassword, requireAdmin, requireAuth } from '../auth.js';
@@ -17,6 +19,18 @@ import {
 
 const router = express.Router();
 router.use(requireAuth, requireAdmin);
+
+// Report space available to the process, excluding reserved blocks.
+router.get('/media-space', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const { blocks, bsize, bavail } = await statfs(HLS_CACHE_DIR);
+    if (!(blocks > 0 && bsize > 0 && bavail >= 0)) throw new Error();
+    res.json({ total: blocks * bsize, available: bavail * bsize });
+  } catch {
+    res.status(503).json({ error: '無法讀取影音磁碟空間' });
+  }
+});
 
 // GET /api/admin/overview — Global KPIs including pending enrollments
 router.get('/overview', async (_req, res) => {

@@ -37,6 +37,31 @@ import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 
 const TRACK_LABELS = { AUD: '旁聽生', BACH: '學士生', MAST: '碩士生', DOC: '博士生' };
 
+function MediaSpace({ busy }) {
+  const [disk, setDisk] = useState(null);
+  const [refresh, reload] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setDisk(null);
+    apiFetch('/api/admin/media-space')
+      .then(d => { if (current) setDisk(d); })
+      .catch(() => { if (current) setDisk(false); });
+    return () => { current = false; };
+  }, [busy, refresh]);
+  const gib = bytes => (bytes / 1024 ** 3).toFixed(1);
+  return <section className="disk-report" aria-live="polite">
+    <header><b>影音磁碟空間</b>
+      <button type="button" onClick={() => reload(n => n + 1)}>更新容量</button>
+    </header>
+    {disk ? <>
+      <span>可用 {gib(disk.available)} GiB ／ 總容量 {gib(disk.total)} GiB</span>
+      <progress aria-label="可用空間比例" max={disk.total} value={disk.available} />
+      {disk.available <= 12 * 1024 ** 3 && <strong>空間偏低，請先暫停轉碼並通知維運人員。</strong>}
+      <div>建議至少保留 12 GiB。轉碼需暫存原片，完成後加密影片仍占用主機空間。附件增加時請提高預留量。</div>
+    </> : disk === false ? '無法讀取容量，請重試。' : '讀取中…'}
+  </section>;
+}
+
 export default function AdminDashboard({ user, onPreviewCourse, activeTab: controlledTab, onChangeTab }) {
   const { lang, t, pickField } = useI18n();
   const [internalTab, setInternalTab] = useState('overview');
@@ -1478,6 +1503,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             </button>
           </div>
 
+          <MediaSpace busy={transcodingId !== null} />
           {/* Global Course Hall Master Switch */}
           <div
             className="card card-pad"
@@ -1774,7 +1800,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                           <button
                             type="button"
                             className="btn btn-emerald btn-sm"
-                            disabled={transcodingId === l.id}
+                            disabled={transcodingId !== null}
                             onClick={() => handleTranscodeHls(course.id, l.id)}
                           >
                             <ShieldCheck size={13} />

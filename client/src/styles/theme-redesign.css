@@ -129,3 +129,60 @@ html[data-layout=mobile] .student-nav{max-width:460px;margin:auto}
   .navbar-inner:has(.student-nav) .nav-controls { display: contents; }
 }
 @media(max-width:360px){ .brand-group img { display: none; } }
+
+/* Academy portals */
+.login-page { background:#f2f4fa; min-height:100svh; grid-template-columns:1.1fr 1fr; align-items:center }
+.login-page .login-hero { align-self:stretch; background-color:#101c40; padding:clamp(32px,5vw,95px); background-image:linear-gradient(150deg,#111d40 10%,#38296066 48%,transparent 80%),var(--city); background-size:cover,100% auto }
+.login-page .academy { display:flex!important; align-items:center; gap:14px; font-weight:650; font-size:clamp(17px,1.6vw,26px); line-height:1.4 }
+.academy img { background:white; border-radius:50%; padding:3px }
+.login-hero .signature { letter-spacing:.25em; margin-top:22px; color:#fff; font-size:13px }
+.login-page .login-form-panel { background:none; padding:clamp(22px,3vw,55px); max-width:580px }
+.entry { padding:clamp(24px,3vw,50px); border-radius:24px; background:white; border:1px solid #e2e6ef; box-shadow:0 18px 65px #1b234513; width:100%; overflow-wrap:anywhere }
+.entry .flex-between {flex-wrap:wrap;gap:8px}
+.portal-name { font-size:11px;letter-spacing:.14em;color:#594996;font-weight:750 }
+.login-page h2 { font-size:clamp(25px,2.1vw,36px); margin:22px 0;color:#131f44;line-height:1.2 }
+.entry .input {width:100%;min-height:50px;border:1px solid #c9cfdf;border-radius:10px;background:#fbfcff;color:#152342}
+.entry .input:focus {outline:3px solid #e0dcf3;border-color:#655297}
+.entry .notice-box,.entry .alert-crimson { margin-bottom:16px; white-space:pre-wrap }
+.secret-field {position:relative}
+.entry #login-password {padding-right:52px}
+.entry .show-password {position:absolute;right:3px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#435378;display:grid;place-items:center;width:46px;cursor:pointer}
+.entry button[type=submit] {min-height:50px;background:linear-gradient(110deg,#152952,#44377b);border:none;font-size:16px;border-radius:10px}
+.entry button[type=submit]:hover {filter:brightness(1.17)}
+.roles {display:flex;background:#eff0f7;padding:4px;border-radius:12px;margin-bottom:22px}
+.roles button {flex:1;border:none;border-radius:9px;background:none;color:#434d64;font-weight:600;cursor:pointer}
+.roles button[aria-pressed=true] {background:white;color:#3b3078;box-shadow:0 2px 6px #14234e22}
+:is(.login-page,.learning,.disk-report) button:focus-visible {outline:3px solid #9274dc;outline-offset:3px}
+.learning .focus-course {background-image:linear-gradient(100deg,#111e42 10%,#302758 47%,transparent 96%),var(--city)}
+.learning .focus-course h2 {overflow-wrap:anywhere;margin:14px 0 20px}
+.learning .shelf .spine {background:#1e325a;color:#ffe1a6}
+.learning .shelf button:nth-child(even) .spine {background:#463873}
+.learning .shelf button {min-width:0;overflow-wrap:anywhere}
+.disk-report {background:#17274b;color:#fff;padding:18px 22px;border-radius:14px;display:grid;gap:10px;font-size:14px}
+.disk-report header {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.disk-report button {cursor:pointer;color:inherit;background:none;border:1px solid #ffffff80;min-height:44px;padding:0 15px;border-radius:9px}
+.disk-report progress {width:100%;height:10px;accent-color:#e8b75e}
+.disk-report strong {color:#ffda91}
+@media(max-width:960px) {
+ .login-page {grid-template-columns:100%;grid-template-rows:auto 1fr}
+ .login-page .login-hero {padding:22px 6%;background-size:cover,auto 155%;background-position:right center;background-image:linear-gradient(95deg,#111e42 38%,#29205199),var(--city)}
+ .login-page .login-form-panel {padding:22px 16px}
+ .academy img {width:42px;height:42px}
+}
+@media(max-width:600px) {
+ .login-page {align-items:start;background:white}
+ .login-page .login-form-panel {padding:22px 6%}
+ .entry {border:none;padding:0;box-shadow:none}
+ .learning .focus-course {background-image:linear-gradient(115deg,#142247,#3b3166);background-size:cover}
+ .learning .focus-course small {background:none;padding:0;font-size:13px}
+ .learning .focus-course h2 {max-width:100%}
+ .learning .overview {gap:7px;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .learning .overview button {padding:14px 3px;display:block;overflow-wrap:anywhere;font-size:13px}
+ .learning .overview strong {font-size:17px;margin-top:6px}
+}
+@media(min-width:601px) and (max-width:960px) and (orientation:portrait) {
+ .login-page {align-items:start}
+ .login-page .login-hero {min-height:28svh;background-size:cover,auto 132%;padding:4vh 7%;background-position:right 75%}
+ .login-page .login-hero > div:first-child > h1 {display:block!important;margin-top:3vh;font-size:clamp(28px,4vw,38px)!important}
+ .login-page .login-form-panel {padding-top:5vh}
+}
