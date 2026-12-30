@@ -4,6 +4,7 @@ import { apiFetch } from '../utils/api.js';
 
 export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
   const { lang, t, pickField } = useI18n();
+  const [focus, setFocus] = useState(null);
   const [courses, setCourses] = useState([]);
   const [gradData, setGradData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,6 +20,7 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
     Promise.all([apiFetch('/api/courses'), apiFetch('/api/progress/transcript')])
       .then(([cRes, tRes]) => {
         if (!live) return;
+        setFocus(cRes.focus || null);
         setCourses(cRes.courses || []);
         setGradData(tRes);
       })
@@ -43,12 +45,13 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
   const enrolled = courses.filter((c) => c.enrollment?.status === 'ENROLLED');
   const pendingCount = courses.filter((c) => c.enrollment?.status === 'PENDING').length;
 
-  const focusCourse =
-    enrolled.find((c) => Number(c.progress?.courseWatchPercent || 0) > 0 && Number(c.progress?.courseWatchPercent || 0) < 100) ||
-    enrolled.find((c) => Number(c.lesson_count)>0 && !Number(c.progress?.courseWatchPercent)) ||
-    enrolled[0];
-
-  const focusPct = Math.round(focusCourse?.progress?.courseWatchPercent || 0);
+  const focusCourse = enrolled.find(c => c.id === focus?.courseId)
+    || enrolled.find(c => !c.bachelor_completed && !Number(c.lesson_count));
+  const focusPct = Number(focusCourse?.progress?.courseWatchPercent || 0);
+  const focusLabel = focus?.mode === 'resume' ? lbl('繼續上次學習','继续上次学习','Continue learning')
+    : focus?.mode === 'latest' ? lbl('最新課程','最新课程','Latest course')
+    : focus?.mode === 'review' ? lbl('課程複習','课程复习','Review')
+    : lbl('課程教材','课程教材','Materials');
   const grad = gradData?.graduation || {};
   const allowCredits = grad.allowCreditAward !== false;
   const earnedVal = allowCredits ? Number(grad.earnedCredits || 0) : Number(((grad.totalStudySeconds || 0) / 3600).toFixed(1));
@@ -67,14 +70,14 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
         {focusCourse ? (
           <>
             <small>
-              {focusCourse.code}　·　{lbl('共', '共', '')} {focusCourse.lesson_count || 0} {lbl('單元', '单元', 'Lessons')}
+              {focusLabel}　·　{focusCourse.code}　·　{lbl('共', '共', '')} {focusCourse.lesson_count || 0} {lbl('單元', '单元', 'Lessons')}
             </small>
             <h2>{cleanTitle(focusCourse)}</h2>
             {Number(focusCourse.lesson_count) > 0 && <>
               <p>{lbl('課程進度', '课程进度', 'Course progress')} · {focusPct}%</p>
               <progress aria-label={lbl('課程進度', '课程进度', 'Course progress')} max="100" value={focusPct} />
             </>}
-            <button type="button" className="btn" onClick={() => onOpenCourse(focusCourse.id)}>
+            <button type="button" className="btn" onClick={() => onOpenCourse(focusCourse.id, focus?.lessonId)}>
               {focusPct >= 100 ? lbl('複習課程 →','复习课程 →','Review course →') : focusPct > 0
                 ? lbl('繼續上課 →', '继续上课 →', 'Resume course →')
                 : lbl('進入教室 →', '进入教室 →', 'Open classroom →')}
@@ -122,7 +125,7 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
       ) : (
         <div className="shelf">
           {enrolled.map((c, idx) => {
-            const pct = Math.round(c.progress?.courseWatchPercent || 0);
+            const pct = Number(c.progress?.courseWatchPercent || 0);
             return (
               <button key={c.id} type="button" className="card" onClick={() => onOpenCourse(c.id)}>
                 <span className="spine">{String(idx + 1).padStart(2, '0')}</span>

@@ -1,3 +1,4 @@
+import { studyFocus } from '../studyFocus.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,7 +112,8 @@ router.get('/', requireAuth, (req, res) => {
     };
   });
 
-  res.json({ courses: enriched, courseHallEnabled });
+  const focus = req.user.role === 'student' ? studyFocus(db, req.user.id, enriched) : null;
+  res.json({ courses: enriched, courseHallEnabled, focus });
 });
 
 // GET /api/courses/:id — course detail; enforces ENROLLED status for students

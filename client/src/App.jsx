@@ -106,6 +106,7 @@ function AppShell() {
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState('home');
   const [adminTab, setAdminTab] = useState('overview');
+  const [entryLesson, setEntryLesson] = useState(null);
   const [selectedCourseId, setSelectedCourseId] = useState(null);
   const [sessionNotice, setSessionNotice] = useState('');
   const [pathname, setPathname] = useState(() => window.location.pathname || '/');
@@ -309,7 +310,12 @@ function AppShell() {
     window.scrollTo(0, 0);
   };
 
-  const handleOpenCourse = (cid) => {
+  useEffect(() => {
+    if (view !== 'course') setEntryLesson(null);
+  }, [view]);
+
+  const handleOpenCourse = (cid, lessonId) => {
+    setEntryLesson(lessonId ? { cid, lessonId } : null);
     setSelectedCourseId(cid);
     setView('course');
     if (user?.role === 'admin') {
@@ -353,6 +359,7 @@ function AppShell() {
       {view === 'course' && selectedCourseId ? (
         <CourseRoom
           courseId={selectedCourseId}
+          entryLessonId={entryLesson?.cid === selectedCourseId ? entryLesson.lessonId : null}
           user={user}
           onBack={() => {
             setSelectedCourseId(null);

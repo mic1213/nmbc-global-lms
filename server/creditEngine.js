@@ -149,6 +149,7 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
 
     return {
       lessonId: lesson.id,
+      createdAt: lesson.created_at,
       lessonPct,
       uniqueWatchedSeconds: uniqueWatched,
       totalWatchSeconds: watchSec,

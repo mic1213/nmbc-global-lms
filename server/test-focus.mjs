@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { studyFocus } from './studyFocus.js';
+const db = new DatabaseSync(':memory:');
+db.exec(`
+ CREATE TABLE lessons(id, course_id);
+ CREATE TABLE course_enrollments(user_id,course_id,status);
+ CREATE TABLE student_bachelor_courses(user_id,course_id);
+ CREATE TABLE study_logs(id,user_id,course_id,lesson_id,delta_seconds,recorded_at);
+ INSERT INTO lessons VALUES(1,1),(2,2),(3,2),(4,3),(5,4);
+ INSERT INTO course_enrollments VALUES(7,1,'ENROLLED'),(7,2,'ENROLLED'),(7,3,'REVOKED'),(7,4,'ENROLLED');
+ INSERT INTO student_bachelor_courses VALUES(7,4);
+`);
+const course = (id, ids) => ({id, enrollment:{status:id===3?'REVOKED':'ENROLLED'},bachelor_completed:id===4,
+ progress:{courseWatchPercent:0,lessons:ids.map(lessonId=>({lessonId,lessonPct:0,createdAt:'2026-01-0'+(lessonId===1?4:lessonId)}))}});
+const courses = [course(1,[1]),course(2,[2,3]),course(3,[4]),course(4,[5])];
+const focus = () => studyFocus(db,7,courses);
+assert.equal(studyFocus(db,7,[]),null);
+assert.deepEqual(focus(),{courseId:1,lessonId:1,mode:'latest'});
+db.exec(`INSERT INTO study_logs VALUES(1,7,1,1,12,1),(2,7,2,3,40,1),(3,8,1,1,6,2),(4,7,3,4,2,3),(5,7,4,5,8,4),(6,7,1,1,0,5)`);
+const p=courses[1].progress;
+p.courseWatchPercent=99.9;
+p.lessons[1].lessonPct=99.9;
+assert.deepEqual(focus(),{courseId:2,lessonId:3,mode:'resume'});
+p.lessons[1].lessonPct=100;
+assert.equal(focus().lessonId,2);
+p.courseWatchPercent=100;
+p.lessons[0].lessonPct=100;
+assert.deepEqual(focus(),{courseId:1,lessonId:1,mode:'latest'});
+courses[0].progress.courseWatchPercent=100;
+assert.equal(focus().mode,'review');
+db.close();
+console.log('PASS study focus');

@@ -17,7 +17,7 @@ import ReadingPanel from '../components/ReadingPanel.jsx';
 import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 import AssignmentPanel from '../components/AssignmentPanel.jsx';
 
-export default function CourseRoom({ courseId, user, onBack }) {
+export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
   const { t, pickField } = useI18n();
   const [data, setData] = useState(null);
   const [activeLessonId, setActiveLessonId] = useState(null);
@@ -30,7 +30,7 @@ export default function CourseRoom({ courseId, user, onBack }) {
     const res = await apiFetch(`/api/courses/${courseId}`);
     setData(res);
     if (!preserveLesson && res.lessons?.length > 0) {
-      setActiveLessonId(res.lessons[0].id);
+      setActiveLessonId(res.lessons.find(l => l.id === entryLessonId)?.id ?? res.lessons[0].id);
     }
     setLoading(false);
   };
@@ -39,7 +39,7 @@ export default function CourseRoom({ courseId, user, onBack }) {
     setLoading(true);
     setJustAwardedNotice(false);
     loadCourse(false);
-  }, [courseId]);
+  }, [courseId, entryLessonId]);
 
   const handleProgressSynced = (updatedCourseProgress) => {
     if (!updatedCourseProgress) return;
