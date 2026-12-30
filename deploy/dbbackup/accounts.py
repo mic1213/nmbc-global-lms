@@ -3,7 +3,7 @@ import json, os, shutil, socket, subprocess, sys, time
 from pathlib import Path
 from urllib.request import urlopen
 
-REV='006369324ad59dbee7fd1e88e3ddb8e7ae74fe69'
+REV='f99e60d9b5c7e5d505cee55f0e7804bfd3025412'
 TAG='nmbc-checked:'+REV[:7]
 APP='nmbc-global-lms'
 DC=['docker','compose']
@@ -59,7 +59,7 @@ def main():
         archive=subprocess.check_output(['git','archive',REV])
         ret=subprocess.run(['docker','build','-q','-t',TAG,'-'],input=archive,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         check(ret.returncode==0,'image build')
-        for test in ('test-covers.mjs','test-focus.mjs','test-engine.js','test-export.mjs','test-auth.mjs'):
+        for test in ('test-security.mjs','test-covers.mjs','test-focus.mjs','test-engine.js','test-export.mjs','test-auth.mjs'):
             run('docker','run','--rm','--network','none','-e','NODE_ENV=test',TAG,'node','server/'+test)
         print('STAGE OK',flush=True)
         return
