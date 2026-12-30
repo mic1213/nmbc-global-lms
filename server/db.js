@@ -254,7 +254,18 @@ export function initDatabase() {
   ensureNmbcCorinthiansCourse();
   ensureOfficialNmbcCurriculum();
   ensureNmbcYoutubeCourseVideos();
-  ensureOfficialNmbcStaffAccounts();
+  // Recreating removed staff on every restart defeats account management.
+  if (countUsers===0) ensureOfficialNmbcStaffAccounts();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS archived_accounts (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      prior TEXT NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS prevent_archived_activation
+      BEFORE UPDATE OF status ON users WHEN NEW.status<>'suspended'
+      AND EXISTS(SELECT 1 FROM archived_accounts WHERE user_id=OLD.id)
+      BEGIN SELECT RAISE(ABORT,'archived account'); END;
+  `);
   ensureInitialEnrollments();
   ensureInitialCourseMaterials();
 }

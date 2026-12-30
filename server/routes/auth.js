@@ -1,3 +1,6 @@
+import {randomInt} from 'node:crypto';
+import {sendEmailCode} from '../mailer.js';
+import {duplicateLogin} from '../accountAdmin.js';
 import express from 'express';
 import { db } from '../db.js';
 import {
@@ -159,6 +162,51 @@ router.patch('/preferences', requireAuth, (req, res) => {
     .run(nextLang, nextTz, req.user.id);
 
   res.json({ user: getPublicUser(req.user.id) });
+});
+
+// One-use code bound to the original login session. Never persist it or include it in logs.
+const pendingEmail=new Map();
+setInterval(()=>{for(const [id,row] of pendingEmail) if(row.until<=Date.now()) pendingEmail.delete(id);},windowMs).unref();
+router.post('/change-email',requireAuth,async(req,res)=>{
+  const {id,role,email:old}=req.user;
+  if(role!=='student') return res.sendStatus(403);
+  const {currentPassword,code}=req.body||{};
+  const email=String(req.body?.email||'').trim().toLowerCase();
+  const bad=error=>res.status(400).json({error});
+  if(email.length>254 || !/^[^\s@,;<>"]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(email) || email===old.toLowerCase())
+    return bad('請填寫不同且有效的新信箱。');
+  const now=Date.now();
+  const row=pendingEmail.get(id);
+  if(code!==undefined) {
+    if(!row || row.sid!==req.sessionId || email!==row.email || row.old!==old || row.until<=now || !row.sent)
+      return bad('驗證已失效，請重新申請。');
+    if(typeof code!=='string'||code!==row.code) {
+      if(++row.failures>=5) pendingEmail.delete(id);
+      return bad('驗證碼不正確，錯誤五次須重新申請。');
+    }
+    pendingEmail.delete(id);
+    if(duplicateLogin('',email,id)) return bad('這個信箱已被使用。');
+    db.prepare("UPDATE users SET email=?,updated_at=datetime('now') WHERE id=?").run(email,id);
+    db.prepare('DELETE FROM login_sessions WHERE user_id=? AND sid<>?').run(id,req.sessionId);
+    return res.json({user:getPublicUser(id)});
+  }
+  const keys=[['password:'+id,10]], mails=[['email:'+id,4],['recipient:'+email,4]];
+  if(!guard([...keys,...mails],res,now))return;
+  if(row && now<row.until-windowMs+60000) return bad('請稍候一分鐘再申請驗證碼。');
+  if(typeof currentPassword!=='string'||Buffer.byteLength(currentPassword)>72||
+    !verifyPassword(currentPassword,db.prepare('SELECT password_hash FROM users WHERE id=?').get(id).password_hash)){
+    failed(keys,now);return bad('目前密碼不正確。');
+  }
+  if(duplicateLogin('',email,id)) return bad('這個信箱已被使用。');
+  failed(mails,now);
+  const challenge={email,old,sid:req.sessionId,code:String(randomInt(100000,1000000)),until:now+windowMs,failures:0};
+  pendingEmail.set(id,challenge);
+  try {
+    const result=await sendEmailCode(email,challenge.code);
+    if(result.ok) {challenge.sent=true;return res.json({sent:true});}
+  } catch {}
+  if(pendingEmail.get(id)===challenge)pendingEmail.delete(id);
+  return bad('目前無法寄送驗證碼，原信箱未變更。請聯絡教務處。');
 });
 
 // POST /api/auth/change-password

@@ -272,7 +272,7 @@ async function sendViaGmailSmtp(cfg, { toEmail, subject, text, html }) {
   return { messageId: info.messageId || '' };
 }
 
-function wrapEmailLayout({ title, badgeText, badgeBg = '#10223b', badgeColor = '#f3dfb8', bodyHtml, ctaText, ctaUrl, fromEmail, siteUrl }) {
+export function wrapEmailLayout({ title, badgeText, badgeBg = '#10223b', badgeColor = '#f3dfb8', bodyHtml, ctaText, ctaUrl, fromEmail, siteUrl }) {
   return `<!DOCTYPE html>
 <html lang="zh-Hant">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
@@ -282,13 +282,16 @@ function wrapEmailLayout({ title, badgeText, badgeBg = '#10223b', badgeColor = '
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e5e7eb;box-shadow:0 4px 18px rgba(16,34,59,0.06);">
           <tr>
-            <td style="background:#10223b;padding:22px 26px;color:#ffffff;">
+            <td style="background:#10223b;padding:20px;color:#ffffff;border-bottom:4px solid #d8b574;">
+              <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+                <td width="76" valign="middle"><img src="https://lms.nmbc-academy.org/favicon-192x192.png" width="64" height="64" alt="NMBC" style="display:block;background:#fff;border-radius:12px;color:#10223b"></td>
+                <td valign="middle" style="color:white">
               <div style="font-size:12px;letter-spacing:0.08em;color:#e3c58e;font-weight:700;text-transform:uppercase;">NMBC GLOBAL LMS</div>
-              <div style="font-size:20px;font-weight:700;margin-top:4px;">NMBC 職場聖經學院</div>
+              <div style="font-size:20px;font-weight:700;margin-top:4px;">NMBC 職場聖經學院</div></td></tr></table>
             </td>
           </tr>
           <tr>
-            <td style="padding:26px;">
+            <td style="padding:24px 20px;overflow-wrap:anywhere;">
               ${badgeText ? `<div style="display:inline-block;padding:4px 11px;border-radius:999px;background:${badgeBg};color:${badgeColor};font-size:12px;font-weight:700;margin-bottom:12px;">${escapeHtml(badgeText)}</div>` : ''}
               <h1 style="margin:0 0 14px;font-size:20px;line-height:1.4;color:#10223b;">${escapeHtml(title)}</h1>
               <div style="font-size:14.5px;line-height:1.75;color:#374151;">
@@ -296,13 +299,13 @@ function wrapEmailLayout({ title, badgeText, badgeBg = '#10223b', badgeColor = '
               </div>
               ${ctaText && ctaUrl ? `
                 <div style="margin-top:24px;">
-                  <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#10223b;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:9px;font-weight:700;font-size:14.5px;">${escapeHtml(ctaText)}</a>
+                  <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#503982;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:9px;font-weight:700;font-size:14.5px;">${escapeHtml(ctaText)}</a>
                 </div>
               ` : ''}
             </td>
           </tr>
           <tr>
-            <td style="padding:16px 26px;background:#f9fafb;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.6;color:#6b7280;">
+            <td style="padding:16px 26px;background:#f5f3fa;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.6;color:#6b7280;">
               本信件由 NMBC 職場聖經學院線上學習平台自動寄出&nbsp;&nbsp;請勿直接回覆
             </td>
           </tr>
@@ -361,7 +364,7 @@ export function notifyCourseOpened(studentIds, courseId) {
 
   const placeholders = ids.map(() => '?').join(',');
   const students = db
-    .prepare(`SELECT id, full_name, student_code, email FROM users WHERE id IN (${placeholders}) AND role = 'student'`)
+    .prepare(`SELECT id, full_name, student_code, email FROM users WHERE id IN (${placeholders}) AND role = 'student' AND status <> 'suspended'`)
     .all(...ids);
 
   const courseUrl = `${cfg.siteUrl}/myclass/${course.id}`;
@@ -387,7 +390,7 @@ export function notifyCourseOpened(studentIds, courseId) {
     ].join('\n');
 
     const bodyHtml = `
-      <p style="margin:0 0 12px;">親愛的 <strong>${escapeHtml(stu.full_name)}</strong> 同學（學號：<code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;">${escapeHtml(stu.student_code)}</code>）您好：</p>
+      <p style="margin:0 0 12px;"><strong>${escapeHtml(stu.full_name)}</strong> 同學您好：</p>
       <p style="margin:0 0 14px;">教務處已為您正式開通以下課程的修課權限，您現在可以登入平台觀看課程影片、下載講義並繳交作業：</p>
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-bottom:14px;">
         <div style="font-size:16px;font-weight:700;color:#10223b;margin-bottom:6px;">${escapeHtml(course.code)} · ${escapeHtml(course.title_zh_tw)}</div>
@@ -428,7 +431,7 @@ export function notifyAssignmentGraded({ userId, courseId, status, feedback = ''
   if (!cfg.enabled || !cfg.notifyAssignmentGraded) return;
   if (!userId || !courseId) return;
 
-  const stu = db.prepare("SELECT id, full_name, student_code, email FROM users WHERE id = ? AND role = 'student'").get(Number(userId));
+  const stu = db.prepare("SELECT id, full_name, student_code, email FROM users WHERE id = ? AND role = 'student' AND status <> 'suspended'").get(Number(userId));
   const course = db.prepare('SELECT id, code, title_zh_tw, credits FROM courses WHERE id = ?').get(Number(courseId));
   if (!stu || !course || !isValidEmail(stu.email)) return;
 
@@ -459,7 +462,7 @@ export function notifyAssignmentGraded({ userId, courseId, status, feedback = ''
     .join('\n');
 
   const bodyHtml = `
-    <p style="margin:0 0 12px;">親愛的 <strong>${escapeHtml(stu.full_name)}</strong> 同學（學號：<code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;">${escapeHtml(stu.student_code)}</code>）您好：</p>
+    <p style="margin:0 0 12px;"><strong>${escapeHtml(stu.full_name)}</strong> 同學您好：</p>
     <p style="margin:0 0 14px;">您於 <strong>${escapeHtml(course.code)} · ${escapeHtml(course.title_zh_tw)}</strong> 繳交的課程作業已完成批改，結果如下：</p>
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-bottom:14px;">
       <div style="margin-bottom:8px;">
@@ -537,4 +540,12 @@ export async function sendTestEmail(toEmail) {
     html,
     forceSend: true,
   });
+}
+
+export function sendEmailCode(toEmail,code) {
+  const subject='【NMBC 職場聖經學院】變更 Email 驗證碼';
+  const text='變更信箱驗證碼為 '+code+'，10 分鐘內有效。請勿提供給他人。若非本人申請，請忽略此信。';
+  const html=wrapEmailLayout({title:'確認新的登入信箱',badgeText:'帳號安全',
+    bodyHtml:'<p>請回到學習平台輸入下方驗證碼，完成信箱變更。</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px;color:#503982">'+escapeHtml(code)+'</p><p>10 分鐘內有效，請勿提供給他人。若非本人申請，請忽略此信。</p>'});
+  return sendMail({eventType:'email_change',toEmail,subject,text,html});
 }

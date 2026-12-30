@@ -1,4 +1,4 @@
-import { confirmAdmin, duplicateLogin, editAccount, resetAccount } from '../accountAdmin.js';
+import { manageAccount, confirmAdmin, duplicateLogin, editAccount, resetAccount } from '../accountAdmin.js';
 import { statfs } from 'node:fs/promises';
 import { HLS_CACHE_DIR } from '../hlsEngine.js';
 import express from 'express';
@@ -456,7 +456,7 @@ router.post('/students', confirmAdmin, (req, res) => {
 });
 
 // PATCH /api/admin/students/:id
-router.patch('/students/:id', confirmAdmin, (req, res) => {
+router.patch('/students/:id', confirmAdmin, requireUnarchived, (req, res) => {
   const studentId = Number(req.params.id);
   const existing = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
   if (!existing) return res.status(404).json({ error: 'Student not found' });
@@ -567,7 +567,7 @@ router.get('/students/:id/enrollments', (req, res) => {
 });
 
 // PUT /api/admin/students/:id/enrollments — Admin batch-updates student's personal credits, bachelor exclusions & enrolled course list
-router.put('/students/:id/enrollments', confirmAdmin, (req, res) => {
+router.put('/students/:id/enrollments', confirmAdmin, requireUnarchived, (req, res) => {
   const studentId = Number(req.params.id);
   const student = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
   if (!student) return res.status(404).json({ error: 'Student not found' });
@@ -951,12 +951,14 @@ router.post('/email-settings/test', async (req, res) => {
 router.get('/accounts', (_req, res) => {
   const rows = db
     .prepare(`
-      SELECT u.id, u.student_code, u.email, u.full_name, u.role, u.country_code, u.timezone, u.status, u.notes, u.updated_at,
+      SELECT EXISTS(SELECT 1 FROM archived_accounts WHERE user_id=u.id) AS archived,
+             u.id, u.student_code, u.email, u.full_name, u.role, u.country_code, u.timezone, u.status, u.notes, u.updated_at,
              u.preferred_lang, u.academic_level_id, u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note,
              al.code AS level_code, al.name_zh_tw AS level_name_zh_tw
       FROM users u
       LEFT JOIN academic_levels al ON u.academic_level_id = al.id
       ORDER BY
+        CASE WHEN u.status='suspended' THEN 1 ELSE 0 END, archived,
         CASE u.role WHEN 'admin' THEN 0 WHEN 'teacher' THEN 1 ELSE 2 END,
         u.id ASC
     `)
@@ -984,13 +986,13 @@ router.post('/accounts', confirmAdmin, (req, res) => {
   let code = String(b.student_code || '').trim().toUpperCase();
   if (!code) {
     const prefix = role === 'admin' ? 'ADM' : role === 'teacher' ? 'TCH' : 'STD';
-    const cnt = db.prepare('SELECT COUNT(*) AS c FROM users WHERE role = ?').get(role).c + 1;
-    code = `${prefix}-2026-${String(cnt).padStart(3, '0')}`;
-    while (db.prepare('SELECT id FROM users WHERE student_code = ?').get(code)) {
-      code = `${prefix}-2026-${String(Math.floor(100 + Math.random() * 899))}`;
-    }
+    let serial=db.prepare("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='users'),0)+1 AS n").get().n;
+    do {code=prefix+'-'+new Date().getUTCFullYear()+'-'+String(serial++).padStart(3,'0');}
+    while(duplicateLogin(code,code));
   }
 
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || code.length>320)
+    return res.status(400).json({error:'請檢查登入帳號和 Email。'});
   if (duplicateLogin(code,email)) return res.status(409).json({error:"帳號或 Email 已被使用。"});
   const levelId =
     role === 'student'
@@ -1025,8 +1027,14 @@ router.post('/accounts', confirmAdmin, (req, res) => {
   }
 });
 
-router.patch('/accounts/:id', confirmAdmin, editAccount);
-router.post('/accounts/:id/reset-password', confirmAdmin, resetAccount);
+router.post('/accounts/:id/manage', confirmAdmin, manageAccount);
+function requireUnarchived(req,res,next) {
+  if(db.prepare('SELECT 1 FROM archived_accounts WHERE user_id=?').get(Number(req.params.id)))
+    return res.status(409).json({error:'請先從帳號管理解除封存。'});
+  next();
+}
+router.patch('/accounts/:id', confirmAdmin, requireUnarchived, editAccount);
+router.post('/accounts/:id/reset-password', confirmAdmin, requireUnarchived, resetAccount);
 
 // GET /api/admin/students/export-csv — export all or single student course records snapshot (UTF-8 BOM CSV)
 router.get('/students/export-csv', (req, res) => {

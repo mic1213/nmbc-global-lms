@@ -1,3 +1,4 @@
+import './accountEditor.css';
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Shield } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
@@ -10,6 +11,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
   const accountMenuRef = useRef(null);
   const [clock, setClock] = useState('');
   const [layoutMode, setLayoutMode] = useState(() => getSavedLayoutMode());
+  const [mailOpen,setMailOpen]=useState(false);
   const [pwModal, setPwModal] = useState(false);
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
@@ -273,6 +275,9 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                 <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
                   🚪 {t('logout') || '登出'}
                 </button>
+                {user.role==='student' && <button className="btn btn-secondary btn-sm" onClick={()=>{
+                  accountMenuRef.current.open=false;setMailOpen(true);
+                }}>{lbl('修改 Email','修改邮箱','Change email')}</button>}
                 <div className="lang-switcher" aria-label="Language Switcher" style={{ justifyContent: 'center' }}>
                   {[
                     { code: 'zh-TW', label: '繁體' },
@@ -303,6 +308,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
       </div>
 
       {/* Change Password Modal */}
+      {mailOpen && <EmailForm user={user} lbl={lbl} close={()=>setMailOpen(false)} done={onUserUpdate}/>}
       {pwModal && (
         <div className="modal-backdrop" onClick={() => setPwModal(false)}>
           <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
@@ -385,4 +391,39 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
       )}
     </header>
   );
+}
+
+function EmailForm({user,lbl,close,done}) {
+  const [email,setEmail]=useState('');
+  const [sent,setSent]=useState(false);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const ref=useRef(null);
+  useEffect(()=>{ref.current.showModal();},[]);
+  async function submit(e){
+    e.preventDefault();
+    if(busy)return;
+    setBusy(true);setError('');
+    const body=Object.fromEntries(new FormData(e.currentTarget));
+    try {
+      const r=await apiFetch('/api/auth/change-email',{method:'POST',body:{...body,email}});
+      if(r.user){done(r.user);close();alert(lbl('登入信箱已更新','登录邮箱已更新','Email updated'));}
+      else setSent(true);
+    } catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+  return <dialog ref={ref} className="account-dialog" aria-labelledby="mail-heading" onCancel={close}>
+    <form onSubmit={submit}>
+      <h2 id="mail-heading">{lbl('修改登入信箱','修改登录邮箱','Change email')}</h2>
+      <p>{user.email}</p>
+      <label>{lbl('新信箱','新邮箱','New email')}<input className="input" type="email" required readOnly={sent} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+      {sent ? <label>{lbl('請輸入新信箱收到的六碼驗證碼，10 分鐘內有效','请输入新邮箱收到的六位验证码，10 分钟内有效','Enter the code sent to your new email within 10 minutes')}
+        <input key="otp" name="code" className="input" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required/></label> :
+        <label>{lbl('目前密碼','当前密码','Current password')}<input key="pw" type="password" name="currentPassword" className="input" autoComplete="current-password" required/></label>}
+      {error && <p className="alert-crimson" role="alert">{error}</p>}
+      {sent && <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setSent(false);setError('');}}>{lbl('重新申請','重新申请','Start over')}</button>}
+      <footer><button type="button" disabled={busy} className="btn btn-secondary" onClick={close}>{lbl('取消','取消','Cancel')}</button>
+      <button className="btn btn-primary" disabled={busy}>{busy?'…':sent?lbl('確認變更','确认修改','Confirm'):lbl('寄送驗證碼','发送验证码','Send code')}</button></footer>
+    </form>
+  </dialog>;
 }

@@ -99,3 +99,42 @@ export function editAccount(req,res) {
   }
   res.json({ok:true});
 }
+
+// Require suspension while archived, including writes from the legacy roster.
+export function manageAccount(req,res) {
+  const id=Number(req.params.id);
+  if (id===req.user.id) return res.status(400).json({error:'不能封存或刪除自己的帳號。'});
+  const target=db.prepare('SELECT id,status FROM users WHERE id=?').get(id);
+  if (!target) return res.status(404).json({error:'帳號不存在。'});
+  const saved=db.prepare('SELECT prior FROM archived_accounts WHERE user_id=?').get(id);
+  const action=req.body?.action;
+  if (action!==(saved?'restore':'archive') && !(saved && action==='delete'))
+    return res.status(409).json({error:'帳號狀態已變更，請重整後再試。'});
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (action==='archive') {
+      db.prepare("UPDATE users SET status='suspended',active_session_id='' WHERE id=?").run(id);
+      db.prepare('INSERT INTO archived_accounts(user_id,prior) VALUES(?,?)').run(id,target.status);
+      db.prepare('DELETE FROM login_sessions WHERE user_id=?').run(id);
+    } else {
+      db.prepare('DELETE FROM archived_accounts WHERE user_id=?').run(id);
+      if (action==='restore') db.prepare('UPDATE users SET status=? WHERE id=?').run(saved.prior,id);
+      else {
+        // Never cascade a delete into enrollment, attribution, or academic data.
+        const refs=db.prepare(`SELECT m.name AS tbl,f."from" AS col FROM sqlite_master m
+          JOIN pragma_foreign_key_list(m.name) f WHERE m.type='table' AND f."table"='users'
+          AND m.name NOT IN ('login_sessions','archived_accounts')`).all();
+        for(const {tbl,col} of refs) {
+          if(!/^\w+$/.test(tbl)||!/^\w+$/.test(col)||db.prepare(`SELECT 1 FROM "${tbl}" WHERE "${col}"=? LIMIT 1`).get(id))
+            throw new Error('linked');
+        }
+        db.prepare('DELETE FROM users WHERE id=?').run(id);
+      }
+    }
+    db.exec('COMMIT');
+    res.json({ok:true});
+  } catch {
+    db.exec('ROLLBACK');
+    res.status(409).json({error:'無法完成操作。有關聯紀錄的帳號只能封存，不能刪除。'});
+  }
+}

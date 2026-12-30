@@ -129,6 +129,16 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
     }
   };
 
+  async function manage(acc,action) {
+    const label={archive:'封存',restore:'解除封存',delete:'永久刪除'}[action];
+    const msg=label+' · '+acc.full_name+'（'+acc.student_code+'）';
+    if(action==='delete'&&!window.confirm(msg+'？刪除後無法復原。')) return;
+    try {
+      await adminWrite(msg,'/api/admin/accounts/'+acc.id+'/manage',{method:'POST',body:{action}});
+      setNotice('已'+msg); setError('');
+      await loadAll(); await onRefresh();
+    } catch(e) { if(!e.cancelled) {setNotice('');setError(e.message);window.alert(e.message);} }
+  }
   const filtered = accounts.filter(a => (!roleFilter || a.role === roleFilter) &&
     [a.full_name,a.student_code,a.email].some(v=>v.toLowerCase().includes(search.trim().toLowerCase())));
   const roleBadge = (r) =>
@@ -258,7 +268,7 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
       {/* Section 2: Create New Teacher / Admin Account */}
       <form className="card card-pad" onSubmit={handleCreateAccount}>
         <h3 style={{ fontSize: 17, color: 'var(--navy)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <UserPlus size={18} /> 新增 教師 / 管理員 帳號
+          <UserPlus size={18} /> 新增學員、教師或管理員帳號
         </h3>
         <div className="form-grid" style={{ gap: 12 }}>
           <div className="form-field">
@@ -268,10 +278,16 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
               value={newAcc.role}
               onChange={(e) => setNewAcc((a) => ({ ...a, role: e.target.value }))}
             >
+              <option value="student">學員</option>
               <option value="teacher">👨‍🏫 授課教師（教師批改系統）</option>
               <option value="admin">🛡️ 教務管理員（全後台權限）</option>
             </select>
           </div>
+          {newAcc.role==='student' && <label className="form-field">學籍身分 *
+            <select required className="select" value={newAcc.academic_level_id||''} onChange={e=>setNewAcc({...newAcc,academic_level_id:e.target.value})}>
+              <option value="">請選擇學制</option>
+              {levels.map(l=><option key={l.id} value={l.id}>{l.name_zh_tw}</option>)}
+            </select></label>}
           <div className="form-field">
             <label className="form-label">姓名 *</label>
             <input
@@ -349,6 +365,7 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
           </div>
         </div>
 
+        <p className="text-muted">停權與封存帳號列於最下方。封存後可還原，僅無關聯紀錄的封存帳號可永久刪除。</p>
         <input type="search" className="input" style={{maxWidth:380,marginBottom:12}} aria-label="搜尋帳號" placeholder="搜尋姓名、帳號或 Email" value={search} onChange={e=>setSearch(e.target.value)}/>
         {editing && <AccountEditor account={editing} self={editing.id===user.id} levels={levels}
           cancel={()=>setEditing(null)} done={async()=>{
@@ -389,11 +406,15 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
                   <td className="mono" style={{ fontSize: 13 }}>{acc.email}</td>
                   <td>
                     <span className={`badge ${acc.status === 'suspended' ? 'badge-crimson' : 'badge-emerald'}`}>
-                      {statuses[acc.status]}
+                      {acc.archived?'已封存':statuses[acc.status]}
                     </span>
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
+                    <div className="flex-gap" style={{ justifyContent: 'flex-end', flexWrap:'wrap', minWidth:164 }}>
+                      {acc.archived ? <>
+                      <button className="btn btn-secondary btn-sm" onClick={()=>manage(acc,'restore')}>解除封存</button>
+                      <button className="btn btn-danger btn-sm" onClick={()=>manage(acc,'delete')}>永久刪除</button>
+                      </> : <>
                       <button type="button" className="btn btn-primary btn-sm" onClick={()=>setEditing(acc)}>編輯</button>
                       {acc.id!==user.id && <>
                       <button
@@ -413,7 +434,8 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
                         onClick={() => handleToggleSuspend(acc)}
                       >
                         <Lock size={13} /> {acc.status === 'suspended' ? '恢復啟用' : '停權'}
-                      </button></>}
+                      </button>
+                      <button className="btn btn-secondary btn-sm" onClick={()=>manage(acc,'archive')}>封存</button></>}</>}
                     </div>
                   </td>
                 </tr>
