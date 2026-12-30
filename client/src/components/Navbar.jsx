@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Shield } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, Shield } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { formatLocalClock, getCountryMeta, getTimezoneOptions } from '../utils/timezone.js';
 import { apiFetch, setStoredToken } from '../utils/api.js';
@@ -7,11 +7,14 @@ import { applyLayoutMode, getSavedLayoutMode } from '../utils/layoutMode.js';
 
 export default function Navbar({ user, onNavigate, currentView, onLogout, onUserUpdate }) {
   const { lang, setLang, t } = useI18n();
+  const accountMenuRef = useRef(null);
   const [clock, setClock] = useState('');
   const [layoutMode, setLayoutMode] = useState(() => getSavedLayoutMode());
   const [pwModal, setPwModal] = useState(false);
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [showNewPw, setShowNewPw] = useState(false);
   const [pwErr, setPwErr] = useState('');
   const [pwOk, setPwOk] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
@@ -20,6 +23,33 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
   const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
   const layoutLabels =
     lang === 'en' ? ['Auto', 'Desktop', 'Mobile'] : lang === 'zh-CN' ? ['自动', '电脑版', '手机版'] : ['自動', '電腦版', '手機版'];
+
+  // Close account dropdown when clicking outside or navigating between views
+  useEffect(() => {
+    const closeMenu = (e) => {
+      const el = accountMenuRef.current;
+      if (el && el.open && !el.contains(e.target)) {
+        el.open = false;
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape' && accountMenuRef.current?.open) {
+        accountMenuRef.current.open = false;
+      }
+    };
+    document.addEventListener('pointerdown', closeMenu);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', closeMenu);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (accountMenuRef.current?.open) {
+      accountMenuRef.current.open = false;
+    }
+  }, [currentView]);
 
   const handleLayoutChange = (e) => {
     const next = applyLayoutMode(e.target.value);
@@ -30,6 +60,14 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
     e.preventDefault();
     setPwErr('');
     setPwOk('');
+    if (newPw.trim().length < 10) {
+      setPwErr(lbl('新密碼至少需 12 個字元（依學院密碼規則）。', '新密码至少需 12 个字符（依学院密码规则）。', 'New password must be at least 12 characters.'));
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwErr(lbl('兩次輸入的新密碼不一致，請重新確認。', '两次输入的新密码不一致，请重新确认。', 'New passwords do not match.'));
+      return;
+    }
     setPwSaving(true);
     try {
       const changed = await apiFetch('/api/auth/change-password', {
@@ -37,9 +75,10 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
         body: { currentPassword: curPw, newPassword: newPw },
       });
       setStoredToken(changed.token);
-      setPwOk('✅ 密碼已成功更新！');
+      setPwOk(lbl('✅ 密碼已成功更新！', '✅ 密码已成功更新！', 'Password updated successfully.'));
       setCurPw('');
       setNewPw('');
+      setConfirmPw('');
     } catch (err) {
       setPwErr(err.message);
     } finally {
@@ -93,11 +132,11 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
   return (
     <header className="navbar">
       <div className="container navbar-inner">
-        <div
+        <button
+          type="button"
           className="brand-group"
+          style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', font: 'inherit', color: 'inherit' }}
           onClick={() => onNavigate(user?.role === 'admin' ? 'admin' : user?.role === 'teacher' ? 'teacher' : 'home')}
-          role="button"
-          tabIndex={0}
         >
           <img
             src="/nmbc-logo.png"
@@ -116,7 +155,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
             <div className="brand-title">{t('brand')}</div>
             <div className="brand-sub">{t('brandSub')}</div>
           </div>
-        </div>
+        </button>
 
         <div className="nav-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {user && user.role === 'student' && (
@@ -165,7 +204,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
           )}
 
           {user && user.role === 'teacher' && (
-            <span className="badge badge-gold">👨‍🏫 教師系統（批改與回饋）</span>
+            <span className="badge badge-gold">👨‍🏫 {lbl('教師系統（批改與回饋）', '教师系统（批改与反馈）', 'Teacher Grading')}</span>
           )}
 
           {user && user.role === 'admin' && (
@@ -183,13 +222,13 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                 className={`btn btn-sm ${currentView === 'teacher' ? 'btn-primary' : 'btn-ghost'}`}
                 onClick={() => onNavigate('teacher')}
               >
-                👨‍🏫 教師批改系統
+                👨‍🏫 {lbl('教師批改系統', '教师批改系统', 'Teacher Grading')}
               </button>
             </>
           )}
 
           {user && (
-            <details className="account">
+            <details className="account" ref={accountMenuRef}>
               <summary>{shortName}</summary>
               <div>
                 <span className="badge badge-neutral" style={{ padding: '6px 10px', justifyContent: 'space-between' }}>
@@ -203,7 +242,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                 </span>
                 <select
                   className="select"
-                  aria-label="調整時區"
+                  aria-label={lbl('調整時區', '调整时区', 'Timezone')}
                   disabled={tzSaving}
                   style={{ fontSize: 12.5, padding: '6px 8px' }}
                   value={user.timezone || 'Asia/Taipei'}
@@ -219,12 +258,17 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => {
+                    if (accountMenuRef.current) accountMenuRef.current.open = false;
                     setPwModal(true);
                     setPwErr('');
                     setPwOk('');
+                    setCurPw('');
+                    setNewPw('');
+                    setConfirmPw('');
+                    setShowNewPw(false);
                   }}
                 >
-                  🔑 改密碼
+                  🔑 {lbl('修改密碼', '修改密码', 'Change Password')}
                 </button>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
                   🚪 {t('logout') || '登出'}
@@ -245,10 +289,10 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                     </button>
                   ))}
                 </div>
-                <select className="layout" aria-label="調整版面" value={layoutMode} onChange={handleLayoutChange}>
+                <select className="layout" aria-label={lbl('調整版面', '调整版面', 'Layout')} value={layoutMode} onChange={handleLayoutChange}>
                   {['auto', 'desktop', 'mobile'].map((m, i) => (
                     <option key={m} value={m}>
-                      {lang === 'en' ? 'View' : '調整版面'} · {layoutLabels[i]}
+                      {lbl('調整版面', '调整版面', 'View')} · {layoutLabels[i]}
                     </option>
                   ))}
                 </select>
@@ -263,7 +307,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
         <div className="modal-backdrop" onClick={() => setPwModal(false)}>
           <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>🔑 修改登入密碼</h3>
+              <h3>🔑 {lbl('修改登入密碼', '修改登录密码', 'Change Password')}</h3>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPwModal(false)}>
                 ✕
               </button>
@@ -272,31 +316,67 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
             {pwErr && <div className="alert-crimson" style={{ marginBottom: 12 }}>{pwErr}</div>}
             <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="form-field">
-                <label className="form-label">目前密碼</label>
+                <label className="form-label">{lbl('目前密碼', '当前密码', 'Current Password')}</label>
                 <input
                   className="input mono"
                   type="password"
+                  autoComplete="current-password"
                   required
                   value={curPw}
                   onChange={(e) => setCurPw(e.target.value)}
                 />
               </div>
               <div className="form-field">
-                <label className="form-label">新密碼</label>
+                <label className="form-label">{lbl('新密碼（至少 12 碼）', '新密码（至少 12 位）', 'New Password (min. 12 chars)')}</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    className="input mono"
+                    style={{ paddingRight: 42 }}
+                    type={showNewPw ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={10}
+                    required
+                    value={newPw}
+                    onChange={(e) => setNewPw(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showNewPw ? lbl('隱藏密碼', '隐藏密码', 'Hide password') : lbl('顯示密碼', '显示密码', 'Show password')}
+                    onClick={() => setShowNewPw((v) => !v)}
+                    style={{
+                      position: 'absolute',
+                      right: 6,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      color: 'var(--ink-muted)',
+                      padding: 4,
+                    }}
+                  >
+                    {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+              <div className="form-field">
+                <label className="form-label">{lbl('再次確認新密碼', '再次确认新密码', 'Confirm New Password')}</label>
                 <input
                   className="input mono"
-                  type="password"
+                  type={showNewPw ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  minLength={10}
                   required
-                  value={newPw}
-                  onChange={(e) => setNewPw(e.target.value)}
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
                 />
               </div>
               <div className="flex-gap" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setPwModal(false)}>
-                  關閉
+                  {lbl('關閉', '关闭', 'Close')}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={pwSaving}>
-                  {pwSaving ? '更新中…' : '確認修改密碼'}
+                  {pwSaving ? lbl('更新中…', '更新中…', 'Updating…') : lbl('確認修改密碼', '确认修改密码', 'Update Password')}
                 </button>
               </div>
             </form>

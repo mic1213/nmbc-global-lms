@@ -145,7 +145,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     }
 
     const fallbackUrl =
-      lesson.video_source_type === 'gdrive_api'
+      (lesson.video_source_type === 'gdrive_api' || lesson.video_source_type === 'demo_local') && lesson.stream_url
         ? lesson.stream_url + '?pt=' + encodeURIComponent(playbackInfo.playbackToken)
         : lesson.stream_url;
 
@@ -161,14 +161,26 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
         hls.on(Hls.Events.ERROR, (_ev, data) => {
           if (data.fatal) {
             if (data.response?.code === 401) {
-              setStreamError('播放授權已過期或帳號已在其他裝置登入，請重新整理頁面。');
+              setStreamError(
+                text(
+                  '播放授權已過期或帳號已在其他裝置登入，請重新整理頁面。',
+                  '播放授权已过期或账号已在其他设备登录，请刷新页面。',
+                  'Playback session expired. Please refresh the page.'
+                )
+              );
             } else if (fallbackUrl) {
               hls.destroy();
               hlsRef.current = null;
               v.src = fallbackUrl;
               v.load();
             } else {
-              setStreamError(`加密串流載入失敗 (${data.details})`);
+              setStreamError(
+                text(
+                  '影片載入失敗，請重新整理頁面再試。',
+                  '视频加载失败，请刷新页面重试。',
+                  'Unable to load video. Please refresh and try again.'
+                )
+              );
             }
           }
         });
@@ -181,7 +193,13 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
         v.src = fallbackUrl;
         v.load();
       } else {
-        setStreamError('您的瀏覽器不支援加密 HLS 串流，請改用新版 Chrome / Edge / Safari。');
+        setStreamError(
+          text(
+            '您的瀏覽器不支援此影片播放，請改用新版 Chrome / Edge / Safari。',
+            '您的浏览器不支持此视频播放，请改用新版 Chrome / Edge / Safari。',
+            'Your browser does not support this video format. Please use Chrome, Edge, or Safari.'
+          )
+        );
       }
     } else if (fallbackUrl) {
       v.src = fallbackUrl;
@@ -200,7 +218,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
       }
     };
   }, [lesson?.id, playbackInfo?.playlistUrl, playbackInfo?.hlsReady,
-      lesson?.video_source_type === 'gdrive_api' ? playbackInfo?.playbackToken : null]);
+      (lesson?.video_source_type === 'gdrive_api' || lesson?.video_source_type === 'demo_local') ? playbackInfo?.playbackToken : null]);
 
   // Listen to fullscreen state so watermark stays overlaid in fullscreen
   useEffect(() => {
@@ -500,7 +518,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
           {streamError ? (
             <div style={{ padding: 48, textAlign: 'center', color: '#f3c874' }}>
               <AlertTriangle size={28} style={{ marginBottom: 10 }} />
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>影片串流載入失敗 / Stream Error</div>
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>{text('影片載入失敗', '视频加载失败', 'Unable to Load Video')}</div>
               <div style={{ fontSize: 13, color: '#cbd5e1', maxWidth: 480, margin: '0 auto' }}>
                 {streamError}
               </div>
@@ -541,13 +559,13 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
               type="button"
               className="video-play-overlay"
               onClick={handleManualPlayClick}
-              aria-label="播放課程影片"
+              aria-label={text('播放課程影片', '播放课程视频', 'Play lecture video')}
             >
               <span className="video-play-circle">
                 <Play size={28} fill="#ffffff" color="#ffffff" style={{ marginLeft: 3 }} />
               </span>
               <span style={{ fontSize: 13, fontWeight: 600, background: 'rgba(13,22,36,0.72)', padding: '4px 12px', borderRadius: 999 }}>
-                點擊開始播放課程影片
+                {text('點擊開始播放課程影片', '点击开始播放课程视频', 'Click to play lecture')}
               </span>
             </button>
           )}
@@ -565,7 +583,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
             {playbackInfo?.hlsReady ? <Lock size={15} color="#4ad4a0" /> : <ShieldCheck size={15} color="#4ad4a0" />}
             <span>{badgeLabel}</span>
           </div>
-          <div className="flex-gap">
+          <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
             <span
               className="badge"
               style={{
@@ -573,7 +591,9 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
                 color: isPlaying ? '#6ee7b7' : '#cbd5e1',
               }}
             >
-              {isPlaying ? '● 播放計時中' : '⏸ 影片暫停・停止計時'}
+              {isPlaying
+                ? text('● 播放計時中', '● 播放计时中', '● Playing')
+                : text('⏸ 已暫停', '⏸ 已暂停', '⏸ Paused')}
             </span>
             <span className="mono">
               {formatVideoClock(currentTime)} / {formatVideoClock(duration)}
@@ -593,7 +613,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
               className="btn btn-sm"
               style={{ background: 'rgba(255,255,255,0.1)', color: '#e2e8f0', padding: '4px 8px' }}
               onClick={toggleProtectedFullscreen}
-              title="全螢幕播放"
+              title={text('全螢幕播放', '全屏播放', 'Fullscreen')}
             >
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>

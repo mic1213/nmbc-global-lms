@@ -149,28 +149,42 @@ router.get('/', requireAuth, (req, res) => {
   const isAdmin = req.user.role === 'admin';
   const loginCfg = getLoginSettings();
   const courseHallEnabled = loginCfg.courseHallEnabled !== false;
-  const rows = db
-    .prepare(`
-      SELECT c.*,
-        al.code AS target_level_code,
-        al.name_zh_tw AS target_level_name_zh_tw,
-        al.name_zh_cn AS target_level_name_zh_cn,
-        al.name_en AS target_level_name_en,
-        (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) AS lesson_count,
-        (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.gdrive_file_id != '' OR l.video_source_type != 'none')) AS video_lesson_count,
-        (SELECT COUNT(*) FROM course_materials m WHERE m.course_id = c.id) AS material_count,
-        (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'ENROLLED') AS enrolled_count,
-        (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'PENDING') AS pending_count
-      FROM courses c
-      LEFT JOIN academic_levels al ON c.target_level_id = al.id
-      ${
-        isAdmin
-          ? ''
-          : `WHERE c.is_published = 1 OR EXISTS (SELECT 1 FROM course_enrollments ce WHERE ce.course_id = c.id AND ce.user_id = ${Number(req.user.id)} AND ce.status = 'ENROLLED')`
-      }
-      ORDER BY CASE WHEN c.code = 'COR-101' THEN 0 ELSE 1 END, c.id ASC
-    `)
-    .all();
+  const rows = isAdmin
+    ? db
+        .prepare(`
+          SELECT c.*,
+            al.code AS target_level_code,
+            al.name_zh_tw AS target_level_name_zh_tw,
+            al.name_zh_cn AS target_level_name_zh_cn,
+            al.name_en AS target_level_name_en,
+            (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) AS lesson_count,
+            (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.gdrive_file_id != '' OR l.video_source_type != 'none')) AS video_lesson_count,
+            (SELECT COUNT(*) FROM course_materials m WHERE m.course_id = c.id) AS material_count,
+            (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'ENROLLED') AS enrolled_count,
+            (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'PENDING') AS pending_count
+          FROM courses c
+          LEFT JOIN academic_levels al ON c.target_level_id = al.id
+          ORDER BY CASE WHEN c.code = 'COR-101' THEN 0 ELSE 1 END, c.id ASC
+        `)
+        .all()
+    : db
+        .prepare(`
+          SELECT c.*,
+            al.code AS target_level_code,
+            al.name_zh_tw AS target_level_name_zh_tw,
+            al.name_zh_cn AS target_level_name_zh_cn,
+            al.name_en AS target_level_name_en,
+            (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) AS lesson_count,
+            (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.gdrive_file_id != '' OR l.video_source_type != 'none')) AS video_lesson_count,
+            (SELECT COUNT(*) FROM course_materials m WHERE m.course_id = c.id) AS material_count,
+            (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'ENROLLED') AS enrolled_count,
+            (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'PENDING') AS pending_count
+          FROM courses c
+          LEFT JOIN academic_levels al ON c.target_level_id = al.id
+          WHERE c.is_published = 1 OR EXISTS (SELECT 1 FROM course_enrollments ce WHERE ce.course_id = c.id AND ce.user_id = ? AND ce.status = 'ENROLLED')
+          ORDER BY CASE WHEN c.code = 'COR-101' THEN 0 ELSE 1 END, c.id ASC
+        `)
+        .all(req.user.id);
 
   const enrollmentMap = new Map();
   const bachelorSet = new Set();
@@ -324,10 +338,8 @@ router.get('/:id', requireAuth, (req, res) => {
         error: l.hls_error || '',
       },
       stream_url:
-        l.video_source_type === 'gdrive_api'
+        l.video_source_type === 'gdrive_api' || l.video_source_type === 'demo_local'
           ? `/api/videos/lesson/${l.id}/stream`
-          : l.video_source_type === 'demo_local'
-          ? l.video_url || '/api/videos/demo/lecture-1.mp4'
           : l.video_url || '',
       progress: lp,
     };
@@ -789,6 +801,17 @@ router.post('/:courseId/materials', requireAuth, requireAdmin, uploadMaterial.si
   if (!file && !externalUrl) {
     return res.status(400).json({ error: '請上傳檔案或填寫外部／Google Drive 連結（至少擇一）。' });
   }
+  if (externalUrl) {
+    try {
+      const parsed = new URL(externalUrl);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new Error('bad protocol');
+      }
+    } catch {
+      if (file?.path) { try { fs.unlinkSync(file.path); } catch {} }
+      return res.status(400).json({ error: '外部連結僅支援 http:// 或 https:// 網址。' });
+    }
+  }
 
   // Normalize original UTF-8 filename from multipart upload
   let originalName = '';
@@ -842,6 +865,8 @@ router.get('/:courseId/materials/:materialId/download', requireAuth, (req, res) 
   if (!fs.existsSync(absPath)) return res.status(404).json({ error: '講義檔案不存在於伺服器磁碟。' });
 
   const dlName = mat.file_name || path.basename(absPath);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(dlName)}`);
   res.sendFile(absPath);
 });

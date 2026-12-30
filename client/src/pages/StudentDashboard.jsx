@@ -16,6 +16,7 @@ import { formatDateTimeInTz, formatDuration, getCountryMeta, getCountryName, get
 
 export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenCourse, onOpenHall, onUserUpdate }) {
   const { lang, t, pickField } = useI18n();
+  const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
   const [courses, setCourses] = useState([]);
   const [transcript, setTranscript] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -108,7 +109,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
     return (
       <div className="container main-content">
         <div className="card card-pad" style={{ textAlign: 'center', color: 'var(--ink-muted)' }}>
-          載入學籍與修業紀錄中…
+          {lbl('載入學籍與修業紀錄中…', '加载学籍与修业记录中…', 'Loading academic records…')}
         </div>
       </div>
     );
@@ -116,7 +117,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
 
   return (
     <div className="container main-content">
-      {/* Academic Standing & Dynamic Graduation Conditions Banner */}
+      {/* Academic Standing & Graduation Progress Banner */}
       <section className="card card-pad" style={{ marginBottom: 24 }}>
         <div className="flex-between" style={{ flexWrap: 'wrap', gap: 16 }}>
           <div>
@@ -130,7 +131,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
               </span>
               <select
                 className="select"
-                aria-label="調整個人時區"
+                aria-label={lbl('調整個人時區', '调整个人时区', 'Timezone')}
                 disabled={tzSaving}
                 style={{ width: 'auto', maxWidth: 260, padding: '4px 10px', fontSize: 12.5, minHeight: 30 }}
                 value={user?.timezone || 'Asia/Taipei'}
@@ -143,9 +144,13 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                 ))}
               </select>
               {isGradMet ? (
-                <span className="badge badge-emerald">🎓 已達畢業學分資格</span>
+                <span className="badge badge-emerald">🎓 {lbl('已達畢業學分資格', '已达毕业学分资格', 'Graduation Eligible')}</span>
               ) : (
-                <span className="badge badge-gold">{grad.allowCreditAward ? '學分修業追蹤中' : '旁聽裝備修業中'}</span>
+                <span className="badge badge-gold">
+                  {grad.allowCreditAward
+                    ? lbl('學分修業追蹤中', '学分修业追踪中', 'In Progress')
+                    : lbl('旁聽裝備修業中', '旁听装备修业中', 'Audit Track')}
+                </span>
               )}
             </div>
             <h1 className="section-title">
@@ -156,15 +161,17 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
             </h1>
           </div>
 
-          <div style={{ minWidth: 280 }}>
+          <div style={{ minWidth: 260, maxWidth: '100%' }}>
             <div className="flex-between" style={{ fontSize: 13, marginBottom: 6 }}>
               <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                {grad.allowCreditAward ? '畢業學分進度' : '旁聽裝備學習'}
+                {grad.allowCreditAward
+                  ? lbl('畢業學分進度', '毕业学分进度', 'Graduation Progress')
+                  : lbl('旁聽裝備學習', '旁听装备学习', 'Audit Study')}
               </span>
               <span className="mono" style={{ fontWeight: 700, color: isGradMet ? 'var(--emerald)' : 'var(--navy)' }}>
                 {grad.allowCreditAward
-                  ? `${totalEarnedWithAdj} / ${grad.requiredCredits} 學分 (${creditPct}%)`
-                  : `累計 ${grad.totalStudyHours}h`}
+                  ? `${totalEarnedWithAdj} / ${grad.requiredCredits} ${t('creditsUnit')} (${creditPct}%)`
+                  : `${lbl('累計', '累计', 'Total')} ${grad.totalStudyHours}h`}
               </span>
             </div>
             <div className="progress-track" style={{ height: 10 }}>
@@ -186,18 +193,23 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
             fontSize: 13,
           }}
         >
-          <strong style={{ color: 'var(--navy)' }}>個人畢業條件：</strong>
+          <strong style={{ color: 'var(--navy)' }}>{lbl('個人畢業條件：', '个人毕业条件：', 'Graduation Requirement:')}</strong>
           {grad.allowCreditAward ? (
             <span className={`badge mono ${isGradMet ? 'badge-emerald' : 'badge-neutral'}`}>
-              {isGradMet ? '✓' : '○'} 學分 {totalEarnedWithAdj}/{grad.requiredCredits}
-              {grad.customRequiredCredits !== null && grad.customRequiredCredits !== undefined ? ' (個別設定)' : ''}
+              {isGradMet ? '✓' : '○'} {lbl('學分', '学分', 'Credits')} {totalEarnedWithAdj}/{grad.requiredCredits}
+              {grad.customRequiredCredits !== null && grad.customRequiredCredits !== undefined
+                ? ` (${lbl('個別設定', '个别设定', 'Custom')})`
+                : ''}
             </span>
           ) : (
-            <span className="badge badge-neutral">旁聽學籍（不計學位學分）</span>
+            <span className="badge badge-neutral">
+              {lbl('旁聽學籍（不計學位學分）', '旁听学籍（不计学位学分）', 'Audit Track (Non-credit)')}
+            </span>
           )}
           {creditAdj !== 0 && (
             <span className={`badge mono ${isGradMet ? 'badge-emerald' : 'badge-gold'}`}>
-              含抵免／調整 {creditAdj > 0 ? `+${creditAdj}` : creditAdj} 學分
+              {lbl('含抵免／調整', '含抵免／调整', 'Incl. transfer/adj.')} {creditAdj > 0 ? `+${creditAdj}` : creditAdj}{' '}
+              {t('creditsUnit')}
               {grad.creditAdjustmentNote ? ` (${grad.creditAdjustmentNote})` : ''}
             </span>
           )}
@@ -207,7 +219,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
       {/* KPI Row */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">學籍身分</div>
+          <div className="kpi-label">{lbl('學籍身分', '学籍身份', 'Academic Track')}</div>
           <div className="kpi-value" style={{ fontSize: 24 }}>{levelName}</div>
           <div className="kpi-sub mono">{user?.level_code}</div>
         </div>
@@ -221,31 +233,35 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
         >
           <div className="kpi-label">{t('earnedCredits')}</div>
           <div className="kpi-value" style={{ color: isGradMet ? 'var(--emerald)' : 'var(--gold)' }}>
-            {grad.allowCreditAward ? totalEarnedWithAdj : '旁聽'}
+            {grad.allowCreditAward ? totalEarnedWithAdj : lbl('旁聽', '旁听', 'Audit')}
           </div>
           <div className="kpi-sub" style={isGradMet ? { color: 'var(--emerald)', fontWeight: 600 } : undefined}>
             {grad.allowCreditAward
               ? isGradMet
-                ? `✓ 已達畢業門檻（${grad.requiredCredits} 學分）${creditAdj !== 0 ? `｜課程 ${courseCreditsSum} + 抵免 ${creditAdj > 0 ? `+${creditAdj}` : creditAdj}` : ''}`
-                : `畢業門檻：${grad.requiredCredits} 學分${creditAdj !== 0 ? `（課程 ${courseCreditsSum} + 抵免 ${creditAdj > 0 ? `+${creditAdj}` : creditAdj}）` : ''}`
-              : '旁聽紀錄修業時數'}
+                ? `✓ ${lbl(`已達畢業門檻（${grad.requiredCredits} 學分）`, `已达毕业门槛（${grad.requiredCredits} 学分）`, `Requirement met (${grad.requiredCredits} cr)`)}${creditAdj !== 0 ? `｜${lbl('課程', '课程', 'Courses')} ${courseCreditsSum} + ${lbl('抵免', '抵免', 'Adj')} ${creditAdj > 0 ? `+${creditAdj}` : creditAdj}` : ''}`
+                : `${lbl(`畢業門檻：${grad.requiredCredits} 學分`, `毕业门槛：${grad.requiredCredits} 学分`, `Required: ${grad.requiredCredits} cr`)}${creditAdj !== 0 ? `（${lbl('課程', '课程', 'Courses')} ${courseCreditsSum} + ${lbl('抵免', '抵免', 'Adj')} ${creditAdj > 0 ? `+${creditAdj}` : creditAdj}）` : ''}`
+              : lbl('旁聽紀錄修業時數', '旁听记录修业时数', 'Tracking study hours')}
           </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">{t('studyHours')}</div>
           <div className="kpi-value">{formatDuration(summary.totalStudySeconds)}</div>
-          <div className="kpi-sub">
-            {t('videoHours')} {formatDuration(summary.totalWatchSeconds)} · {t('readingHours')}{' '}
-            {formatDuration(summary.totalReadingSeconds)}
-          </div>
+          {summary.totalReadingSeconds > 0 && (
+            <div className="kpi-sub">
+              {t('videoHours')} {formatDuration(summary.totalWatchSeconds)} · {t('readingHours')}{' '}
+              {formatDuration(summary.totalReadingSeconds)}
+            </div>
+          )}
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">已核准修讀課程</div>
+          <div className="kpi-label">{lbl('已核准修讀課程', '已核准修读课程', 'Enrolled Courses')}</div>
           <div className="kpi-value" style={{ color: 'var(--emerald)' }}>
-            {enrolledCourses.length} 門
+            {enrolledCourses.length} {lbl('門', '门', '')}
           </div>
           <div className="kpi-sub">
-            {pendingApplications.length > 0 ? `尚有 ${pendingApplications.length} 門選課審核中` : '可至課程大廳申請加選'}
+            {pendingApplications.length > 0
+              ? lbl(`尚有 ${pendingApplications.length} 門選課審核中`, `尚有 ${pendingApplications.length} 门选课审核中`, `${pendingApplications.length} pending approval`)
+              : lbl('可至課程大廳申請加選', '可至课程大厅申请加选', 'Browse Course Hall to enroll')}
           </div>
         </div>
       </div>
@@ -257,9 +273,6 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
               <h2 className="section-title" style={{ fontSize: 21 }}>
                 {t('transcript')}
               </h2>
-              <p className="section-subtitle">
-                即時統計您的影片觀看覆蓋率、閱讀時數、作業審查與畢業學分條件檢核
-              </p>
             </div>
           </div>
 
@@ -267,13 +280,13 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
             <table className="table">
               <thead>
                 <tr>
-                  <th>課程代碼</th>
-                  <th>課程名稱</th>
-                  <th>影片進度</th>
-                  <th>累計時數</th>
-                  <th>作業狀態</th>
-                  <th>核發學分</th>
-                  <th>核發時間 ({user?.timezone})</th>
+                  <th>{lbl('課程代碼', '课程代码', 'Code')}</th>
+                  <th>{lbl('課程名稱', '课程名称', 'Course')}</th>
+                  <th>{lbl('影片進度', '视频进度', 'Progress')}</th>
+                  <th>{lbl('累計時數', '累计时数', 'Study Time')}</th>
+                  <th>{lbl('作業狀態', '作业状态', 'Assignment')}</th>
+                  <th>{lbl('核發學分', '核发学分', 'Credits')}</th>
+                  <th>{lbl('核發時間', '核发时间', 'Awarded')} ({user?.timezone})</th>
                 </tr>
               </thead>
               <tbody>
@@ -314,7 +327,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                     </td>
                     <td>
                       {!rec.allowCreditAward ? (
-                        <span className="badge badge-neutral">旁聽不計分</span>
+                        <span className="badge badge-neutral">{lbl('旁聽不計分', '旁听不计分', 'Audit')}</span>
                       ) : rec.creditAwarded ? (
                         <span className="badge badge-emerald mono">
                           <Award size={12} /> +{rec.creditsEarned}
@@ -337,13 +350,13 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
         <section>
           <div className="section-header">
             <div>
-              <h2 className="section-title">{t('myCourses')}（已核准修讀）</h2>
+              <h2 className="section-title">{t('myCourses')}</h2>
               <p className="section-subtitle">{t('thresholdHint', { pct: 80 })}</p>
             </div>
             {onOpenHall && (
               <button type="button" className="btn btn-primary btn-sm" onClick={onOpenHall}>
                 <Compass size={15} />
-                前往課程大廳探索與申請選課
+                {lbl('前往課程大廳選課', '前往课程大厅选课', 'Browse Course Hall')}
               </button>
             )}
           </div>
@@ -352,11 +365,15 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
             <div className="notice-box" style={{ marginBottom: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <span className="flex-gap">
                 <Clock size={15} />
-                您有 <strong>{pendingApplications.length}</strong> 門課程的選課申請正在等待教務處審核：{pendingApplications.map((c) => c.code).join('、')}
+                {lbl(
+                  `您有 ${pendingApplications.length} 門課程的選課申請審核中：${pendingApplications.map((c) => c.code).join('、')}`,
+                  `您有 ${pendingApplications.length} 门课程的选课申请审核中：${pendingApplications.map((c) => c.code).join('、')}`,
+                  `${pendingApplications.length} course application(s) pending review: ${pendingApplications.map((c) => c.code).join(', ')}`
+                )}
               </span>
               {onOpenHall && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenHall}>
-                  查看申請進度
+                  {lbl('查看申請進度', '查看申请进度', 'View Status')}
                 </button>
               )}
             </div>
@@ -364,13 +381,19 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
 
           {enrolledCourses.length === 0 ? (
             <div className="card card-pad" style={{ textAlign: 'center', padding: '42px 24px' }}>
-              <h3 style={{ marginBottom: 8 }}>您目前尚未有已核准的修讀課程</h3>
+              <h3 style={{ marginBottom: 8 }}>
+                {lbl('您目前尚未有已核准的修讀課程', '您目前尚未有已核准的修读课程', 'No enrolled courses yet')}
+              </h3>
               <p className="text-secondary" style={{ marginBottom: 16 }}>
-                請前往「課程大廳」瀏覽學院開設課程並送出選課申請，或等待教務處配課。
+                {lbl(
+                  '請前往「課程大廳」瀏覽學院開設課程並送出選課申請。',
+                  '请前往「课程大厅」浏览学院开设课程并提交选课申请。',
+                  'Visit the Course Hall to browse available courses and apply.'
+                )}
               </p>
               {onOpenHall && (
                 <button type="button" className="btn btn-primary" onClick={onOpenHall}>
-                  <Compass size={16} /> 前往課程大廳
+                  <Compass size={16} /> {lbl('前往課程大廳', '前往课程大厅', 'Open Course Hall')}
                 </button>
               )}
             </div>
@@ -391,7 +414,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                           {course.code}
                         </span>
                         {!prog.allowCreditAward ? (
-                          <span className="badge badge-neutral">旁聽修讀</span>
+                          <span className="badge badge-neutral">{lbl('旁聽修讀', '旁听修读', 'Audit')}</span>
                         ) : awarded ? (
                           <span className="badge badge-emerald">
                             <CheckCircle2 size={12} />
@@ -412,14 +435,14 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                           {pickField(course, 'title')}
                         </h3>
                         <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
-                          {course.instructor_name} · {course.lesson_count} 單元
+                          {course.instructor_name} · {course.lesson_count} {lbl('單元', '单元', 'Lessons')}
                         </div>
                       </div>
 
                       {(() => {
                         const desc = cleanStudentCourseDescription(pickField(course, 'description'));
                         return desc ? (
-                          <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1 }}>
+                          <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1, whiteSpace: 'pre-wrap' }}>
                             {desc}
                           </p>
                         ) : null;

@@ -946,6 +946,26 @@ a {
   gap: 8px;
 }
 
+/* Mobile overflow & grid safety guards */
+.classroom-grid > *,
+.form-field,
+.card,
+.card > * {
+  min-width: 0;
+}
+
+.input,
+.select,
+.textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .course-grid {
@@ -955,13 +975,13 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .classroom-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 780px) {
   .login-page {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .login-hero {
     padding: 36px 24px;
@@ -970,12 +990,20 @@ a {
     padding: 32px 24px;
   }
   .course-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .container {
     padding: 0 16px;
+  }
+  .badge {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .card {
+    overflow-wrap: anywhere;
   }
 }

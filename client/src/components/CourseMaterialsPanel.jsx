@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Download, ExternalLink, FileText, FolderDown, Plus, Trash2, Upload } from 'lucide-react';
+import { useI18n } from '../i18n/translations.js';
 import { apiFetch, getStoredToken } from '../utils/api.js';
+import { isSafeHttpUrl } from '../utils/categoryColors.js';
 
 function formatBytes(bytes) {
   const n = Number(bytes || 0);
@@ -9,10 +11,10 @@ function formatBytes(bytes) {
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
-function categoryMeta(cat) {
-  if (cat === 'supplement') return { cls: 'badge-gold', label: '📎 補充資料' };
-  if (cat === 'link') return { cls: 'badge-emerald', label: '🔗 延伸閱讀' };
-  return { cls: 'badge-navy', label: '📘 課程講義' };
+function categoryMeta(cat, lbl) {
+  if (cat === 'supplement') return { cls: 'badge-gold', label: `📎 ${lbl('補充資料', '补充资料', 'Supplement')}` };
+  if (cat === 'link') return { cls: 'badge-emerald', label: `🔗 ${lbl('延伸閱讀', '延伸阅读', 'Reference Link')}` };
+  return { cls: 'badge-navy', label: `📘 ${lbl('課程講義', '课程讲义', 'Handout')}` };
 }
 
 export default function CourseMaterialsPanel({
@@ -22,6 +24,8 @@ export default function CourseMaterialsPanel({
   onChanged,
   compact = false,
 }) {
+  const { lang } = useI18n();
+  const lbl = (tw, cn, en) => (lang === 'en' ? en : lang === 'zh-CN' ? cn : tw);
   const [showAdd, setShowAdd] = useState(compact && canManage);
   const [category, setCategory] = useState('handout');
   const [title, setTitle] = useState('');
@@ -43,7 +47,7 @@ export default function CourseMaterialsPanel({
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `下載失敗 (${res.status})`);
+        throw new Error(errData.error || lbl(`下載失敗 (${res.status})`, `下载失败 (${res.status})`, `Download failed (${res.status})`));
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -67,6 +71,9 @@ export default function CourseMaterialsPanel({
     setNotice('');
     if (!title.trim()) return setError('請填寫資料標題。');
     if (!file && !externalUrl.trim()) return setError('請上傳檔案或填寫 Google Drive／外部連結（至少擇一）。');
+    if (externalUrl.trim() && !isSafeHttpUrl(externalUrl.trim())) {
+      return setError('外部連結僅支援 http:// 或 https:// 網址。');
+    }
 
     setBusy(true);
     try {
@@ -123,14 +130,15 @@ export default function CourseMaterialsPanel({
           <div>
             <h3 style={{ fontSize: 16, color: 'var(--navy)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <FolderDown size={18} />
-              講義下載與補充資料
+              {lbl('講義下載與補充資料', '讲义下载与补充资料', 'Course Handouts & Materials')}
             </h3>
-            <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 2 }}>
-              下載本課程授課講義、簡報 PDF、小組討論題綱與延伸閱讀資料
-            </div>
           </div>
           <div className="flex-gap">
-            <span className="badge badge-neutral mono">共 {materials.length} 份資料</span>
+            {materials.length > 0 && (
+              <span className="badge badge-neutral mono">
+                {lbl(`共 ${materials.length} 份`, `共 ${materials.length} 份`, `${materials.length} items`)}
+              </span>
+            )}
             {canManage && (
               <button
                 type="button"
@@ -138,7 +146,7 @@ export default function CourseMaterialsPanel({
                 onClick={() => setShowAdd((v) => !v)}
               >
                 <Plus size={14} />
-                {showAdd ? '收合表單' : '上傳講義／新增資料'}
+                {showAdd ? lbl('收合表單', '收起表单', 'Close') : lbl('上傳講義／新增資料', '上传讲义／新增资料', 'Add Handout')}
               </button>
             )}
           </div>
@@ -151,7 +159,7 @@ export default function CourseMaterialsPanel({
       {materials.length === 0 ? (
         <div
           style={{
-            padding: '20px 14px',
+            padding: '14px',
             textAlign: 'center',
             color: 'var(--ink-muted)',
             fontSize: 13.5,
@@ -160,14 +168,15 @@ export default function CourseMaterialsPanel({
             marginBottom: showAdd ? 14 : 0,
           }}
         >
-          📂 本課程目前尚無上傳之講義或補充資料；教務處或授課教師上架後將自動顯示於此。
+          {lbl('無講義', '无讲义', 'No handouts')}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: showAdd ? 16 : 0 }}>
           {materials.map((item) => {
-            const meta = categoryMeta(item.category);
+            const meta = categoryMeta(item.category, lbl);
             const hasFile = Boolean(item.file_name);
             const sizeStr = formatBytes(item.file_size);
+            const safeUrl = isSafeHttpUrl(item.external_url) ? item.external_url.trim() : '';
             return (
               <div
                 key={item.id}
@@ -183,7 +192,7 @@ export default function CourseMaterialsPanel({
                   flexWrap: 'wrap',
                 }}
               >
-                <div style={{ flex: 1, minWidth: 220 }}>
+                <div style={{ flex: 1, minWidth: 180 }}>
                   <div className="flex-gap" style={{ marginBottom: 4, flexWrap: 'wrap' }}>
                     <span className={`badge ${meta.cls}`}>{meta.label}</span>
                     <strong style={{ fontSize: 14.5, color: 'var(--navy)' }}>{item.title}</strong>
@@ -208,7 +217,7 @@ export default function CourseMaterialsPanel({
                   )}
                 </div>
 
-                <div className="flex-gap">
+                <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                   {hasFile && (
                     <button
                       type="button"
@@ -217,18 +226,18 @@ export default function CourseMaterialsPanel({
                       onClick={() => handleDownload(item)}
                     >
                       <Download size={14} />
-                      {downloadingId === item.id ? '下載中…' : '下載講義'}
+                      {downloadingId === item.id ? lbl('下載中…', '下载中…', 'Downloading…') : lbl('下載講義', '下载讲义', 'Download')}
                     </button>
                   )}
-                  {item.external_url && (
+                  {safeUrl && (
                     <a
-                      href={item.external_url}
+                      href={safeUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className={`btn btn-sm ${hasFile ? 'btn-secondary' : 'btn-emerald'}`}
                     >
                       <ExternalLink size={14} />
-                      開啟連結
+                      {lbl('開啟連結', '打开链接', 'Open Link')}
                     </a>
                   )}
                   {canManage && (
@@ -236,7 +245,7 @@ export default function CourseMaterialsPanel({
                       type="button"
                       className="btn btn-danger btn-sm"
                       onClick={() => handleDelete(item)}
-                      title="移除此筆資料"
+                      title={lbl('移除此筆資料', '移除此条资料', 'Delete')}
                     >
                       <Trash2 size={14} />
                     </button>

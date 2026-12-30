@@ -173,6 +173,43 @@ export function cleanStudentCourseDescription(raw) {
   return stripped;
 }
 
+const CATEGORY_I18N = {
+  聖經研究: { 'zh-TW': '聖經研究', 'zh-CN': '圣经研究', en: 'Biblical Studies' },
+  圣经研究: { 'zh-TW': '聖經研究', 'zh-CN': '圣经研究', en: 'Biblical Studies' },
+  聖靈與恩賜: { 'zh-TW': '聖靈與恩賜', 'zh-CN': '圣灵与恩赐', en: 'Holy Spirit & Gifts' },
+  圣灵与恩赐: { 'zh-TW': '聖靈與恩賜', 'zh-CN': '圣灵与恩赐', en: 'Holy Spirit & Gifts' },
+  門徒建造: { 'zh-TW': '門徒建造', 'zh-CN': '门徒建造', en: 'Discipleship' },
+  门徒建造: { 'zh-TW': '門徒建造', 'zh-CN': '门徒建造', en: 'Discipleship' },
+  國度治理: { 'zh-TW': '國度治理', 'zh-CN': '国度治理', en: 'Kingdom Governance' },
+  国度治理: { 'zh-TW': '國度治理', 'zh-CN': '国度治理', en: 'Kingdom Governance' },
+  神學研究: { 'zh-TW': '神學研究', 'zh-CN': '神学研究', en: 'Theology' },
+  神学研究: { 'zh-TW': '神學研究', 'zh-CN': '神学研究', en: 'Theology' },
+  實踐神學: { 'zh-TW': '實踐神學', 'zh-CN': '实践神学', en: 'Practical Theology' },
+  实践神学: { 'zh-TW': '實踐神學', 'zh-CN': '实践神学', en: 'Practical Theology' },
+  牧會宣教: { 'zh-TW': '牧會宣教', 'zh-CN': '牧会宣教', en: 'Pastoral & Missions' },
+  牧会宣教: { 'zh-TW': '牧會宣教', 'zh-CN': '牧会宣教', en: 'Pastoral & Missions' },
+  實習實踐: { 'zh-TW': '實習實踐', 'zh-CN': '实习实践', en: 'Practicum' },
+  实习实践: { 'zh-TW': '實習實踐', 'zh-CN': '实习实践', en: 'Practicum' },
+  核心課程: { 'zh-TW': '核心課程', 'zh-CN': '核心课程', en: 'Core' },
+  核心课程: { 'zh-TW': '核心課程', 'zh-CN': '核心课程', en: 'Core' },
+};
+
+export function translateCategory(category, lang = 'zh-TW') {
+  const key = String(category || '').trim() || '核心課程';
+  return CATEGORY_I18N[key]?.[lang] || key;
+}
+
+export function isSafeHttpUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return false;
+  try {
+    const u = new URL(val);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Detects auto-generated technical placeholder reading_content (Drive Service Account / anti-skip / pending notes)
  * so students don't see irrelevant system explanations below the video player.

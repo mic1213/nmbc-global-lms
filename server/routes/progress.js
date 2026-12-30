@@ -1,6 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../auth.js';
+import { getHlsStatus } from '../hlsEngine.js';
 import { isEnrolled, evaluateCourseCredit, evaluateGraduationStatus, mergeSegments, safeParseJson, sumSegments } from '../creditEngine.js';
 
 const router = express.Router();
@@ -36,13 +37,14 @@ router.post('/video-heartbeat', requireAuth, (req, res) => {
   }
 
   if (!isEnrolled(req.user.id, lesson.course_id)) return res.status(403).json({ error: '尚未取得修課權限' });
-  // Sync actual duration if video metadata reports a different real length (for direct/gdrive_api videos)
-  let effectiveDuration = Number(lesson.duration_seconds) || 60;
-  if (durationSeconds && Number(durationSeconds) >= 5 && lesson.video_source_type !== 'none') {
-    effectiveDuration = Math.round(Number(durationSeconds));
-    if (Math.abs(effectiveDuration - Number(lesson.duration_seconds)) >= 2) {
-      db.prepare('UPDATE lessons SET duration_seconds = ? WHERE id = ?').run(effectiveDuration, lesson.id);
-    }
+
+  // Never let student heartbeats shorten or arbitrarily overwrite canonical lesson duration.
+  // Only populate duration_seconds if it was previously unset (<= 0).
+  const storedDuration = Number(lesson.duration_seconds) || 0;
+  let effectiveDuration = storedDuration > 0 ? storedDuration : 60;
+  if (storedDuration <= 0 && durationSeconds && Number(durationSeconds) >= 5 && lesson.video_source_type !== 'none') {
+    effectiveDuration = Math.min(86400, Math.round(Number(durationSeconds)));
+    db.prepare('UPDATE lessons SET duration_seconds = ? WHERE id = ?').run(effectiveDuration, lesson.id);
   }
 
   let row = db
@@ -69,7 +71,11 @@ router.post('/video-heartbeat', requireAuth, (req, res) => {
   let lastPos = Math.max(0, Math.min(effectiveDuration, Number(currentPosition) || 0));
   let deltaAdded = 0;
 
-  if (mode === 'embed_study') {
+  // Only allow embed_study timer mode for genuine gdrive_embed lessons without encrypted HLS
+  const allowEmbedStudy =
+    mode === 'embed_study' && lesson.video_source_type === 'gdrive_embed' && !getHlsStatus(lesson.id).ready;
+
+  if (allowEmbedStudy) {
     // Active-focus study timer for Google Drive iframe embeds
     deltaAdded = Math.min(20, safeWall);
     totalWatch = Number((totalWatch + deltaAdded).toFixed(2));
@@ -97,7 +103,7 @@ router.post('/video-heartbeat', requireAuth, (req, res) => {
   }
 
   // A rejected jump must not move the cross-device bookmark.
-  if (mode !== 'embed_study') {
+  if (!allowEmbedStudy) {
     lastPos = deltaAdded > 0 ? Math.min(lastPos, maxReached) : row.last_position;
   }
   db.prepare(`
@@ -181,7 +187,7 @@ router.post('/reading-heartbeat', requireAuth, (req, res) => {
 
 // GET /api/progress/transcript — logged-in student's full academic transcript + graduation progress
 router.get('/transcript', requireAuth, (req, res) => {
-  const courses = db.prepare('SELECT * FROM courses WHERE is_published = 1 ORDER BY id ASC').all();
+  const courses = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
   const enrollMap = new Map(
     db.prepare('SELECT course_id, status FROM course_enrollments WHERE user_id = ?').all(req.user.id).map((e) => [e.course_id, e.status])
   );

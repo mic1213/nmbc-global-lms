@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
-import { getCategoryColor } from '../utils/categoryColors.js';
+import { getCategoryColor, translateCategory } from '../utils/categoryColors.js';
 
 export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
   const { lang, t, pickField } = useI18n();
@@ -162,7 +162,7 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
                         color: catColor.badgeFg,
                       }}
                     >
-                      {categoryName}
+                      {translateCategory(categoryName, lang)}
                     </span>
                     {c.code} · {c.credits} {lbl('學分', '学分', 'Credits')} · {lbl('進度', '进度', 'Progress')} {pct}%
                   </small>

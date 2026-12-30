@@ -468,6 +468,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
           title_zh_tw: editCourseModal.title_zh_tw,
           title_zh_cn: editCourseModal.title_zh_cn || editCourseModal.title_zh_tw,
           title_en: editCourseModal.title_en || editCourseModal.title_zh_tw,
+          description_zh_tw: editCourseModal.description_zh_tw ?? '',
+          description_zh_cn: editCourseModal.description_zh_cn || editCourseModal.description_zh_tw || '',
+          description_en: editCourseModal.description_en || editCourseModal.description_zh_tw || '',
           credits: Number(editCourseModal.credits),
           category: editCourseModal.category,
           instructor_name: editCourseModal.instructor_name,
@@ -477,7 +480,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
       });
       setEditCourseModal(null);
       await refreshAll();
-      showToast('✅ 已儲存課程資訊（編號、名稱、學分、分類、老師名稱、封面圖片）！');
+      showToast('✅ 已儲存課程資訊（含課程說明與封面圖片）！');
     } catch (err) {
       alert(err.message);
     }
@@ -1039,7 +1042,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             <div className="kpi-card">
               <div className="kpi-label">{t('kpiActiveStudents')}</div>
               <div className="kpi-value">{overview.kpis.activeStudents}</div>
-              <div className="kpi-sub">學士／碩士／旁聽共 {overview.kpis.totalStudents} 位</div>
+              <div className="kpi-sub">旁聽／學士／碩士／博士共 {overview.kpis.totalStudents} 位</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">待審核選課申請</div>
@@ -1764,6 +1767,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                           title_zh_tw: course.title_zh_tw || '',
                           title_zh_cn: course.title_zh_cn || '',
                           title_en: course.title_en || '',
+                          description_zh_tw: course.description_zh_tw || '',
+                          description_zh_cn: course.description_zh_cn || '',
+                          description_en: course.description_en || '',
                           credits: course.credits ?? 3,
                           category: course.category || '聖經研究',
                           instructor_name: course.instructor_name || '',
@@ -2509,6 +2515,16 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
               <div className="form-field">
                 <label className="form-label">影片觀看門檻 (%)</label>
                 <input className="input" type="number" value={newCourse.required_watch_percent} onChange={(e) => setNewCourse({ ...newCourse, required_watch_percent: Number(e.target.value) })} />
+              </div>
+              <div className="form-field full">
+                <label className="form-label">課程說明（文字提醒與說明事項・選填）</label>
+                <textarea
+                  className="textarea"
+                  rows={3}
+                  placeholder="例如：上課須知、課前預習提醒、實體面授或作業注意事項…"
+                  value={newCourse.description_zh_tw}
+                  onChange={(e) => setNewCourse({ ...newCourse, description_zh_tw: e.target.value })}
+                />
               </div>
               <div className="form-field full">
                 <label className="form-label">課程大廳封面圖片（選填）</label>
@@ -3343,6 +3359,36 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                   value={editCourseModal.instructor_name}
                   onChange={(e) => setEditCourseModal({ ...editCourseModal, instructor_name: e.target.value })}
                   placeholder="例如：朱植森院長 / 鍾采靈院長"
+                />
+              </div>
+              <div className="form-field full">
+                <label className="form-label">課程說明（文字提醒與說明事項・繁體中文）</label>
+                <textarea
+                  className="textarea"
+                  rows={3}
+                  placeholder="輸入給學員的課程簡介、上課提醒或注意事項（留空則不顯示）…"
+                  value={editCourseModal.description_zh_tw}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, description_zh_tw: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">課程說明（簡體中文・選填）</label>
+                <textarea
+                  className="textarea"
+                  rows={2}
+                  placeholder="留空將自動沿用繁體中文說明"
+                  value={editCourseModal.description_zh_cn}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, description_zh_cn: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">課程說明（英文・選填）</label>
+                <textarea
+                  className="textarea"
+                  rows={2}
+                  placeholder="Optional English course notes"
+                  value={editCourseModal.description_en}
+                  onChange={(e) => setEditCourseModal({ ...editCourseModal, description_en: e.target.value })}
                 />
               </div>
               <div className="form-field full">
