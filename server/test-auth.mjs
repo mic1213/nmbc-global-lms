@@ -59,7 +59,29 @@ try {
     assert.equal(r.headers.get('cache-control'),'no-store');
     assert.ok((await r.text()).includes('"S-TEST","\'=EXAMPLE"'));
   }
-  assert.equal((await request('/admin/login-settings',admin,{studentSingleDevice:false,sessionDays:2,minPasswordLength:12},'PUT')).status,200);
+  const adminConfirmation={identifier:'A-TEST',password};
+  const tid=db.prepare("INSERT INTO users(student_code,email,password_hash,full_name,role) VALUES('T-SECOND','t@example.invalid',?,'Second','admin')").run(hashPassword(password)).lastInsertRowid;
+  const account='/admin/accounts/'+tid;
+  const patch=(data,token=admin)=>request(account,token,data,'PATCH');
+  assert.equal((await patch({notes:'bad'})).status,403);
+  assert.equal((await patch({notes:'bad',adminConfirmation:{identifier:'T-SECOND',password}})).status,403);
+  assert.equal((await patch({notes:'bad',adminConfirmation:{identifier:'A-TEST',password:randomUUID()}})).status,403);
+  assert.equal((await patch({notes:'bad',adminConfirmation},b)).status,403);
+  assert.equal((await patch({new_password:password,adminConfirmation})).status,400);
+  assert.equal((await patch({email:'S@EXAMPLE.INVALID',adminConfirmation})).status,409);
+  assert.equal((await request('/admin/students/'+uid,admin,{full_name:'bad'},'PATCH')).status,403);
+  const aid=db.prepare("SELECT id FROM users WHERE student_code='A-TEST'").get().id;
+  assert.equal((await request('/admin/accounts/'+aid,admin,{role:'teacher',adminConfirmation},'PATCH')).status,400);
+  const academic_level_id=db.prepare('SELECT id FROM academic_levels LIMIT 1').get().id;
+  assert.equal((await patch({role:'student',academic_level_id,credit_adjustment:3,full_name:'Modified',adminConfirmation})).status,200);
+  assert.equal((await patch({notes:'bad'})).status,403);
+  const list=await (await request('/admin/accounts',admin)).json();
+  const edited=list.accounts.find(a=>a.id===tid);
+  assert.equal(edited.full_name,'Modified');
+  assert.equal(edited.credit_adjustment,3);
+  assert.notEqual(edited.notes,'bad');
+  assert.ok(!('password_hash' in edited));
+  assert.equal((await request('/admin/login-settings',admin,{adminConfirmation,studentSingleDevice:false,sessionDays:2,minPasswordLength:12},'PUT')).status,200);
   const c = await login();
   assert.equal((await request('/auth/me',b)).status,200);
   const ttl = db.prepare('SELECT max(expires_at)-unixepoch() AS remaining FROM login_sessions WHERE user_id=? AND sid=(SELECT active_session_id FROM users WHERE id=?)').get(uid,uid);
@@ -103,7 +125,7 @@ try {
   const fresh = (await (await change(randomUUID())).json()).token;
   assert.equal((await request('/auth/me',fresh)).status,200);
   assert.equal((await request('/auth/me',c)).status,401);
-  assert.equal((await request('/admin/students/'+uid,admin,{new_password:password},'PATCH')).status,200);
+  assert.equal((await request('/admin/accounts/'+uid+'/reset-password',admin,{adminConfirmation,new_password:password},'POST')).status,200);
   assert.equal((await request('/auth/me',fresh)).status,401);
   const d = await login();
   db.prepare("UPDATE users SET status='suspended' WHERE id=?").run(uid);
@@ -125,7 +147,8 @@ try {
     const attempt = await request('/auth/login',null,{identifier:'S-TEST',password:randomUUID(),portalRole:'student'});
     assert.equal(attempt.status,i<10 ? 401 : 429);
   }
-  console.log('PASS sessions, password policy, playback, logout, reset, suspension and CSV permissions');
+  for(let i=0;i<6;i++) assert.equal((await patch({notes:'bad',adminConfirmation:{identifier:'A-TEST',password:randomUUID()}})).status,i<5?403:429);
+  console.log('PASS account edits, reauthentication, sessions, password policy, playback, logout, reset, suspension and CSV permissions');
 } finally {
   server?.close();
   db.close();

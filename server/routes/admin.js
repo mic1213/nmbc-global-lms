@@ -1,3 +1,4 @@
+import { confirmAdmin, duplicateLogin, editAccount, resetAccount } from '../accountAdmin.js';
 import { statfs } from 'node:fs/promises';
 import { HLS_CACHE_DIR } from '../hlsEngine.js';
 import express from 'express';
@@ -399,7 +400,7 @@ router.get('/students', (_req, res) => {
 });
 
 // POST /api/admin/students — Admin provisions a new student account & academic track
-router.post('/students', (req, res) => {
+router.post('/students', confirmAdmin, (req, res) => {
   const b = req.body || {};
   if (b.password && passwordError(b.password)) return res.status(400).json({error:passwordError(b.password)});
   if (!b.full_name || !b.email || !b.password) {
@@ -412,6 +413,7 @@ router.post('/students', (req, res) => {
     studentCode = `STD-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
   }
 
+  if (duplicateLogin(studentCode,String(b.email).trim())) return res.status(409).json({error:"帳號或 Email 已被使用。"});
   const defaultLevel = db.prepare("SELECT id FROM academic_levels ORDER BY sort_order ASC LIMIT 1").get()?.id || 1;
   const customReq =
     b.custom_required_credits === '' || b.custom_required_credits === null || b.custom_required_credits === undefined
@@ -454,13 +456,13 @@ router.post('/students', (req, res) => {
 });
 
 // PATCH /api/admin/students/:id
-router.patch('/students/:id', (req, res) => {
+router.patch('/students/:id', confirmAdmin, (req, res) => {
   const studentId = Number(req.params.id);
   const existing = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
   if (!existing) return res.status(404).json({ error: 'Student not found' });
 
   const b = req.body || {};
-  if (b.new_password && passwordError(b.new_password)) return res.status(400).json({error:passwordError(b.new_password)});
+  if (b.new_password || b.password) return res.status(400).json({error:'密碼須另行重設。'});
   const nextLevelId = b.academic_level_id !== undefined ? Number(b.academic_level_id) : existing.academic_level_id;
   const nextCustomReq =
     b.custom_required_credits === undefined
@@ -499,10 +501,6 @@ router.patch('/students/:id', (req, res) => {
     nextCreditNote,
     studentId
   );
-
-  if (b.new_password && String(b.new_password).length) {
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(String(b.new_password)), studentId);
-  }
 
   if (nextLevelId !== existing.academic_level_id) {
     db.prepare(`
@@ -569,7 +567,7 @@ router.get('/students/:id/enrollments', (req, res) => {
 });
 
 // PUT /api/admin/students/:id/enrollments — Admin batch-updates student's personal credits, bachelor exclusions & enrolled course list
-router.put('/students/:id/enrollments', (req, res) => {
+router.put('/students/:id/enrollments', confirmAdmin, (req, res) => {
   const studentId = Number(req.params.id);
   const student = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
   if (!student) return res.status(404).json({ error: 'Student not found' });
@@ -884,7 +882,7 @@ router.get('/login-settings', (_req, res) => {
 });
 
 // PUT /api/admin/login-settings — 更新三角色登入規則
-router.put('/login-settings', (req, res) => {
+router.put('/login-settings', confirmAdmin, (req, res) => {
   const b = req.body || {};
   const cur = getLoginSettings();
   const next = {
@@ -954,6 +952,7 @@ router.get('/accounts', (_req, res) => {
   const rows = db
     .prepare(`
       SELECT u.id, u.student_code, u.email, u.full_name, u.role, u.country_code, u.timezone, u.status, u.notes, u.updated_at,
+             u.preferred_lang, u.academic_level_id, u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note,
              al.code AS level_code, al.name_zh_tw AS level_name_zh_tw
       FROM users u
       LEFT JOIN academic_levels al ON u.academic_level_id = al.id
@@ -962,11 +961,11 @@ router.get('/accounts', (_req, res) => {
         u.id ASC
     `)
     .all();
-  res.json({ accounts: rows });
+  res.set('Cache-Control','no-store').json({ accounts: rows });
 });
 
 // POST /api/admin/accounts — 新增教師或管理員帳號（或學員帳號）
-router.post('/accounts', (req, res) => {
+router.post('/accounts', confirmAdmin, (req, res) => {
   const b = req.body || {};
   if (b.password && passwordError(b.password)) return res.status(400).json({error:passwordError(b.password)});
   const role = ['admin', 'teacher', 'student'].includes(b.role) ? b.role : 'teacher';
@@ -992,6 +991,7 @@ router.post('/accounts', (req, res) => {
     }
   }
 
+  if (duplicateLogin(code,email)) return res.status(409).json({error:"帳號或 Email 已被使用。"});
   const levelId =
     role === 'student'
       ? Number(b.academic_level_id) || db.prepare("SELECT id FROM academic_levels WHERE code = 'BACH'").get()?.id || null
@@ -1025,46 +1025,8 @@ router.post('/accounts', (req, res) => {
   }
 });
 
-// PATCH /api/admin/accounts/:id — 重設密碼、啟用／停權、或更新姓名與角色
-router.patch('/accounts/:id', (req, res) => {
-  const targetId = Number(req.params.id);
-  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
-  if (!target) return res.status(404).json({ error: '找不到此帳號。' });
-
-  const b = req.body || {};
-  if (b.new_password && passwordError(b.new_password)) return res.status(400).json({error:passwordError(b.new_password)});
-  const nextStatus = ['active', 'suspended', 'on_leave', 'graduated'].includes(b.status) ? b.status : target.status;
-  const nextRole = ['admin', 'teacher', 'student'].includes(b.role) ? b.role : target.role;
-  const nextName = b.full_name !== undefined ? String(b.full_name).trim() || target.full_name : target.full_name;
-  const nextNotes = b.notes !== undefined ? String(b.notes).trim() : target.notes;
-
-  if (targetId === req.user.id && (nextStatus === 'suspended' || nextRole !== 'admin')) {
-    return res.status(400).json({ error: '無法將目前登入中的管理員帳號停權或降級。' });
-  }
-
-  db.prepare(`
-    UPDATE users
-    SET full_name = ?, role = ?, status = ?, notes = ?, updated_at = datetime('now')
-    WHERE id = ?
-  `).run(nextName, nextRole, nextStatus, nextNotes, targetId);
-
-  if (b.new_password && String(b.new_password).length > 0) {
-    const minLen = getLoginSettings().minPasswordLength;
-    const pw = String(b.new_password);
-    if (pw.length < minLen) {
-      return res.status(400).json({ error: `新密碼至少需 ${minLen} 個字元。` });
-    }
-    db.prepare("UPDATE users SET password_hash = ?, active_session_id = '', updated_at = datetime('now') WHERE id = ?").run(
-      hashPassword(pw),
-      targetId
-    );
-  }
-
-  const updated = db
-    .prepare('SELECT id, student_code, email, full_name, role, country_code, timezone, status, notes FROM users WHERE id = ?')
-    .get(targetId);
-  res.json({ ok: true, account: updated });
-});
+router.patch('/accounts/:id', confirmAdmin, editAccount);
+router.post('/accounts/:id/reset-password', confirmAdmin, resetAccount);
 
 // GET /api/admin/students/export-csv — export all or single student course records snapshot (UTF-8 BOM CSV)
 router.get('/students/export-csv', (req, res) => {

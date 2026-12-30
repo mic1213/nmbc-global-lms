@@ -1,3 +1,4 @@
+import {adminWrite} from '../components/AccountEditor.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
@@ -432,14 +433,14 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const handleToggleGlobalCourseHall = async () => {
     const next = !courseHallEnabled;
     try {
-      await apiFetch('/api/admin/login-settings', {
+      await adminWrite('更改課程大廳開放設定', '/api/admin/login-settings', {
         method: 'PUT',
         body: { courseHallEnabled: next },
       });
       setCourseHallEnabled(next);
       showToast(next ? '✅ 已開放「課程大廳（/course-hall）」！學員現在可瀏覽並申請選課。' : '🚫 已關閉「課程大廳（/course-hall）」！（已核准修課學員仍可於「我的課程」正常上課）');
     } catch (err) {
-      alert(err.message);
+      if (!err.cancelled) alert(err.message);
     }
   };
 
@@ -565,7 +566,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     e.preventDefault();
     if (!studentRosterModal) return;
     try {
-      const res = await apiFetch(`/api/admin/students/${studentRosterModal.student.id}/enrollments`, {
+      const res = await adminWrite('更新學分與修課紀錄 · '+studentRosterModal.student.full_name, `/api/admin/students/${studentRosterModal.student.id}/enrollments`, {
         method: 'PUT',
         body: {
           custom_required_credits: studentRosterModal.custom_required_credits,
@@ -589,7 +590,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
         res.excludedOverlapCount > 0 ? `（並自動排除 ${res.excludedOverlapCount} 門學士已修重複課程）` : '';
       showToast(`✅ 已儲存「${studentRosterModal.student.full_name}」的個別學分數與選課列表！${extra}`);
     } catch (err) {
-      alert(err.message);
+      if (!err.cancelled) alert(err.message);
     }
   };
 
@@ -709,16 +710,16 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     const { mode, data } = studentModal;
     try {
       if (mode === 'create') {
-        await apiFetch('/api/admin/students', { method: 'POST', body: data });
+        await adminWrite('建立學員 · '+data.full_name, '/api/admin/students', { method: 'POST', body: data });
         showToast(`已成功建立學生學籍：${data.full_name}`);
       } else {
-        await apiFetch(`/api/admin/students/${data.id}`, { method: 'PATCH', body: data });
+        await adminWrite('修改學籍 · '+data.full_name, `/api/admin/students/${data.id}`, { method: 'PATCH', body: data });
         showToast(`已更新學生學籍資料：${data.full_name}`);
       }
       setStudentModal(null);
       await refreshAll();
     } catch (err) {
-      alert(err.message);
+      if (!err.cancelled) alert(err.message);
     }
   };
 
@@ -1027,7 +1028,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
       </div>
 
       {/* TAB: LOGIN & ACCOUNT SETTINGS */}
-      {activeTab === 'login_settings' && <LoginSettingsPanel />}
+      {activeTab === 'login_settings' && <LoginSettingsPanel user={user} levels={levels} onRefresh={refreshAll} />}
 
       {/* TAB: OFFICIAL GOOGLE WORKSPACE EMAIL NOTIFICATIONS */}
       {activeTab === 'email_settings' && <EmailSettingsPanel user={user} />}
@@ -1371,7 +1372,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              onClick={() => setStudentModal({ mode: 'edit', data: { ...st, new_password: '', level_change_reason: '' } })}
+                              onClick={() => setStudentModal({ mode: 'edit', data: { ...st, level_change_reason: '' } })}
                             >
                               <Edit3 size={14} />
                             </button>
@@ -2386,23 +2387,12 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 <label className="form-label">登入 Email *</label>
                 <input className="input" type="email" required disabled={studentModal.mode === 'edit'} value={studentModal.data.email || ''} onChange={(e) => setStudentModal({ ...studentModal, data: { ...studentModal.data, email: e.target.value } })} />
               </div>
-              <div className="form-field">
-                <label className="form-label">{studentModal.mode === 'create' ? '初始密碼 *' : '重設密碼（留空不變更）'}</label>
-                <input
-                  className="input"
-                  type="password" autoComplete="new-password"
-                  required={studentModal.mode === 'create'}
-                  value={studentModal.mode === 'create' ? studentModal.data.password : studentModal.data.new_password}
-                  onChange={(e) =>
-                    setStudentModal({
-                      ...studentModal,
-                      data: studentModal.mode === 'create'
-                        ? { ...studentModal.data, password: e.target.value }
-                        : { ...studentModal.data, new_password: e.target.value },
-                    })
-                  }
-                />
-              </div>
+              {studentModal.mode==='create' && <div className="form-field">
+                <label className="form-label">初始密碼 *</label>
+                <input className="input" type="password" autoComplete="new-password" required
+                  value={studentModal.data.password}
+                  onChange={e=>setStudentModal({...studentModal,data:{...studentModal.data,password:e.target.value}})}/>
+              </div>}
               <div className="form-field">
                 <label className="form-label">學籍身分（旁聽生／學士生／碩士生／博士生）*</label>
                 <select

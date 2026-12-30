@@ -1,8 +1,11 @@
+import AccountEditor, {adminWrite, statuses} from './AccountEditor.jsx';
 import React, { useEffect, useState } from 'react';
 import { Shield, KeyRound, UserPlus, CheckCircle2, Lock, Users } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 
-export default function LoginSettingsPanel() {
+export default function LoginSettingsPanel({user,levels,onRefresh}) {
+  const [editing,setEditing]=useState(null);
+  const [search,setSearch]=useState('');
   const [settings, setSettings] = useState({
     studentLoginEnabled: true,
     teacherLoginEnabled: true,
@@ -42,7 +45,7 @@ export default function LoginSettingsPanel() {
       if (sRes.settings) setSettings(sRes.settings);
       setAccounts(aRes.accounts || []);
     } catch (err) {
-      setError(err.message);
+      if (!err.cancelled) setError(err.message);
     }
   };
 
@@ -56,14 +59,14 @@ export default function LoginSettingsPanel() {
     setError('');
     setNotice('');
     try {
-      const res = await apiFetch('/api/admin/login-settings', {
+      const res = await adminWrite('更新全平台登入規則', '/api/admin/login-settings', {
         method: 'PUT',
         body: settings,
       });
       setSettings(res.settings);
       setNotice('✅ 已儲存「學員／教師／管理員」三角色登入安全設定！');
     } catch (err) {
-      setError(err.message);
+      if (!err.cancelled) setError(err.message);
     } finally {
       setSavingSettings(false);
     }
@@ -75,15 +78,16 @@ export default function LoginSettingsPanel() {
     setError('');
     setNotice('');
     try {
-      const res = await apiFetch('/api/admin/accounts', {
+      const res = await adminWrite('建立'+({teacher:'教師',admin:'管理員',student:'學員'}[newAcc.role])+'帳號 · '+newAcc.email, '/api/admin/accounts', {
         method: 'POST',
         body: newAcc,
       });
       setNewAcc({ role: 'teacher', full_name: '', email: '', student_code: '', password: '', notes: '' });
       setNotice(`✅ 已新增帳號：${res.account.full_name}（${res.account.student_code} / ${res.account.email}）`);
       await loadAll();
+      await onRefresh();
     } catch (err) {
-      setError(err.message);
+      if (!err.cancelled) setError(err.message);
     } finally {
       setCreating(false);
     }
@@ -94,14 +98,15 @@ export default function LoginSettingsPanel() {
     setNotice('');
     const nextStatus = acc.status === 'suspended' ? 'active' : 'suspended';
     try {
-      await apiFetch(`/api/admin/accounts/${acc.id}`, {
+      await adminWrite((nextStatus==='suspended'?'停權':'恢復啟用')+' · '+acc.student_code, `/api/admin/accounts/${acc.id}`, {
         method: 'PATCH',
         body: { status: nextStatus },
       });
       setNotice(nextStatus === 'suspended' ? `⛔ 已停權帳號：${acc.full_name}` : `✅ 已恢復啟用帳號：${acc.full_name}`);
       await loadAll();
+      await onRefresh();
     } catch (err) {
-      setError(err.message);
+      if (!err.cancelled) setError(err.message);
     }
   };
 
@@ -111,19 +116,21 @@ export default function LoginSettingsPanel() {
     setError('');
     setNotice('');
     try {
-      await apiFetch(`/api/admin/accounts/${resetTarget.id}`, {
-        method: 'PATCH',
+      await adminWrite('重設密碼 · '+resetTarget.student_code, `/api/admin/accounts/${resetTarget.id}/reset-password`, {
+        method: 'POST',
         body: { new_password: resetPassword },
       });
       setNotice(`🔑 已重設「${resetTarget.full_name}」的登入密碼，該帳號舊裝置已自動登出。`);
       setResetTarget(null);
       setResetPassword('');
     } catch (err) {
-      setError(err.message);
+      setResetPassword('');
+      if (!err.cancelled) {setResetTarget(null);setError(err.message);}
     }
   };
 
-  const filtered = accounts.filter((a) => !roleFilter || a.role === roleFilter);
+  const filtered = accounts.filter(a => (!roleFilter || a.role === roleFilter) &&
+    [a.full_name,a.student_code,a.email].some(v=>v.toLowerCase().includes(search.trim().toLowerCase())));
   const roleBadge = (r) =>
     r === 'admin' ? (
       <span className="badge badge-navy">🛡️ 管理員</span>
@@ -323,7 +330,7 @@ export default function LoginSettingsPanel() {
           <h3 style={{ fontSize: 17, color: 'var(--navy)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Users size={18} /> 全平台登入帳號管理（管理員 / 教師 / 學員）
           </h3>
-          <div className="flex-gap">
+          <div className="flex-gap" style={{flexWrap:"wrap"}}>
             {[
               ['', `全部 (${accounts.length})`],
               ['admin', `🛡️ 管理員 (${accounts.filter((a) => a.role === 'admin').length})`],
@@ -342,6 +349,17 @@ export default function LoginSettingsPanel() {
           </div>
         </div>
 
+        <input type="search" className="input" style={{maxWidth:380,marginBottom:12}} aria-label="搜尋帳號" placeholder="搜尋姓名、帳號或 Email" value={search} onChange={e=>setSearch(e.target.value)}/>
+        {editing && <AccountEditor account={editing} self={editing.id===user.id} levels={levels}
+          cancel={()=>setEditing(null)} done={async()=>{
+            const mine=editing.id===user.id;
+            setEditing(null);
+            if(mine){ window.location.reload(); return; }
+            setNotice('已更新帳號資料');
+            setError('');
+            await loadAll();
+            await onRefresh();
+          }}/>}
         <div className="table-wrap">
           <table>
             <thead>
@@ -350,7 +368,7 @@ export default function LoginSettingsPanel() {
                 <th>姓名 / 職稱 / 帳號</th>
                 <th>登入 Email</th>
                 <th>帳號狀態</th>
-                <th style={{ textAlign: 'right' }}>密碼與權限操作</th>
+                <th style={{ textAlign: 'right' }}>帳號操作</th>
               </tr>
             </thead>
             <tbody>
@@ -365,17 +383,19 @@ export default function LoginSettingsPanel() {
                       </span>
                     )}
                     <div className="mono text-muted" style={{ fontSize: 12 }}>
-                      帳號：{acc.student_code} {acc.level_name_zh_tw ? `· ${acc.level_name_zh_tw}` : ''}
+                      帳號：{acc.student_code} {acc.role==='student' && acc.level_name_zh_tw ? `· ${acc.level_name_zh_tw}` : ''}
                     </div>
                   </td>
                   <td className="mono" style={{ fontSize: 13 }}>{acc.email}</td>
                   <td>
                     <span className={`badge ${acc.status === 'suspended' ? 'badge-crimson' : 'badge-emerald'}`}>
-                      {acc.status === 'suspended' ? '⛔ 已停權' : '✓ 啟用中'}
+                      {statuses[acc.status]}
                     </span>
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={()=>setEditing(acc)}>編輯</button>
+                      {acc.id!==user.id && <>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -393,7 +413,7 @@ export default function LoginSettingsPanel() {
                         onClick={() => handleToggleSuspend(acc)}
                       >
                         <Lock size={13} /> {acc.status === 'suspended' ? '恢復啟用' : '停權'}
-                      </button>
+                      </button></>}
                     </div>
                   </td>
                 </tr>
@@ -416,7 +436,7 @@ export default function LoginSettingsPanel() {
             justifyContent: 'center',
             padding: 16,
           }}
-          onClick={() => setResetTarget(null)}
+          onClick={() => {setResetPassword('');setResetTarget(null);}}
         >
           <form
             className="card card-pad"
@@ -443,7 +463,7 @@ export default function LoginSettingsPanel() {
               />
             </div>
             <div className="flex-gap" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setResetTarget(null)}>
+              <button type="button" className="btn btn-secondary" onClick={() => {setResetPassword('');setResetTarget(null);}}>
                 取消
               </button>
               <button type="submit" className="btn btn-primary">
