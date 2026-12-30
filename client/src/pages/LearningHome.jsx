@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
+import { getCategoryColor } from '../utils/categoryColors.js';
 
 export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
   const { lang, t, pickField } = useI18n();
@@ -126,12 +127,43 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
         <div className="shelf">
           {enrolled.map((c, idx) => {
             const pct = Number(c.progress?.courseWatchPercent || 0);
+            const categoryName = (c.category || lbl('核心課程', '核心课程', 'Core')).trim();
+            const catColor = getCategoryColor(categoryName);
             return (
-              <button key={c.id} type="button" className="card" onClick={() => onOpenCourse(c.id)}>
-                <span className="spine">{String(idx + 1).padStart(2, '0')}</span>
+              <button
+                key={c.id}
+                type="button"
+                className="card"
+                data-category={categoryName}
+                onClick={() => onOpenCourse(c.id)}
+              >
+                <span
+                  className="spine"
+                  style={{
+                    background: catColor.bg,
+                    color: catColor.fg,
+                    borderLeftColor: catColor.accent,
+                  }}
+                >
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
                 <span>
                   <b>{String(pickField(c, 'title') || '').replace(/^\d+\.\s*/, '')}</b>
                   <small>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        padding: '1px 7px',
+                        borderRadius: 999,
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        marginRight: 6,
+                        background: catColor.badgeBg,
+                        color: catColor.badgeFg,
+                      }}
+                    >
+                      {categoryName}
+                    </span>
                     {c.code} · {c.credits} {lbl('學分', '学分', 'Credits')} · {lbl('進度', '进度', 'Progress')} {pct}%
                   </small>
                 </span>

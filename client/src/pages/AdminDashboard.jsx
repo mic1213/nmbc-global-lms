@@ -21,6 +21,9 @@ import {
   GraduationCap,
   Lock,
   Mail,
+  Upload,
+  Image as ImageIcon,
+  RotateCcw,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch, getStoredToken, openAttachment } from '../utils/api.js';
@@ -99,6 +102,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [transcodingId, setTranscodingId] = useState(null);
   const [materialsModal, setMaterialsModal] = useState(null); // { course, materials }
   const [editCourseModal, setEditCourseModal] = useState(null);
+  const [uploadingCourseCover, setUploadingCourseCover] = useState(false);
   const [courseHallEnabled, setCourseHallEnabled] = useState(true);
   const [exportScope, setExportScope] = useState('all');
   const [bindDriveModal, setBindDriveModal] = useState(null);
@@ -126,6 +130,8 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     cover_image: '/covers/cover-1.svg',
     initial_student_ids: [],
   });
+  const [newCourseCoverFile, setNewCourseCoverFile] = useState(null);
+  const [newCourseCoverPreview, setNewCourseCoverPreview] = useState('');
   const [newCourseStuSearch, setNewCourseStuSearch] = useState('');
   const [newCourseStuTrack, setNewCourseStuTrack] = useState('ALL');
 
@@ -465,14 +471,58 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
           credits: Number(editCourseModal.credits),
           category: editCourseModal.category,
           instructor_name: editCourseModal.instructor_name,
+          cover_image: editCourseModal.cover_image,
           is_published: Boolean(editCourseModal.is_published),
         },
       });
       setEditCourseModal(null);
       await refreshAll();
-      showToast('✅ 已儲存課程資訊（編號、名稱、學分、分類、老師名稱）！');
+      showToast('✅ 已儲存課程資訊（編號、名稱、學分、分類、老師名稱、封面圖片）！');
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleUploadCourseCover = async (courseId, file) => {
+    if (!courseId || !file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      alert('圖片檔案大小不可超過 5MB。');
+      return;
+    }
+    setUploadingCourseCover(true);
+    try {
+      const fd = new FormData();
+      fd.append('cover', file);
+      const res = await apiFetch(`/api/courses/${courseId}/cover`, {
+        method: 'POST',
+        body: fd,
+      });
+      setEditCourseModal((prev) =>
+        prev && prev.id === courseId ? { ...prev, cover_image: res.cover_image } : prev
+      );
+      await refreshAll();
+      showToast('✅ 已更新課程大廳封面圖片！');
+    } catch (err) {
+      alert(err.message || '上傳課程圖片失敗');
+    } finally {
+      setUploadingCourseCover(false);
+    }
+  };
+
+  const handleResetCourseCover = async (courseId) => {
+    if (!courseId) return;
+    setUploadingCourseCover(true);
+    try {
+      const res = await apiFetch(`/api/courses/${courseId}/cover`, { method: 'DELETE' });
+      setEditCourseModal((prev) =>
+        prev && prev.id === courseId ? { ...prev, cover_image: res.cover_image } : prev
+      );
+      await refreshAll();
+      showToast('✅ 已恢復預設課程封面圖片。');
+    } catch (err) {
+      alert(err.message || '恢復預設封面失敗');
+    } finally {
+      setUploadingCourseCover(false);
     }
   };
 
@@ -677,6 +727,15 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     try {
       const createdCode = newCourse.code;
       const res = await apiFetch('/api/courses', { method: 'POST', body: newCourse });
+      if (newCourseCoverFile && res?.course?.id) {
+        try {
+          const fd = new FormData();
+          fd.append('cover', newCourseCoverFile);
+          await apiFetch(`/api/courses/${res.course.id}/cover`, { method: 'POST', body: fd });
+        } catch (coverErr) {
+          alert(`課程已建立，但封面圖片上傳失敗：${coverErr.message}`);
+        }
+      }
       setCourseModal(false);
       setNewCourse({
         code: '',
@@ -695,6 +754,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
         cover_image: '/covers/cover-1.svg',
         initial_student_ids: [],
       });
+      if (newCourseCoverPreview) URL.revokeObjectURL(newCourseCoverPreview);
+      setNewCourseCoverFile(null);
+      setNewCourseCoverPreview('');
       setNewCourseStuSearch('');
       setNewCourseStuTrack('ALL');
       await refreshAll();
@@ -1652,27 +1714,42 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                 style={inHall ? {} : { opacity: 0.86, borderStyle: 'dashed' }}
               >
                 <div className="flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
-                  <div>
-                    <div className="flex-gap" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
-                      <span className="badge badge-navy mono">{course.code}</span>
-                      <span className="badge badge-gold">{course.credits} 學分</span>
-                      {course.category && <span className="badge badge-neutral">{course.category}</span>}
-                      <span className={`badge ${inHall ? 'badge-emerald' : 'badge-crimson'}`}>
-                        {inHall ? '🌐 大廳開放' : '🚫 大廳已關閉'}
-                      </span>
-                      {(course.allowed_level_codes || []).map((c) => (
-                        <span key={c} className="badge badge-neutral">{TRACK_LABELS[c] || c}</span>
-                      ))}
-                      <span className={`badge ${course.allow_self_apply ? 'badge-emerald' : 'badge-crimson'}`}>
-                        {course.allow_self_apply ? '開放大廳申請選課' : '僅限後台指派'}
-                      </span>
-                    </div>
-                    <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: 19, color: 'var(--navy)' }}>
-                      {pickField(course, 'title')}
-                    </h4>
-                    <div className="text-muted" style={{ fontSize: 13, marginTop: 3 }}>
-                      授課老師：<strong>{course.instructor_name}</strong> · {course.lesson_count} 單元 · 已修課 {course.enrolled_count || 0} 人
-                      {course.pending_count > 0 ? ` · 待審核 ${course.pending_count} 人` : ''}
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flex: '1 1 320px', minWidth: 0 }}>
+                    <img
+                      src={course.cover_image || '/covers/cover-1.svg'}
+                      alt={pickField(course, 'title')}
+                      style={{
+                        width: 96,
+                        height: 58,
+                        objectFit: 'cover',
+                        borderRadius: 8,
+                        border: '1px solid var(--border-hairline)',
+                        flexShrink: 0,
+                        background: '#0d1624',
+                      }}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="flex-gap" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
+                        <span className="badge badge-navy mono">{course.code}</span>
+                        <span className="badge badge-gold">{course.credits} 學分</span>
+                        {course.category && <span className="badge badge-neutral">{course.category}</span>}
+                        <span className={`badge ${inHall ? 'badge-emerald' : 'badge-crimson'}`}>
+                          {inHall ? '🌐 大廳開放' : '🚫 大廳已關閉'}
+                        </span>
+                        {(course.allowed_level_codes || []).map((c) => (
+                          <span key={c} className="badge badge-neutral">{TRACK_LABELS[c] || c}</span>
+                        ))}
+                        <span className={`badge ${course.allow_self_apply ? 'badge-emerald' : 'badge-crimson'}`}>
+                          {course.allow_self_apply ? '開放大廳申請選課' : '僅限後台指派'}
+                        </span>
+                      </div>
+                      <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: 19, color: 'var(--navy)' }}>
+                        {pickField(course, 'title')}
+                      </h4>
+                      <div className="text-muted" style={{ fontSize: 13, marginTop: 3 }}>
+                        授課老師：<strong>{course.instructor_name}</strong> · {course.lesson_count} 單元 · 已修課 {course.enrolled_count || 0} 人
+                        {course.pending_count > 0 ? ` · 待審核 ${course.pending_count} 人` : ''}
+                      </div>
                     </div>
                   </div>
 
@@ -1690,6 +1767,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                           credits: course.credits ?? 3,
                           category: course.category || '聖經研究',
                           instructor_name: course.instructor_name || '',
+                          cover_image: course.cover_image || '/covers/cover-1.svg',
                           is_published: inHall,
                         })
                       }
@@ -2431,6 +2509,74 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
               <div className="form-field">
                 <label className="form-label">影片觀看門檻 (%)</label>
                 <input className="input" type="number" value={newCourse.required_watch_percent} onChange={(e) => setNewCourse({ ...newCourse, required_watch_percent: Number(e.target.value) })} />
+              </div>
+              <div className="form-field full">
+                <label className="form-label">課程大廳封面圖片（選填）</label>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    flexWrap: 'wrap',
+                    padding: 10,
+                    background: 'var(--bg-inset)',
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 10,
+                  }}
+                >
+                  <img
+                    src={newCourseCoverPreview || newCourse.cover_image || '/covers/cover-1.svg'}
+                    alt="課程封面預覽"
+                    style={{
+                      width: 140,
+                      height: 82,
+                      objectFit: 'cover',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-hairline)',
+                      background: '#0d1624',
+                    }}
+                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 180 }}>
+                    <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                      <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                        <Upload size={14} />
+                        選擇課程圖片
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            if (f.size > 5 * 1024 * 1024) {
+                              alert('圖片檔案大小不可超過 5MB。');
+                              return;
+                            }
+                            if (newCourseCoverPreview) URL.revokeObjectURL(newCourseCoverPreview);
+                            setNewCourseCoverFile(f);
+                            setNewCourseCoverPreview(URL.createObjectURL(f));
+                          }}
+                        />
+                      </label>
+                      {newCourseCoverFile && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => {
+                            if (newCourseCoverPreview) URL.revokeObjectURL(newCourseCoverPreview);
+                            setNewCourseCoverFile(null);
+                            setNewCourseCoverPreview('');
+                          }}
+                        >
+                          <RotateCcw size={13} /> 清除
+                        </button>
+                      )}
+                    </div>
+                    <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                      支援 JPG / PNG / WebP / GIF（建議 16:9 橫圖，最大 5MB）
+                    </span>
+                  </div>
+                </div>
               </div>
               <div className="form-field full">
                 <label className="form-label">開放修讀學籍</label>
@@ -3199,9 +3345,77 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                   placeholder="例如：朱植森院長 / 鍾采靈院長"
                 />
               </div>
+              <div className="form-field full">
+                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <ImageIcon size={14} /> 課程大廳封面圖片
+                </label>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    flexWrap: 'wrap',
+                    padding: 12,
+                    background: 'var(--bg-inset)',
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 10,
+                  }}
+                >
+                  <img
+                    src={editCourseModal.cover_image || '/covers/cover-1.svg'}
+                    alt={editCourseModal.title_zh_tw || '課程封面'}
+                    style={{
+                      width: 160,
+                      height: 94,
+                      objectFit: 'cover',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-hairline)',
+                      background: '#0d1624',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 200 }}>
+                    <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                      <label
+                        className={`btn btn-primary btn-sm ${uploadingCourseCover ? 'disabled' : ''}`}
+                        style={{ cursor: uploadingCourseCover ? 'wait' : 'pointer' }}
+                      >
+                        <Upload size={14} />
+                        {uploadingCourseCover ? '上傳中…' : '上傳課程圖片'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          disabled={uploadingCourseCover}
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (f) handleUploadCourseCover(editCourseModal.id, f);
+                          }}
+                        />
+                      </label>
+                      {String(editCourseModal.cover_image || '').startsWith('/api/courses/covers/') && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={uploadingCourseCover}
+                          onClick={() => handleResetCourseCover(editCourseModal.id)}
+                        >
+                          <RotateCcw size={13} /> 恢復預設圖片
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+                      支援 JPG、PNG、WebP、GIF（建議 16:9 橫式圖片，檔案上限 5MB）。上傳後將即時套用至課程大廳。
+                    </div>
+                  </div>
+                </div>
+              </div>
               <label
                 className="form-field full flex-gap"
                 style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
                   cursor: 'pointer',
                   padding: '10px 12px',
                   background: 'var(--bg-inset)',
@@ -3219,7 +3433,10 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                   <strong>🌐 於課程大廳（/course-hall）開放顯示此課程</strong>（取消勾選則從課程大廳隱藏）
                 </span>
               </label>
-              <div className="form-field full flex-gap" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
+              <div
+                className="form-field full flex-gap"
+                style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 6 }}
+              >
                 <button type="button" className="btn btn-secondary" onClick={() => setEditCourseModal(null)}>
                   取消
                 </button>

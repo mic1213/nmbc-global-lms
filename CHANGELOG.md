@@ -5,6 +5,14 @@
 - [網站 main 最新提交](https://github.com/mic1213/nmbc-global-lms/commits/main/)
 - [維運 ops/nmbc-backup 最新提交](https://github.com/mic1213/nmbc-global-lms/commits/ops/nmbc-backup/)
 
+## 2026-12-30｜課程封面圖片、分類配色、頁面精簡與影片浮水印
+
+- 後台課程編輯（`/staff-cms/courses`）與建立課程支援上傳自訂封面圖片（JPG／PNG／WebP／GIF，上限 5MB，檢核檔案檔頭、阻擋 SVG、存於 `LMS_STORAGE_DIR/uploads/covers` 並於替換或還原預設時清理舊檔），即時顯示於課程大廳與我的課程卡片。
+- 學習首頁「我的課程」書背色塊改依課程分類對應固定色系，並與課程大廳分類標籤統一配色。
+- 精簡 `/myclass` 與教室頁面文字，移除後台設定說明、防快轉技術標示與系統預填之雲端／串流說明文字；防快轉與單裝置等既有保護機制維持運作。
+- 影片浮水印擴大覆蓋畫面正上方 10% 高度（含全螢幕模式），影片下方保護標示改為「僅供學院學生上課使用 請勿轉載」。
+- 隔離環境已驗證：`npm run build`、`npm run test:engine`、`server/test-export.mjs`、`server/test-auth.mjs`、`server/test-focus.mjs`、`server/test-covers.mjs` 及 Playwright 無頭瀏覽器端對端驗證（封面圖片上傳與顯示、分類配色、頁面文案清除、浮水印 10% 高度與跨裝置續播）。未於實機 Safari 或正式主機部署驗證。
+
 ## 2026-12-30｜影片續播
 
 - 內建播放器在暫停、頁面隱藏、切換單元及離開時補送播放位置，顯示最近成功同步的時間或失敗提示。未通過進度檢查的跳轉不改寫書籤。

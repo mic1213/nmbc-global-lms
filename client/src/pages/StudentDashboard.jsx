@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
+import { cleanStudentCourseDescription } from '../utils/categoryColors.js';
 import { formatDateTimeInTz, formatDuration, getCountryMeta, getCountryName, getTimezoneOptions } from '../utils/timezone.js';
 
 export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenCourse, onOpenHall, onUserUpdate }) {
@@ -158,7 +159,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
           <div style={{ minWidth: 280 }}>
             <div className="flex-between" style={{ fontSize: 13, marginBottom: 6 }}>
               <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                {grad.allowCreditAward ? '畢業學分進度（滿足學分即達標）' : '旁聽裝備學習'}
+                {grad.allowCreditAward ? '畢業學分進度' : '旁聽裝備學習'}
               </span>
               <span className="mono" style={{ fontWeight: 700, color: isGradMet ? 'var(--emerald)' : 'var(--navy)' }}>
                 {grad.allowCreditAward
@@ -172,7 +173,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
           </div>
         </div>
 
-        {/* Graduation Conditions Summary Bar (Credit-only, Admin-Configurable) */}
+        {/* Graduation Conditions Summary Bar */}
         <div
           style={{
             marginTop: 16,
@@ -200,7 +201,6 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
               {grad.creditAdjustmentNote ? ` (${grad.creditAdjustmentNote})` : ''}
             </span>
           )}
-          {grad.graduationNote && <span className="text-secondary">{grad.graduationNote}</span>}
         </div>
       </section>
 
@@ -416,11 +416,16 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                         </div>
                       </div>
 
-                      <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1 }}>
-                        {pickField(course, 'description')}
-                      </p>
+                      {(() => {
+                        const desc = cleanStudentCourseDescription(pickField(course, 'description'));
+                        return desc ? (
+                          <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1 }}>
+                            {desc}
+                          </p>
+                        ) : null;
+                      })()}
 
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border-hairline)' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-hairline)' }}>
                         <div>
                           <div className="flex-between" style={{ fontSize: 12.5, marginBottom: 4 }}>
                             <span className="text-secondary">{t('watchProgress')}</span>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, Clock } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
+import { isSystemBoilerplateReading } from '../utils/categoryColors.js';
 import { formatDuration } from '../utils/timezone.js';
 
 function renderSimpleMarkdown(text) {
@@ -78,9 +79,11 @@ export default function ReadingPanel({ lesson, onProgressSynced, isActive = true
 
   const counting = Boolean(isVisible && isActive);
 
+  const hasRealReading = Boolean(lesson?.reading_content && !isSystemBoilerplateReading(lesson.reading_content));
+
   // Record reading hours ONLY while page is visible AND lesson video is actively playing (stops when video pauses!)
   useEffect(() => {
-    if (!lesson || !lesson.reading_content || !counting) return;
+    if (!lesson || !hasRealReading || !counting) return;
     const timer = setInterval(async () => {
       if (document.hidden) return;
       try {
@@ -97,9 +100,9 @@ export default function ReadingPanel({ lesson, onProgressSynced, isActive = true
       }
     }, 10000);
     return () => clearInterval(timer);
-  }, [lesson?.id, lesson?.reading_content, counting]);
+  }, [lesson?.id, hasRealReading, counting]);
 
-  if (!lesson?.reading_content) return null;
+  if (!hasRealReading) return null;
 
   return (
     <section className="card card-pad" style={{ marginTop: 20 }}>

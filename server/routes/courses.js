@@ -16,7 +16,26 @@ const STORAGE_ROOT = process.env.LMS_STORAGE_DIR ? path.resolve(process.env.LMS_
 const MATERIALS_DIR = STORAGE_ROOT
   ? path.join(STORAGE_ROOT, 'uploads', 'materials')
   : path.join(__dirname, '..', 'uploads', 'materials');
+const COVERS_DIR = STORAGE_ROOT
+  ? path.join(STORAGE_ROOT, 'uploads', 'covers')
+  : path.join(__dirname, '..', 'uploads', 'covers');
 fs.mkdirSync(MATERIALS_DIR, { recursive: true });
+fs.mkdirSync(COVERS_DIR, { recursive: true });
+
+const ALLOWED_COVER_MIMES = new Map([
+  ['image/jpeg', '.jpg'],
+  ['image/png', '.png'],
+  ['image/webp', '.webp'],
+  ['image/gif', '.gif'],
+]);
+const ALLOWED_COVER_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+const COVER_CONTENT_TYPES = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
 
 const materialStorage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, MATERIALS_DIR),
@@ -31,6 +50,91 @@ const uploadMaterial = multer({
   storage: materialStorage,
   limits: { fileSize: 30 * 1024 * 1024 }, // 30MB max per handout/material
 });
+
+const coverStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, COVERS_DIR),
+  filename: (req, file, cb) => {
+    const rawExt = path.extname(file.originalname || '').toLowerCase();
+    const ext = ALLOWED_COVER_EXTS.has(rawExt) ? rawExt : ALLOWED_COVER_MIMES.get(file.mimetype) || '.jpg';
+    const cid = Number(req.params.id) || 0;
+    const unique = `cover-${cid}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}${ext}`;
+    cb(null, unique);
+  },
+});
+
+const uploadCover = multer({
+  storage: coverStorage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB max per course cover image
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!ALLOWED_COVER_MIMES.has(file.mimetype) || (ext && !ALLOWED_COVER_EXTS.has(ext))) {
+      const err = new Error('僅支援上傳 JPG、PNG、WebP 或 GIF 格式的課程圖片。');
+      err.status = 400;
+      return cb(err);
+    }
+    cb(null, true);
+  },
+});
+
+function hasValidImageMagicBytes(filePath) {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(12);
+    const n = fs.readSync(fd, buf, 0, 12, 0);
+    fs.closeSync(fd);
+    if (n < 6) return false;
+    // JPEG: FF D8 FF
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
+    if (
+      n >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    ) {
+      return true;
+    }
+    // GIF: GIF87a or GIF89a
+    const head6 = buf.subarray(0, 6).toString('ascii');
+    if (head6 === 'GIF87a' || head6 === 'GIF89a') return true;
+    // WEBP: RIFF....WEBP
+    if (n >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeCoverImageUrl(raw, fallback = '/covers/cover-1.svg') {
+  const val = String(raw || '').trim();
+  if (/^\/covers\/cover-[1-3]\.svg$/.test(val)) return val;
+  if (/^\/api\/courses\/covers\/cover-[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$/.test(val)) return val;
+  return fallback;
+}
+
+function cleanupUnusedCoverFile(coverUrl, excludeCourseId = 0) {
+  const val = String(coverUrl || '').trim();
+  if (!val.startsWith('/api/courses/covers/')) return;
+  const filename = path.basename(val);
+  if (!/^cover-[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$/.test(filename)) return;
+  const ref = db
+    .prepare('SELECT id FROM courses WHERE cover_image = ? AND id != ? LIMIT 1')
+    .get(val, Number(excludeCourseId) || 0);
+  if (ref) return;
+  const absPath = path.join(COVERS_DIR, filename);
+  try {
+    if (fs.existsSync(absPath)) fs.unlinkSync(absPath);
+  } catch {
+    // ignore cleanup failures
+  }
+}
 
 const router = express.Router();
 
@@ -114,6 +218,24 @@ router.get('/', requireAuth, (req, res) => {
 
   const focus = req.user.role === 'student' ? studyFocus(db, req.user.id, enriched) : null;
   res.json({ courses: enriched, courseHallEnabled, focus });
+});
+
+// GET /api/courses/covers/:filename — serve uploaded course cover images with strict path/type checks
+router.get('/covers/:filename', (req, res) => {
+  const filename = path.basename(String(req.params.filename || ''));
+  if (!/^cover-[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$/.test(filename)) {
+    return res.status(400).json({ error: 'Invalid cover image filename' });
+  }
+  const absPath = path.join(COVERS_DIR, filename);
+  if (!fs.existsSync(absPath)) {
+    return res.status(404).json({ error: 'Cover image not found' });
+  }
+  const ext = path.extname(filename).toLowerCase();
+  res.setHeader('Content-Type', COVER_CONTENT_TYPES[ext] || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.sendFile(absPath);
 });
 
 // GET /api/courses/:id — course detail; enforces ENROLLED status for students
@@ -350,7 +472,7 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
         b.target_level_id ? Number(b.target_level_id) : null,
         JSON.stringify(allowedCodes),
         b.allow_self_apply === false ? 0 : 1,
-        b.cover_image || '/covers/cover-1.svg',
+        normalizeCoverImageUrl(b.cover_image, '/covers/cover-1.svg'),
         Math.max(10, Math.min(100, Number(b.required_watch_percent) || 80)),
         b.assignment_required === false ? 0 : 1,
         String(b.assignment_title || '').trim(),
@@ -403,6 +525,10 @@ router.patch('/:id', requireAuth, requireAdmin, (req, res) => {
     b.allowed_level_codes !== undefined
       ? JSON.stringify(parseAllowedCodes(b.allowed_level_codes))
       : existing.allowed_level_codes;
+  const nextCover =
+    b.cover_image !== undefined
+      ? normalizeCoverImageUrl(b.cover_image, existing.cover_image || '/covers/cover-1.svg')
+      : existing.cover_image;
 
   try {
     db.prepare(`
@@ -428,7 +554,7 @@ router.patch('/:id', requireAuth, requireAdmin, (req, res) => {
       b.target_level_id !== undefined ? (b.target_level_id ? Number(b.target_level_id) : null) : existing.target_level_id,
       nextAllowed,
       b.allow_self_apply !== undefined ? (b.allow_self_apply ? 1 : 0) : existing.allow_self_apply,
-      b.cover_image ?? existing.cover_image,
+      nextCover,
       b.required_watch_percent !== undefined ? Number(b.required_watch_percent) : existing.required_watch_percent,
       b.assignment_required !== undefined ? (b.assignment_required ? 1 : 0) : existing.assignment_required,
       b.assignment_title ?? existing.assignment_title,
@@ -443,8 +569,75 @@ router.patch('/:id', requireAuth, requireAdmin, (req, res) => {
     });
   }
 
+  if (existing.cover_image && existing.cover_image !== nextCover) {
+    cleanupUnusedCoverFile(existing.cover_image, courseId);
+  }
+
   const updated = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
   res.json({
+    course: {
+      ...updated,
+      allowed_level_codes: parseAllowedCodes(updated.allowed_level_codes),
+      allow_self_apply: Boolean(updated.allow_self_apply),
+      is_published: Boolean(updated.is_published),
+    },
+  });
+});
+
+// POST /api/courses/:id/cover — admin uploads custom course cover image
+router.post('/:id/cover', requireAuth, requireAdmin, uploadCover.single('cover'), (req, res) => {
+  const courseId = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
+  const file = req.file;
+  if (!existing) {
+    if (file?.path) {
+      try { fs.unlinkSync(file.path); } catch {}
+    }
+    return res.status(404).json({ error: '找不到此課程。' });
+  }
+  if (!file) {
+    return res.status(400).json({ error: '請選擇要上傳的課程圖片（JPG、PNG、WebP 或 GIF，最大 5MB）。' });
+  }
+  if (!hasValidImageMagicBytes(file.path)) {
+    try { fs.unlinkSync(file.path); } catch {}
+    return res.status(400).json({ error: '檔案內容不是有效的 JPG、PNG、WebP 或 GIF 圖片。' });
+  }
+
+  const coverUrl = `/api/courses/covers/${file.filename}`;
+  db.prepare('UPDATE courses SET cover_image = ? WHERE id = ?').run(coverUrl, courseId);
+  if (existing.cover_image && existing.cover_image !== coverUrl) {
+    cleanupUnusedCoverFile(existing.cover_image, courseId);
+  }
+
+  const updated = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
+  res.status(201).json({
+    ok: true,
+    cover_image: coverUrl,
+    course: {
+      ...updated,
+      allowed_level_codes: parseAllowedCodes(updated.allowed_level_codes),
+      allow_self_apply: Boolean(updated.allow_self_apply),
+      is_published: Boolean(updated.is_published),
+    },
+  });
+});
+
+// DELETE /api/courses/:id/cover — admin resets course cover back to default SVG
+router.delete('/:id/cover', requireAuth, requireAdmin, (req, res) => {
+  const courseId = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
+  if (!existing) return res.status(404).json({ error: '找不到此課程。' });
+
+  const defaultCover = '/covers/cover-1.svg';
+  db.prepare('UPDATE courses SET cover_image = ? WHERE id = ?').run(defaultCover, courseId);
+  if (existing.cover_image && existing.cover_image !== defaultCover) {
+    cleanupUnusedCoverFile(existing.cover_image, courseId);
+  }
+
+  const updated = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
+  res.json({
+    ok: true,
+    cover_image: defaultCover,
     course: {
       ...updated,
       allowed_level_codes: parseAllowedCodes(updated.allowed_level_codes),

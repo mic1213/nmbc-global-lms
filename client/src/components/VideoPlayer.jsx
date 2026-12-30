@@ -338,8 +338,8 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
       <div className="card card-pad" style={{ background: '#142236', color: '#e2e8f0', textAlign: 'center', padding: '44px 24px' }}>
         <div style={{ fontSize: 34, marginBottom: 10 }}>🎞️</div>
         <h3 style={{ color: '#f4d28b', fontSize: 18, marginBottom: 8 }}>本單元課程影片候補中</h3>
-        <p style={{ fontSize: 13.5, color: '#cbd5e1', maxWidth: 520, margin: '0 auto', lineHeight: 1.7 }}>
-          本課程已依據《國度生命力職場聖經學院課程學分表》建檔。教務管理員可於後台「課程權限與 Drive 影片」隨時綁定 Google Drive 影片連結，或由教務處勾選「實體面授出席」直接認列完課。
+        <p style={{ fontSize: 13.5, color: '#cbd5e1', maxWidth: 480, margin: '0 auto', lineHeight: 1.7 }}>
+          {text('課程影片尚未上架，請靜候學院通知或依實體面授課表上課。', '课程视频尚未上架，请静候学院通知或依实体面授课表上课。', 'Lecture video is coming soon.')}
         </p>
       </div>
     );
@@ -350,23 +350,25 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
     return (
       <div className="card" style={{ overflow: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
         <div className="video-stage" ref={stageRef}>
-          {lesson.gdrive_embed_url ? (
-            <iframe
-              src={lesson.gdrive_embed_url}
-              allow="autoplay; fullscreen"
-              allowFullScreen
-              title={lesson.title_zh_tw}
-            />
-          ) : (
-            <div style={{ padding: 48, textAlign: 'center', color: '#cfd8e3' }}>
-              Google Drive File ID 未設定
-            </div>
-          )}
-          {playbackInfo?.watermarkText && (
-            <div className="dynamic-watermark">
-              {playbackInfo.watermarkText}
-            </div>
-          )}
+          <div className="video-frame-wrap">
+            {lesson.gdrive_embed_url ? (
+              <iframe
+                src={lesson.gdrive_embed_url}
+                allow="autoplay; fullscreen"
+                allowFullScreen
+                title={lesson.title_zh_tw}
+              />
+            ) : (
+              <div style={{ padding: 48, textAlign: 'center', color: '#cfd8e3' }}>
+                Google Drive File ID 未設定
+              </div>
+            )}
+            {playbackInfo?.watermarkText && (
+              <div className="dynamic-watermark" aria-hidden="true">
+                {playbackInfo.watermarkText}
+              </div>
+            )}
+          </div>
           <div className="video-telemetry-bar">
             <div className="flex-gap">
               <Radio size={15} color={embedTimerRunning ? '#4ad4a0' : '#94a3b8'} />
@@ -387,19 +389,14 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
             </div>
           </div>
         </div>
-        <div style={{ padding: '12px 16px', background: 'var(--gold-soft)', fontSize: 13, color: '#6b470f' }}>
-          {t('embedTimerDesc')}
-          <p>{text('Google Drive 內嵌播放只能記錄學習時數，無法同步影片秒數。','Google Drive 内嵌播放只能记录学习时数，无法同步影片秒数。','Drive embeds track study time only. Playback position is unavailable.')}</p>
+        <div style={{ padding: '10px 16px', background: 'var(--bg-inset)', borderTop: '1px solid var(--border-hairline)', fontSize: 12.5, color: 'var(--ink-secondary)', fontWeight: 600 }}>
+          🔒 {text('僅供學院學生上課使用 請勿轉載', '仅供学院学生上课使用 请勿转载', 'For Academy students only. Do not redistribute.')}
         </div>
       </div>
     );
   }
 
-  const badgeLabel = playbackInfo?.hlsReady
-    ? `AES-128 加密 HLS 分片防下載 (${playbackInfo.segmentCount} 段)・防快轉追蹤`
-    : lesson.video_source_type === 'gdrive_api'
-    ? t('apiStreamBadge')
-    : t('demoStreamBadge');
+  const badgeLabel = text('課程影片播放', '课程视频播放', 'Course Video');
 
   const handleLoadedMetadata = () => {
     const v = videoRef.current;
@@ -499,7 +496,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
   return (
     <div className="card" style={{ overflow: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
       <div className="video-stage" ref={stageRef}>
-        <div style={{ position: 'relative' }}>
+        <div className="video-frame-wrap">
           {streamError ? (
             <div style={{ padding: 48, textAlign: 'center', color: '#f3c874' }}>
               <AlertTriangle size={28} style={{ marginBottom: 10 }} />
@@ -555,7 +552,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
             </button>
           )}
 
-          {/* Fixed Top-Center Semi-Transparent Watermark (persists in Fullscreen!) */}
+          {/* Top 10% Semi-Transparent Watermark (persists in Fullscreen!) */}
           {playbackInfo?.watermarkText && !streamError && (
             <div className="dynamic-watermark" aria-hidden="true">
               {playbackInfo.watermarkText}
@@ -596,7 +593,7 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
               className="btn btn-sm"
               style={{ background: 'rgba(255,255,255,0.1)', color: '#e2e8f0', padding: '4px 8px' }}
               onClick={toggleProtectedFullscreen}
-              title="防側錄浮水印全螢幕模式"
+              title="全螢幕播放"
             >
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
@@ -610,12 +607,11 @@ export default function VideoPlayer({ lesson, requiredPercent = 80, onProgressSy
         </div>
       </div>
 
-      {/* Watched Segments Coverage Map & Protection Summary */}
-      <div style={{ padding: '12px 16px', background: 'var(--bg-inset)', borderTop: '1px solid var(--border-hairline)' }}>
+      {/* Watched Segments Coverage Map & Usage Notice */}
+      <div style={{ padding: '10px 16px', background: 'var(--bg-inset)', borderTop: '1px solid var(--border-hairline)' }}>
         <div className="flex-between" style={{ fontSize: 12.5, color: 'var(--ink-secondary)', flexWrap: 'wrap', gap: 6 }}>
-          <span>{t('antiSkipNotice')}</span>
-          <span className="mono" style={{ fontWeight: 600 }}>
-            🔒 上方半透明浮水印・禁右鍵・單裝置保護 | Max: {formatVideoClock(maxReached)}
+          <span style={{ fontWeight: 600 }}>
+            🔒 {text('僅供學院學生上課使用 請勿轉載', '仅供学院学生上课使用 请勿转载', 'For Academy students only. Do not redistribute.')}
           </span>
         </div>
         <div className="segment-map" title="Watched video intervals (green)">

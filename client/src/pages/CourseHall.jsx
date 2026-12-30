@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { apiFetch } from '../utils/api.js';
+import { cleanStudentCourseDescription, getCategoryColor } from '../utils/categoryColors.js';
 
 const TRACK_LABELS = {
   AUD: { 'zh-TW': '旁聽生', 'zh-CN': '旁听生', en: 'Audit' },
@@ -257,6 +258,9 @@ export default function CourseHall({ user, onOpenCourse }) {
             const isRevoked = st === 'REVOKED';
             const isBachDone = Boolean(course.bachelor_completed);
             const allowed = course.allowed_level_codes || [];
+            const categoryName = (course.category || '核心課程').trim();
+            const catColor = getCategoryColor(categoryName);
+            const cleanDesc = cleanStudentCourseDescription(pickField(course, 'description'));
 
             return (
               <article key={course.id} className="course-card" style={isBachDone ? { opacity: 0.78 } : undefined}>
@@ -264,7 +268,7 @@ export default function CourseHall({ user, onOpenCourse }) {
                   <img src={course.cover_image || '/covers/cover-1.svg'} alt={pickField(course, 'title')} />
                   <div className="course-cover-badges">
                     <span className="badge mono" style={{ background: 'rgba(16,34,59,0.88)', color: '#f3dfb8' }}>
-                      {course.code} · {course.category || '核心課程'}
+                      {course.code} · {categoryName}
                     </span>
                     <span className="badge badge-gold">
                       <Award size={12} />
@@ -287,16 +291,21 @@ export default function CourseHall({ user, onOpenCourse }) {
                     </div>
                   </div>
 
-                  <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1 }}>
-                    {pickField(course, 'description')}
-                  </p>
+                  {cleanDesc && (
+                    <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', flex: 1 }}>
+                      {cleanDesc}
+                    </p>
+                  )}
 
                   {/* Category & Status Area */}
-                  <div style={{ paddingTop: 8, borderTop: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ paddingTop: 8, marginTop: 'auto', borderTop: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>課程分類：</span>
-                      <span className="badge badge-navy" style={{ fontSize: 11.5 }}>
-                        {course.category || '核心課程'}
+                      <span
+                        className="badge"
+                        style={{ fontSize: 11.5, background: catColor.badgeBg, color: catColor.badgeFg }}
+                      >
+                        {categoryName}
                       </span>
                       {Number(course.video_lesson_count || 0) > 0 && (
                         <span className="badge badge-emerald" style={{ fontSize: 11.5 }}>
