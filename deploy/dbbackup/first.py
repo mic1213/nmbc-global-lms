@@ -60,13 +60,14 @@ console.log('UI asset check OK');
 """
     subprocess.run(['docker','exec','-i',APP,'node','--input-type=module','-'],input=js.encode(),check=True)
 
-def main():
+def main(previous_revision='9e111cd4f4a825b54acf7f3de6cece3d7aa6c9c1', revision=REV, branch='feat/first-sign-in', verify=verify_layout):
+    tag='nmbc-checked:'+revision[:7]
     check(os.geteuid()==0 and socket.gethostname()=='nmbc-lms','host')
     os.chdir('/opt/nmbc-global-lms')
     check(git('branch','--show-current')=='main' and not git('status','--porcelain','-uno'),'main must be clean')
     old=git('rev-parse','HEAD')
     print('production',old[:7],flush=True)
-    check(old=='9e111cd4f4a825b54acf7f3de6cece3d7aa6c9c1','unexpected production version')
+    check(old==previous_revision,'unexpected production version')
     check(shutil.disk_usage('/').free>12*1024**3,'free disk')
     cfg=json.loads(output(*DC,'config','--format','json'))
     env=cfg['services']['lms']['environment']
@@ -79,25 +80,25 @@ def main():
     check(image==current['Config']['Image'],'compose project')
     check(inspect('{{.State.Health.Status}}')=='healthy','existing health')
     if sys.argv[1:]==['stage']:
-        run('git','fetch','origin','feat/first-sign-in')
-        check(git('rev-parse','FETCH_HEAD')==REV,'fix revision')
-        run('git','merge-base','--is-ancestor',old,REV)
+        run('git','fetch','origin',branch)
+        check(git('rev-parse','FETCH_HEAD')==revision,'fix revision')
+        run('git','merge-base','--is-ancestor',old,revision)
         print('Preflight OK. Building pinned image',flush=True)
-        archive=subprocess.check_output(['git','archive',REV])
-        ret=subprocess.run(['docker','build','-q','-t',TAG,'-'],input=archive,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        archive=subprocess.check_output(['git','archive',revision])
+        ret=subprocess.run(['docker','build','-q','-t',tag,'-'],input=archive,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         check(ret.returncode==0,'image build')
         for test in ('test-media.mjs','test-course-sync.mjs','test-security.mjs','test-covers.mjs','test-focus.mjs','test-engine.js','test-export.mjs','test-auth.mjs','test-first-login.mjs'):
-            run('docker','run','--rm','--network','none','-e','NODE_ENV=test',TAG,'node','server/'+test)
+            run('docker','run','--rm','--network','none','-e','NODE_ENV=test',tag,'node','server/'+test)
         print('STAGE OK',flush=True)
         return
     check(sys.argv[1:]==['deploy'],'use stage or deploy')
     run('git','fetch','origin','main')
-    check(git('rev-parse','FETCH_HEAD')==REV,'main revision')
-    expected=output('docker','image','inspect',TAG,'--format','{{.Id}}')
+    check(git('rev-parse','FETCH_HEAD')==revision,'main revision')
+    expected=output('docker','image','inspect',tag,'--format','{{.Id}}')
     previous=current['Image']
     run('docker','tag',previous,'nmbc-previous:'+old[:7])
     backup()
-    run('git','merge','--ff-only','--quiet',REV)
+    run('git','merge','--ff-only','--quiet',revision)
     def launch(sha):
         run('docker','tag',sha,image)
         run(*DC,'up','-d','--no-deps','--no-build','lms')
@@ -111,7 +112,7 @@ def main():
     print('LIVE OK',git('rev-parse','--short','HEAD'),flush=True)
     backup()
     print('POST-DEPLOY BACKUP OK',flush=True)
-    verify_layout()
+    verify()
 
 if __name__=='__main__':
     main()
