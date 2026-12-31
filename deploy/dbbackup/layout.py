@@ -1,9 +1,9 @@
-"""One-time guarded release of the NMBC account menu and mobile chapter layout."""
+"""One-time guarded release of the NMBC account menu, mobile chapter layout and HLS actions."""
 import json, os, shutil, socket, subprocess, sys, time
 from pathlib import Path
 from urllib.request import urlopen
 
-REV='5af7af2800876660a5878dc52cfb6ce3a08a638c'
+REV='c293b716855425661af38a525b1351eec5ac45a9'
 TAG='nmbc-checked:'+REV[:7]
 APP='nmbc-global-lms'
 DC=['docker','compose']
@@ -47,6 +47,11 @@ function asset(prefix) {
 const app=asset('index-'), classroom=asset('CourseRoom-');
 assert.ok(app.includes('account-actions') && app.includes('account-logout'));
 assert.ok(classroom.includes('chapter-toggle') && classroom.includes('classroom-chapters'));
+const admin=asset('AdminDashboard-');
+assert.ok(admin.includes('hls-action') && admin.includes('release') && admin.includes('encode'));
+const theme=readdirSync(dir).find(f=>f.startsWith('AdminDashboard-') && f.endsWith('.css'));
+const css=readFileSync(dir+theme,'utf8');
+assert.ok(css.includes('#057253') && css.includes('#ffca80'));
 console.log('UI asset check OK');
 """
     subprocess.run(['docker','exec','-i',APP,'node','--input-type=module','-'],input=js.encode(),check=True)
@@ -70,7 +75,7 @@ def main():
     check(image==current['Config']['Image'],'compose project')
     check(inspect('{{.State.Health.Status}}')=='healthy','existing health')
     if sys.argv[1:]==['stage']:
-        run('git','fetch','origin','feat/account-layout')
+        run('git','fetch','origin','feat/hls-actions')
         check(git('rev-parse','FETCH_HEAD')==REV,'fix revision')
         run('git','merge-base','--is-ancestor',old,REV)
         print('Preflight OK. Building pinned image',flush=True)
