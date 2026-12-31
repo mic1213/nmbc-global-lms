@@ -110,7 +110,8 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
               <span className="badge badge-navy mono">{course.code}</span>
               <span className="badge badge-gold">
                 <Award size={12} />
-                {course.credits} {t('creditsUnit')}
+                {progress?.creditAwarded ? progress.creditsEarned : progress?.creditsPossible ?? course.credits} {t('creditsUnit')}
+                {progress?.creditMultiplier===2 && progress.creditsPossible>0 && lbl('（全實體 ×2）','（全实体 ×2）',' (in-person ×2)')}
               </span>
               {progress?.creditAwarded && (
                 <span className="badge badge-emerald">
@@ -273,7 +274,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
                         {String(idx + 1).padStart(2, '0')}
                       </span>
                       <span className={`mono ${lp.isCompleted ? '' : 'text-muted'}`} style={{ fontSize: 11.5, color: lp.isCompleted ? 'var(--emerald)' : undefined }}>
-                        {lp.inPersonAttended ? `🏫 ${lbl('實體 100%', '实体 100%', 'In-person 100%')}` : `${lp.lessonPct || 0}%`}
+                        {lp.liveAttended ? lbl('直播 100%','直播 100%','Live 100%') : lp.inPersonAttended ? `🏫 ${lbl('實體 100%', '实体 100%', 'In-person 100%')}` : `${lp.lessonPct || 0}%`}
                       </span>
                     </div>
                     <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
@@ -310,6 +311,9 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
                 </h2>
               </div>
 
+              {activeLesson.progress?.liveAttended && <div className="alert-emerald" style={{marginBottom:14}}>
+                {lbl('本堂已登記直播出席，進度為 100%。可自由複習影片。','本堂已登记直播出席，进度为 100%。可自由复习影片。','Live attendance recorded (100%). You can review the video below.')}
+              </div>}
               {activeLesson.progress?.inPersonAttended && (
                 <div className="alert-emerald" style={{ marginBottom: 14 }}>
                   🏫{' '}
@@ -344,6 +348,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
             </div>
           ) : (
             <AssignmentPanel
+              key={course.id}
               course={course}
               submissions={submissions}
               userTimezone={user?.timezone}

@@ -173,7 +173,7 @@ router.post('/change-email',requireAuth,async(req,res)=>{
   const {currentPassword,code}=req.body||{};
   const email=String(req.body?.email||'').trim().toLowerCase();
   const bad=error=>res.status(400).json({error});
-  if(email.length>254 || !/^[^\s@,;<>"]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(email) || email===old.toLowerCase())
+  if(email.length>254 || !/^[^\s@,;<>"]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(email) || email===(old||'').toLowerCase())
     return bad('請填寫不同且有效的新信箱。');
   const now=Date.now();
   const row=pendingEmail.get(id);

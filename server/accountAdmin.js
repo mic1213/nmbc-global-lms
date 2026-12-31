@@ -63,8 +63,10 @@ export function editAccount(req,res) {
   if (changes.student_code !== undefined) a.student_code=a.student_code.toUpperCase();
   if (changes.email !== undefined) a.email=a.email.toLowerCase();
   a.country_code=a.country_code.toUpperCase();
-  if (!a.full_name || !a.student_code || a.student_code.length>320 || a.email.length>320 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email)) return bad('姓名、登入帳號與有效 Email 為必填。');
+  const awaitingEmail = !a.email && target.email===null && target.role==='student' && a.role==='student';
+  if (awaitingEmail) a.email=null;
+  if (!a.full_name || !a.student_code || a.student_code.length>320 || a.email?.length>320 || (!awaitingEmail &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email))) return bad('姓名、登入帳號與有效 Email 為必填。');
   if (duplicateLogin(a.student_code,a.email,id)) return res.status(409).json({error:'帳號或 Email 已被其他人使用。'});
   if (!['admin','teacher','student'].includes(a.role) || !['active','suspended','graduated','on_leave'].includes(a.status)
       || !['zh-TW','zh-CN','en'].includes(a.preferred_lang) || !/^[A-Z]{2}$/.test(a.country_code)) return bad('請檢查角色、狀態、語言和兩碼國別。');

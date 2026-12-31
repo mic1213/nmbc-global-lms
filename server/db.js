@@ -39,7 +39,7 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       student_code TEXT UNIQUE NOT NULL,
-      email TEXT UNIQUE NOT NULL,
+      email TEXT UNIQUE,
       password_hash TEXT NOT NULL,
       full_name TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('admin', 'teacher', 'student')),
@@ -572,7 +572,11 @@ function ensureOfficialNmbcStaffAccounts() {
 function runSafeMigrations() {
   // Safely widen users.role CHECK constraint to include 'teacher' on existing databases
   const usersTableDef = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
-  if (usersTableDef && usersTableDef.sql && !usersTableDef.sql.includes("'teacher'")) {
+  // Preserve existing user IDs, login/archival guards and the autoincrement high-water mark.
+  const emailRequired = db.prepare("PRAGMA table_info(users)").all().some(c=>c.name==='email' && c.notnull);
+  if (emailRequired || !usersTableDef.sql.includes("'teacher'")) {
+    const objects=db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name='users' AND type IN ('trigger','index') AND sql IS NOT NULL").all();
+    const seq=db.prepare("SELECT seq FROM sqlite_sequence WHERE name='users'").get()?.seq || 0;
     const existingCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
     const colList = existingCols.join(', ');
     db.exec('PRAGMA foreign_keys = OFF;');
@@ -582,7 +586,7 @@ function runSafeMigrations() {
         CREATE TABLE users_new (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           student_code TEXT UNIQUE NOT NULL,
-          email TEXT UNIQUE NOT NULL,
+          email TEXT UNIQUE,
           password_hash TEXT NOT NULL,
           full_name TEXT NOT NULL,
           role TEXT NOT NULL CHECK(role IN ('admin', 'teacher', 'student')),
@@ -603,6 +607,9 @@ function runSafeMigrations() {
       db.exec(`INSERT INTO users_new (${colList}) SELECT ${colList} FROM users;`);
       db.exec('DROP TABLE users;');
       db.exec('ALTER TABLE users_new RENAME TO users;');
+      for (const obj of objects) db.exec(obj.sql);
+      db.prepare("UPDATE sqlite_sequence SET seq=max(seq,?) WHERE name='users'").run(seq);
+      if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('User migration failed integrity check');
       db.exec('COMMIT;');
     } catch (err) {
       db.exec('ROLLBACK;');
@@ -635,6 +642,9 @@ function runSafeMigrations() {
   }
 
   const lpCols = db.prepare('PRAGMA table_info(lesson_progress)').all().map((c) => c.name);
+  if (!lpCols.includes('live_attended')) {
+    db.exec('ALTER TABLE lesson_progress ADD COLUMN live_attended INTEGER NOT NULL DEFAULT 0 CHECK(live_attended IN (0,1))');
+  }
   if (!lpCols.includes('in_person_attended')) {
     db.exec('ALTER TABLE lesson_progress ADD COLUMN in_person_attended INTEGER NOT NULL DEFAULT 0');
   }

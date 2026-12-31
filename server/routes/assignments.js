@@ -107,9 +107,16 @@ router.post('/course/:courseId/submit', requireAuth, (req, res, next) => {
   const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
   if (!course) return res.status(404).json({ error: 'Course not found' });
 
-  const contentText = String(req.body?.content_text || '').trim();
+  let contentText = String(req.body?.content_text || '').trim();
   const file = req.file;
 
+  if (course.code==='NMBC-TONGUES') {
+    if (req.body?.practice_confirmed !== '1') {
+      if (file) fs.rmSync(file.path,{force:true});
+      return res.status(400).json({error:'請先勾選確認已完成方言禱告操練。'});
+    }
+    contentText = ['☑ 連續一個月每天操練方言禱告一小時',contentText].filter(Boolean).join('\n');
+  }
   if (!contentText && !file) {
     return res.status(400).json({ error: 'Please write an assignment response or upload an attachment.' });
   }
@@ -235,6 +242,7 @@ function handleSubmissionList(req, res) {
       student_watch_percent: progress?.courseWatchPercent ?? 0,
       watch_requirement_met: progress?.watchRequirementMet ?? false,
       in_person_lesson_count: progress?.inPersonLessonCount ?? 0,
+      live_lesson_count: progress?.liveLessonCount ?? 0,
       total_lesson_count: progress?.totalLessonCount ?? 0,
       credit_awarded: progress?.creditAwarded ?? false,
     };

@@ -101,7 +101,7 @@ export default function AccountEditor({account,levels,self,done,cancel}) {
       <div className="account-grid">
         {field('full_name','姓名',{required:true})}
         {field('student_code','登入帳號／學號',{required:true,autoCapitalize:'none'})}
-        {field('email','登入 Email',{type:'email',required:true})}
+        {field('email','登入 Email',{type:'email',required:data.role!=='student'||!!account.email})}
         {field('role','角色',{disabled:self},roles)}
         {field('status','狀態',{disabled:self},data.role==='student'?statuses:{active:'啟用中',suspended:'已停權'})}
         {field('preferred_lang','介面語言',{}, {'zh-TW':'繁體中文','zh-CN':'简体中文',en:'English'})}

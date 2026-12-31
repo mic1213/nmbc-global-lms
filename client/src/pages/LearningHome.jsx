@@ -164,7 +164,7 @@ export default function LearningHome({ user, onOpenCourse, onNavigateView }) {
                     >
                       {translateCategory(categoryName, lang)}
                     </span>
-                    {c.code} · {c.credits} {lbl('學分', '学分', 'Credits')} · {lbl('進度', '进度', 'Progress')} {pct}%
+                    {c.code} · {c.progress?.creditAwarded ? c.progress.creditsEarned : c.progress?.creditsPossible ?? c.credits} {lbl('學分', '学分', 'Credits')} · {lbl('進度', '进度', 'Progress')} {pct}%
                   </small>
                 </span>
               </button>

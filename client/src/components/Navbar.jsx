@@ -12,6 +12,9 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
   const [clock, setClock] = useState('');
   const [layoutMode, setLayoutMode] = useState(() => getSavedLayoutMode());
   const [mailOpen,setMailOpen]=useState(false);
+  useEffect(()=>{
+    setMailOpen(user?.role==='student' && !user.email);
+  },[user?.id,user?.role,user?.email]);
   const [pwModal, setPwModal] = useState(false);
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
@@ -424,15 +427,15 @@ function EmailForm({user,lbl,close,done}) {
   }
   return <dialog ref={ref} className="account-dialog" aria-labelledby="mail-heading" onCancel={close}>
     <form onSubmit={submit}>
-      <h2 id="mail-heading">{lbl('修改登入信箱','修改登录邮箱','Change email')}</h2>
-      <p>{user.email}</p>
+      <h2 id="mail-heading">{user.email ? lbl('修改登入信箱','修改登录邮箱','Change email') : lbl('請補填通知信箱','请补填通知邮箱','Add your email')}</h2>
+      <p>{user.email || lbl('請填寫並驗證 Email，以便接收開課及作業批改通知。仍可使用學號登入。','请填写并验证邮箱，以便接收开课及作业批改通知。仍可使用学号登录。','Verify an email for course and grading updates. You can still sign in with your student ID.')}</p>
       <label>{lbl('新信箱','新邮箱','New email')}<input className="input" type="email" required readOnly={sent} value={email} onChange={e=>setEmail(e.target.value)}/></label>
       {sent ? <label>{lbl('請輸入新信箱收到的六碼驗證碼，10 分鐘內有效','请输入新邮箱收到的六位验证码，10 分钟内有效','Enter the code sent to your new email within 10 minutes')}
         <input key="otp" name="code" className="input" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required/></label> :
         <label>{lbl('目前密碼','当前密码','Current password')}<input key="pw" type="password" name="currentPassword" className="input" autoComplete="current-password" required/></label>}
       {error && <p className="alert-crimson" role="alert">{error}</p>}
       {sent && <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setSent(false);setError('');}}>{lbl('重新申請','重新申请','Start over')}</button>}
-      <footer><button type="button" disabled={busy} className="btn btn-secondary" onClick={close}>{lbl('取消','取消','Cancel')}</button>
+      <footer><button type="button" disabled={busy} className="btn btn-secondary" onClick={close}>{user.email ? lbl('取消','取消','Cancel') : lbl('稍後填寫','稍后填写','Remind me later')}</button>
       <button className="btn btn-primary" disabled={busy}>{busy?'…':sent?lbl('確認變更','确认修改','Confirm'):lbl('寄送驗證碼','发送验证码','Send code')}</button></footer>
     </form>
   </dialog>;

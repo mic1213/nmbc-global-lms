@@ -68,7 +68,7 @@ export function isEnrolled(userId, courseId) {
 }
 
 // Read-only by default. Only a grading, attendance, enrollment or study event may write.
-export function evaluateCourseCredit(userId, courseId, { persist = false } = {}) {
+export function evaluateCourseCredit(userId, courseId, { persist = false, attendanceChanged = false } = {}) {
   const readOnly = !persist || !isEnrolled(userId, courseId);
   const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(courseId);
   if (!course) return null;
@@ -88,11 +88,11 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
 
   const hasCustomCourseCredits =
     enrollment && enrollment.custom_credits !== null && enrollment.custom_credits !== undefined;
-  const effectiveCourseCredits = hasCustomCourseCredits ? Number(enrollment.custom_credits) : Number(course.credits);
+  const baseCredits = hasCustomCourseCredits ? Number(enrollment.custom_credits) : Number(course.credits);
 
   // If admin explicitly set a positive custom_credits on this enrollment, honor it even for audit tracks
   const allowCreditAward =
-    (hasCustomCourseCredits && effectiveCourseCredits > 0) ||
+    (hasCustomCourseCredits && baseCredits > 0) ||
     (studentLevel ? Boolean(studentLevel.allow_credit_award) : true);
   const levelRequiresAssignment = studentLevel ? Boolean(studentLevel.require_assignment_pass) : true;
 
@@ -103,6 +103,7 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
   let totalWatchSeconds = 0;
   let totalReadingSeconds = 0;
   let inPersonLessonCount = 0;
+  let liveLessonCount = 0;
 
   const lessonBreakdown = lessons.map((lesson) => {
     const prog = db
@@ -113,7 +114,10 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
     const watchSec = prog ? Number(prog.total_watch_seconds) : 0;
     const readingSec = prog ? Number(prog.reading_seconds) : 0;
     const inPersonAttended = Boolean(prog?.in_person_attended);
+    const liveAttended = !inPersonAttended && Boolean(prog?.live_attended);
+    const present = liveAttended || inPersonAttended;
     if (inPersonAttended) inPersonLessonCount += 1;
+    if (liveAttended) liveLessonCount += 1;
 
     totalWatchSeconds += watchSec;
     totalReadingSeconds += readingSec;
@@ -123,10 +127,10 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
 
     if (lesson.video_source_type === 'none') {
       target = Math.max(1, Number(lesson.required_reading_seconds) || 60);
-      achieved = inPersonAttended ? target : Math.min(target, readingSec);
+      achieved = present ? target : Math.min(target, readingSec);
     } else {
       target = Math.max(1, Number(lesson.duration_seconds) || 60);
-      if (inPersonAttended) {
+      if (present) {
         // In-person attendance satisfies 100% of this lesson's attendance requirement!
         achieved = target;
       } else if (lesson.video_source_type === 'gdrive_embed') {
@@ -139,8 +143,8 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
     totalTargetSeconds += target;
     totalAchievedSeconds += achieved;
 
-    const lessonPct = inPersonAttended ? 100 : Math.min(100, Number(((achieved / target) * 100).toFixed(1)));
-    const lessonMet = inPersonAttended || lessonPct >= course.required_watch_percent;
+    const lessonPct = present ? 100 : Math.min(100, Number(((achieved / target) * 100).toFixed(1)));
+    const lessonMet = present || lessonPct >= course.required_watch_percent;
 
     if (!readOnly && prog && (lessonMet ? 1 : 0) !== prog.is_completed) {
       db.prepare("UPDATE lesson_progress SET is_completed = ?, updated_at = datetime('now') WHERE id = ?")
@@ -157,12 +161,15 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
       maxReachedPosition: prog ? Number(prog.max_reached_position) : 0,
       lastPosition: prog ? Number(prog.last_position) : 0,
       watchedSegments: prog ? safeParseJson(prog.watched_segments, []) : [],
-      inPersonAttended,
+      inPersonAttended, liveAttended,
       inPersonMarkedAt: prog?.in_person_marked_at || '',
       isCompleted: lessonMet,
     };
   });
 
+  // Study mode alone never earns a bonus. A livestream satisfies attendance only.
+  const creditMultiplier = lessons.length > 0 && inPersonLessonCount === lessons.length ? 2 : 1;
+  const effectiveCourseCredits = baseCredits * creditMultiplier;
   const courseWatchPercent =
     totalTargetSeconds > 0
       ? Math.min(100, Number(((totalAchievedSeconds / totalTargetSeconds) * 100).toFixed(1)))
@@ -191,7 +198,13 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
   let justAwarded = false;
   let awardedAt = existingCredit?.awarded_at || '';
 
-  if (!readOnly && allowCreditAward && watchRequirementMet && assignmentRequirementMet) {
+  const eligible = allowCreditAward && watchRequirementMet && assignmentRequirementMet;
+  if (!readOnly && attendanceChanged && creditAwarded && !eligible) {
+    db.prepare("UPDATE course_credits SET status='IN_PROGRESS', credits_earned=0, awarded_at='' WHERE id=?").run(existingCredit.id);
+    creditAwarded = false;
+    awardedAt = '';
+  }
+  if (!readOnly && eligible) {
     if (!creditAwarded) {
       awardedAt = new Date().toISOString();
       if (existingCredit) {
@@ -221,7 +234,7 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
         SET watch_percent_snapshot = ?, total_study_seconds_snapshot = ?, updated_at = datetime('now')
         WHERE id = ?
       `).run(courseWatchPercent, totalStudySeconds, existingCredit.id);
-    } else if (totalStudySeconds > 0 || latestSubmission || inPersonLessonCount > 0) {
+    } else if (totalStudySeconds > 0 || latestSubmission || inPersonLessonCount + liveLessonCount > 0) {
       db.prepare(`
         INSERT INTO course_credits (user_id, course_id, credits_earned, watch_percent_snapshot, total_study_seconds_snapshot, status)
         VALUES (?, ?, 0, ?, ?, 'IN_PROGRESS')
@@ -234,7 +247,7 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
     courseWatchPercent,
     requiredWatchPercent: Number(course.required_watch_percent),
     watchRequirementMet,
-    inPersonLessonCount,
+    inPersonLessonCount, liveLessonCount, creditMultiplier,
     totalLessonCount: lessons.length,
     assignmentRequired: effectiveAssignmentRequired,
     assignmentStatus: latestSubmission ? latestSubmission.status : 'NOT_SUBMITTED',
@@ -245,7 +258,7 @@ export function evaluateCourseCredit(userId, courseId, { persist = false } = {})
     totalStudySeconds,
     allowCreditAward,
     creditsPossible: allowCreditAward ? effectiveCourseCredits : 0,
-    creditsEarned: creditAwarded ? (readOnly ? Number(existingCredit.credits_earned) : effectiveCourseCredits) : 0,
+    creditsEarned: creditAwarded ? (!readOnly && eligible ? effectiveCourseCredits : Number(existingCredit.credits_earned)) : 0,
     customCreditsApplied: hasCustomCourseCredits,
     creditAwarded,
     justAwarded,

@@ -113,6 +113,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [exportScope, setExportScope] = useState('all');
   const [bindDriveModal, setBindDriveModal] = useState(null);
   const [studentRosterModal, setStudentRosterModal] = useState(null); // { student, custom_required_credits, credit_adjustment, credit_adjustment_note, items }
+  const [savingAttendance,setSavingAttendance] = useState(false);
   const [attendanceModal, setAttendanceModal] = useState(null); // { course, lessons, rows }
 
   // Direct assign form
@@ -607,20 +608,23 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     setAttendanceModal(res);
   };
 
-  const handleToggleInPerson = async (userId, lessonId, attended, courseId, allLessons = false) => {
+  const saveAttendance = async (userId, lessonId, mode, courseId, allLessons = false) => {
+    if (savingAttendance || !mode) return;
+    if (allLessons && !window.confirm('確定將這位學員本課所有堂次改為「'+({live:'直播',online:'線上',in_person:'實體'}[mode])+'」並重新計算學分？')) return;
+    setSavingAttendance(true);
     try {
       const res = await apiFetch('/api/admin/attendance/in-person', {
         method: 'POST',
-        body: { userId, lessonId, courseId, attended, allLessons },
+        body: { userId, lessonId, courseId, mode, allLessons },
       });
       await openAttendanceMatrix(courseId);
       await refreshAll();
       if (res.courseProgress?.justAwarded) {
-        showToast(`🎉 已勾選實體面授出席！該生修課與作業條件皆已達成，系統自動核發 ${res.courseProgress.creditsEarned} 學分！`);
+        showToast(`🎉 已更新點名！該生修課與作業條件皆已達成，系統自動核發 ${res.courseProgress.creditsEarned} 學分！`);
       }
     } catch (err) {
       alert(err.message);
-    }
+    } finally { setSavingAttendance(false); }
   };
 
   // Save Graduation Rules for 旁聽生 / 學士生 / 碩士生 / 博士生（滿足學分即可）
@@ -1806,7 +1810,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                       className="btn btn-secondary btn-sm"
                       onClick={() => openAttendanceMatrix(course.id)}
                     >
-                      🏫 實體面授勾選
+                      🏫 面授點名表
                     </button>
                     <button
                       type="button"
@@ -3082,6 +3086,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                               >
                                 <option value="online">線上上課</option>
                                 <option value="in_person">實體面授</option>
+                                <option value="live">直播</option>
                                 <option value="hybrid">線上+實體</option>
                               </select>
                             </td>
@@ -3091,6 +3096,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                               ) : (
                                 <>
                                   {item.watch_percent}%
+                                  {item.live_lessons > 0 && <span className="badge badge-navy">直播 {item.live_lessons}/{item.total_lessons} 堂</span>}
                                   {item.in_person_lessons > 0 && (
                                     <span className="badge badge-emerald" style={{ marginLeft: 6, fontSize: 11 }}>
                                       🏫 實體 {item.in_person_lessons}/{item.total_lessons} 堂
@@ -3126,9 +3132,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
           <div className="modal-panel" style={{ maxWidth: 940 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h3>🏫 實體面授勾選點名表：{attendanceModal.course.code} · {attendanceModal.course.title_zh_tw}</h3>
+                <h3>🏫 面授點名表：{attendanceModal.course.code} · {attendanceModal.course.title_zh_tw}</h3>
                 <div className="text-muted" style={{ fontSize: 13 }}>
-                  勾選「實體上課」的堂次會自動計為 100% 出席達標，該生無需再線上看該堂影片；條件達成立即自動核發學分！
+                  實體與直播均算該堂出席 100%。全堂實體可獲雙倍學分，混合或直播按原學分計。仍須符合修課及作業條件。選擇「線上」會恢復原觀看進度並重算學分。
                 </div>
               </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAttendanceModal(null)}>
@@ -3146,21 +3152,18 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                       <th>修課學生</th>
                       {attendanceModal.lessons.map((l, idx) => (
                         <th key={l.id} style={{ textAlign: 'center', minWidth: 115 }}>
-                          <div>第 {idx + 1} 堂（實體）</div>
+                          <div>第 {idx + 1} 堂</div>
                           <div style={{ fontSize: 10.5, fontWeight: 400, textTransform: 'none', maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {l.title_zh_tw}
                           </div>
                         </th>
                       ))}
-                      <th style={{ textAlign: 'center' }}>全堂實體</th>
+                      <th style={{ textAlign: 'center' }}>整門課</th>
                       <th>課程總進度 / 學分</th>
                     </tr>
                   </thead>
                   <tbody>
                     {attendanceModal.rows.map((st) => {
-                      const allChecked =
-                        attendanceModal.lessons.length > 0 &&
-                        attendanceModal.lessons.every((l) => st.byLesson?.[l.id]?.inPersonAttended);
                       return (
                         <tr key={st.id}>
                           <td>
@@ -3173,42 +3176,28 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                             const cell = st.byLesson?.[l.id] || {};
                             return (
                               <td key={l.id} style={{ textAlign: 'center' }}>
-                                <label
-                                  style={{
-                                    display: 'inline-flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    gap: 3,
-                                    cursor: 'pointer',
-                                    padding: '4px 8px',
-                                    borderRadius: 6,
-                                    background: cell.inPersonAttended ? 'var(--emerald-soft)' : 'transparent',
-                                  }}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(cell.inPersonAttended)}
-                                    onChange={(e) =>
-                                      handleToggleInPerson(st.id, l.id, e.target.checked, attendanceModal.course.id, false)
-                                    }
-                                  />
-                                  <span className="mono" style={{ fontSize: 11, color: cell.inPersonAttended ? 'var(--emerald)' : 'var(--ink-muted)' }}>
-                                    {cell.inPersonAttended ? '實體 ✓' : `線上 ${cell.lessonPct || 0}%`}
-                                  </span>
-                                </label>
+                                <select className="input" style={{minWidth:105, color:cell.inPersonAttended?'#056048':cell.liveAttended?'#603c98':'var(--ink-primary)'}}
+                                  aria-label={st.full_name+' 第 '+l.sort_order+' 堂出席方式'} disabled={savingAttendance}
+                                  value={cell.inPersonAttended?'in_person':cell.liveAttended?'live':'online'}
+                                  onChange={e=>saveAttendance(st.id,l.id,e.target.value,attendanceModal.course.id)}>
+                                  <option value="online">線上</option>
+                                  <option value="in_person">實體</option>
+                                  <option value="live">直播</option>
+                                </select>
+                                <small className="mono">{cell.lessonPct || 0}%</small>
                               </td>
                             );
                           })}
-                          <td style={{ textAlign: 'center' }}>
-                            <button
-                              type="button"
-                              className={`btn btn-sm ${allChecked ? 'btn-secondary' : 'btn-emerald'}`}
-                              onClick={() =>
-                                handleToggleInPerson(st.id, null, !allChecked, attendanceModal.course.id, true)
-                              }
-                            >
-                              {allChecked ? '取消全勾' : '全堂實體'}
-                            </button>
+                          <td>
+                            <select aria-label={st.full_name+' 整門課點名'} className="input" style={{minWidth:112}}
+                              value="" disabled={savingAttendance || !attendanceModal.lessons.length}
+                              onChange={e=>saveAttendance(st.id,null,e.target.value,attendanceModal.course.id,true)}>
+                              <option value="" disabled>批次設定</option>
+                              <option value="in_person">全堂實體</option>
+                              <option value="live">全堂直播</option>
+                              <option value="online">全改線上</option>
+                            </select>
+                            {st.creditMultiplier===2 && st.creditsPossible>0 && <small>全實體 ×2</small>}
                           </td>
                           <td>
                             <div className="flex-gap">

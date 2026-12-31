@@ -333,7 +333,7 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                           <Award size={12} /> +{rec.creditsEarned}
                         </span>
                       ) : (
-                        <span className="text-muted mono">0 / {rec.credits}</span>
+                        <span className="text-muted mono">0 / {rec.creditsPossible ?? rec.credits}</span>
                       )}
                     </td>
                     <td className="mono text-secondary" style={{ fontSize: 12.5 }}>
@@ -418,12 +418,12 @@ export default function StudentDashboard({ user, viewMode = 'dashboard', onOpenC
                         ) : awarded ? (
                           <span className="badge badge-emerald">
                             <CheckCircle2 size={12} />
-                            {t('creditAwarded')} (+{course.credits})
+                            {t('creditAwarded')} (+{prog.creditsEarned})
                           </span>
                         ) : (
                           <span className="badge badge-gold">
                             <Award size={12} />
-                            {course.credits} {t('creditsUnit')}
+                            {prog.creditsPossible ?? course.credits} {t('creditsUnit')}
                           </span>
                         )}
                       </div>

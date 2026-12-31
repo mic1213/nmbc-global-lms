@@ -16,6 +16,8 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  const practice = course.code==='NMBC-TONGUES';
+  const [confirmed,setConfirmed] = useState(false);
   const latest = submissions[0] || null;
   const isApproved = latest?.status === 'APPROVED';
 
@@ -51,7 +53,7 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
     e.preventDefault();
     setError('');
     setSuccessMsg('');
-    if (!contentText.trim() && !file) {
+    if (!practice && !contentText.trim() && !file) {
       setError(lbl('請輸入作業內容或選擇上傳附件。', '请输入作业内容或选择上传附件。', 'Please enter a response or attach a file.'));
       return;
     }
@@ -60,6 +62,7 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
     try {
       const formData = new FormData();
       formData.append('content_text', contentText);
+      if (practice && confirmed) formData.append('practice_confirmed','1');
       if (file) formData.append('attachment', file);
 
       const res = await apiFetch(`/api/assignments/course/${course.id}/submit`, {
@@ -67,6 +70,7 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
         body: formData,
       });
       setContentText('');
+      setConfirmed(false);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       setSuccessMsg(
@@ -138,7 +142,7 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
             lineHeight: 1.75,
           }}
         >
-          {course.assignment_prompt ||
+          {course.assignment_prompt || (practice && lbl('完成以下操練後，請勾選並送出作業。可另附心得或檔案。','完成以下操练后，请勾选并提交作业。可另附心得或文件。','After completing the practice, check the box and submit. Notes and files are optional.')) ||
             lbl(
               '請依據課程內容撰寫學習心得與專題報告。',
               '请依据课程内容撰写学习心得与专题报告。',
@@ -157,6 +161,10 @@ export default function AssignmentPanel({ course, submissions = [], userTimezone
           {error && <div className="alert-crimson" style={{ marginBottom: 12 }}>{error}</div>}
           {successMsg && <div className="alert-emerald" style={{ marginBottom: 12 }}>{successMsg}</div>}
 
+          {practice && <label style={{display:'flex',alignItems:'center',gap:12,padding:16,background:'var(--emerald-soft)',borderRadius:10,marginBottom:18,cursor:'pointer',fontWeight:600}}>
+            <input type="checkbox" style={{width:20,height:20,flexShrink:0}} required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} />
+            {lbl('連續一個月每天操練方言禱告一小時','连续一个月每天操练方言祷告一小时','Practice praying in tongues for one hour every day for one consecutive month.')}
+          </label>}
           <div className="form-field" style={{ marginBottom: 14 }}>
             <label className="form-label" htmlFor="assignment-text">
               {t('writeAnswer')}

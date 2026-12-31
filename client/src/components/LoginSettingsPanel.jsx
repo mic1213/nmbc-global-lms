@@ -140,7 +140,7 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
     } catch(e) { if(!e.cancelled) {setNotice('');setError(e.message);window.alert(e.message);} }
   }
   const filtered = accounts.filter(a => (!roleFilter || a.role === roleFilter) &&
-    [a.full_name,a.student_code,a.email].some(v=>v.toLowerCase().includes(search.trim().toLowerCase())));
+    [a.full_name,a.student_code,a.email].some(v=>(v||'').toLowerCase().includes(search.trim().toLowerCase())));
   const roleBadge = (r) =>
     r === 'admin' ? (
       <span className="badge badge-navy">🛡️ 管理員</span>
@@ -403,7 +403,7 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
                       帳號：{acc.student_code} {acc.role==='student' && acc.level_name_zh_tw ? `· ${acc.level_name_zh_tw}` : ''}
                     </div>
                   </td>
-                  <td className="mono" style={{ fontSize: 13 }}>{acc.email}</td>
+                  <td className="mono" style={{ fontSize: 13 }}>{acc.email || '待補填'}</td>
                   <td>
                     <span className={`badge ${acc.status === 'suspended' ? 'badge-crimson' : 'badge-emerald'}`}>
                       {acc.archived?'已封存':statuses[acc.status]}

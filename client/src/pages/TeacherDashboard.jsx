@@ -278,6 +278,7 @@ export default function TeacherDashboard({ user }) {
                       <span className={`badge mono ${sub.watch_requirement_met ? 'badge-emerald' : 'badge-gold'}`}>
                         {sub.student_watch_percent}% / {sub.required_watch_percent}%
                       </span>
+                      {sub.live_lesson_count > 0 && <span className="badge badge-navy">直播 {sub.live_lesson_count}/{sub.total_lesson_count} 堂</span>}
                       {sub.in_person_lesson_count > 0 && (
                         <div style={{ fontSize: 11.5, color: 'var(--emerald)', marginTop: 4 }}>
                           🏫 實體 {sub.in_person_lesson_count}/{sub.total_lesson_count} 堂
@@ -421,6 +422,7 @@ export default function TeacherDashboard({ user }) {
                 <strong className="mono" style={{ color: selected.watch_requirement_met ? 'var(--emerald)' : 'var(--gold)' }}>
                   {selected.student_watch_percent}% / {selected.required_watch_percent}%
                 </strong>
+                {selected.live_lesson_count > 0 && `（含直播 ${selected.live_lesson_count} 堂）`}
                 {selected.in_person_lesson_count > 0 && `（含實體 ${selected.in_person_lesson_count} 堂）`}
               </div>
               <div>

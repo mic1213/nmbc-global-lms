@@ -565,6 +565,7 @@ router.get('/students/:id/enrollments', (req, res) => {
       study_mode: en?.study_mode || 'online',
       watch_percent: prog?.courseWatchPercent || 0,
       in_person_lessons: prog?.inPersonLessonCount || 0,
+      live_lessons: prog?.liveLessonCount || 0,
       total_lessons: prog?.totalLessonCount || 0,
       credit_awarded: prog?.creditAwarded || false,
     };
@@ -675,7 +676,7 @@ router.put('/students/:id/enrollments', confirmAdmin, requireUnarchived, (req, r
           item.custom_credits === '' || item.custom_credits === null || item.custom_credits === undefined
             ? null
             : Math.max(0, Number(item.custom_credits));
-        const mode = ['online', 'in_person', 'hybrid'].includes(item.study_mode) ? item.study_mode : 'online';
+        const mode = ['online', 'in_person', 'live', 'hybrid'].includes(item.study_mode) ? item.study_mode : 'online';
         upsertEnroll.run(cid, studentId, cc, mode, req.user.id, nowIso);
         evaluateCourseCredit(studentId, cid, { persist: true });
         if (!previouslyEnrolledSet.has(cid)) {
@@ -719,6 +720,7 @@ router.get('/courses/:courseId/attendance', (req, res) => {
     for (const lp of progress?.lessons || []) {
       byLesson[lp.lessonId] = {
         inPersonAttended: lp.inPersonAttended,
+        liveAttended: lp.liveAttended,
         lessonPct: lp.lessonPct,
         isCompleted: lp.isCompleted,
       };
@@ -730,6 +732,9 @@ router.get('/courses/:courseId/attendance', (req, res) => {
       creditAwarded: progress?.creditAwarded || false,
       creditsEarned: progress?.creditsEarned || 0,
       inPersonLessonCount: progress?.inPersonLessonCount || 0,
+      liveLessonCount: progress?.liveLessonCount || 0,
+      creditMultiplier: progress?.creditMultiplier,
+      creditsPossible: progress?.creditsPossible,
       byLesson,
     };
   });
@@ -761,34 +766,40 @@ router.post('/attendance/in-person', (req, res) => {
   }
 
   if (!isEnrolled(uid, targetCourseId)) return res.status(409).json({error:'此學員尚未取得修課權限。'});
-  const flag = attended ? 1 : 0;
+  const mode = req.body.mode ?? (attended === true ? 'in_person' : attended === false ? 'online' : '');
+  if (!['in_person','live','online'].includes(mode) || typeof allLessons!=='boolean' ||
+      !targetLessonIds.length || (courseId && Number(courseId)!==targetCourseId)) {
+    return res.status(400).json({error:'請確認課程、堂次及出席方式。'});
+  }
+  const flag = mode==='online' ? 0 : 1;
   const nowIso = flag ? new Date().toISOString() : '';
 
   const upsert = db.prepare(`
-    INSERT INTO lesson_progress (user_id, lesson_id, in_person_attended, in_person_marked_by, in_person_marked_at, is_completed)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO lesson_progress (user_id, lesson_id, in_person_attended, live_attended, in_person_marked_by, in_person_marked_at, is_completed)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, lesson_id) DO UPDATE SET
       in_person_attended = excluded.in_person_attended,
+      live_attended = excluded.live_attended,
       in_person_marked_by = excluded.in_person_marked_by,
       in_person_marked_at = excluded.in_person_marked_at,
       updated_at = datetime('now')
   `);
 
-  for (const lid of targetLessonIds) {
-    upsert.run(uid, lid, flag, flag ? req.user.id : null, nowIso, flag);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const lid of targetLessonIds) {
+      upsert.run(uid, lid, Number(mode==='in_person'), Number(mode==='live'), flag ? req.user.id : null, nowIso, flag);
+    }
+    const courseProgress = evaluateCourseCredit(uid, targetCourseId, {persist:true, attendanceChanged:true});
+    const {inPersonLessonCount: physical, liveLessonCount: live, totalLessonCount: total} = courseProgress;
+    const hint = physical===total ? 'in_person' : live===total ? 'live' : physical+live ? 'hybrid' : 'online';
+    db.prepare('UPDATE course_enrollments SET study_mode=? WHERE course_id=? AND user_id=?').run(hint,targetCourseId,uid);
+    db.exec('COMMIT');
+    res.json({ok:true,courseId:targetCourseId,userId:uid,attended:Boolean(flag),mode,courseProgress});
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
   }
-
-  // Update enrollment study_mode hint
-  if (allLessons && targetCourseId) {
-    db.prepare('UPDATE course_enrollments SET study_mode = ? WHERE course_id = ? AND user_id = ?').run(
-      flag ? 'in_person' : 'online',
-      targetCourseId,
-      uid
-    );
-  }
-
-  const courseProgress = evaluateCourseCredit(uid, targetCourseId, { persist: true });
-  res.json({ ok: true, courseId: targetCourseId, userId: uid, attended: Boolean(flag), courseProgress });
 });
 
 // GET /api/admin/students/:id/transcript
