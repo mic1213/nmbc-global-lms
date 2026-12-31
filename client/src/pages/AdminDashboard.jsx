@@ -1,3 +1,4 @@
+import MediaInventory, { displaySize } from '../components/MediaInventory.jsx';
 import CourseSyncPanel from '../components/CourseSyncPanel.jsx';
 import {adminWrite} from '../components/AccountEditor.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -42,7 +43,8 @@ import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 
 const TRACK_LABELS = { AUD: '旁聽生', BACH: '學士生', MAST: '碩士生', DOC: '博士生' };
 
-function MediaSpace({ busy }) {
+function MediaSpace({ busyId, onSwitch, revision }) {
+  const busy = busyId !== null;
   const [disk, setDisk] = useState(null);
   const [refresh, reload] = useState(0);
   useEffect(() => {
@@ -64,6 +66,7 @@ function MediaSpace({ busy }) {
       {disk.available <= 12 * 1024 ** 3 && <strong>空間偏低，請先暫停轉碼並通知維運人員。</strong>}
       <div>建議至少保留 12 GiB。轉碼需暫存原片，完成後加密影片仍占用主機空間。附件增加時請提高預留量。</div>
     </> : disk === false ? '無法讀取容量，請重試。' : '讀取中…'}
+    <MediaInventory busyId={busyId} onSwitch={onSwitch} refresh={refresh + revision} />
   </section>;
 }
 
@@ -101,6 +104,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
   const [assignFolderInput, setAssignFolderInput] = useState('');
   const [savingAssignFolder, setSavingAssignFolder] = useState(false);
   const [assignFolderTest, setAssignFolderTest] = useState(null);
+  const [mediaRevision, setMediaRevision] = useState(0);
   const [transcodingId, setTranscodingId] = useState(null);
   const [materialsModal, setMaterialsModal] = useState(null); // { course, materials }
   const [editCourseModal, setEditCourseModal] = useState(null);
@@ -816,16 +820,20 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     refreshAll();
   };
 
-  const handleTranscodeHls = async (courseId, lessonId) => {
+  const handleTranscodeHls = async (courseId, lessonId, release, title, bytes) => {
+    if (release && !confirm(`「${title}」將切回原片，移除本機加密 HLS（約 ${displaySize(bytes)}）。原片、學習進度與權限保留，已開啟的播放器可能需重新整理。確定釋放？`)) return;
     setTranscodingId(lessonId);
     try {
-      const res = await apiFetch(`/api/videos/lesson/${lessonId}/transcode-hls`, { method: 'POST' });
-      await loadCourseLessons(courseId);
-      showToast(`✅ 轉碼加密完成！已產生 ${res.hls.segmentCount} 段 AES-128 加密 HLS 分片`);
+      const base = '/api/videos/lesson/' + lessonId;
+      const result = release ? await apiFetch(base + '/hls', { method: 'DELETE' })
+        : await apiFetch(base + '/transcode-hls', { method: 'POST' });
+      showToast(release ? '已切回原片，移除 ' + displaySize(result.removedBytes) + ' HLS 快取'
+        : '轉碼加密完成，HLS 占用 ' + displaySize(result.hls.totalBytes));
     } catch (err) {
       alert(err.message);
     } finally {
       setTranscodingId(null);
+      if (courseDetailMap[courseId]) loadCourseLessons(courseId).catch(() => alert('請重新整理單元清單。'));
     }
   };
 
@@ -1570,8 +1578,11 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             </button>
           </div>
 
-          <CourseSyncPanel onRefresh={refreshAll} />
-          <MediaSpace busy={transcodingId !== null} />
+          <CourseSyncPanel onRefresh={async () => {
+            setMediaRevision(n => n + 1);
+            await Promise.all([refreshAll(), ...Object.keys(courseDetailMap).map(loadCourseLessons)]);
+          }} />
+          <MediaSpace busyId={transcodingId} onSwitch={handleTranscodeHls} revision={mediaRevision} />
           {/* Global Course Hall Master Switch */}
           <div
             className="card card-pad"
@@ -1865,7 +1876,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                             <span style={{ fontWeight: 600, fontSize: 14 }}>{idx + 1}. {pickField(l, 'title')}</span>
                             {l.hls?.ready ? (
                               <span className="badge badge-emerald mono" style={{ fontSize: 11.5 }}>
-                                🔒 AES-128 HLS 已加密 ({l.hls.segmentCount} 段)
+                                🔒 AES-128 HLS 已加密 ({l.hls.segmentCount} 段 · {displaySize(l.hls.totalBytes)})
                               </span>
                             ) : (
                               <span className="badge badge-neutral" style={{ fontSize: 11.5 }}>尚未轉碼 HLS</span>
@@ -1876,7 +1887,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                             {l.gdrive_file_id ? ` · Drive ID: ${l.gdrive_file_id}` : ''}
                           </div>
                         </div>
-                        <div className="flex-gap">
+                        <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1887,11 +1898,11 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                           <button
                             type="button"
                             className="btn btn-emerald btn-sm"
-                            disabled={transcodingId !== null}
-                            onClick={() => handleTranscodeHls(course.id, l.id)}
+                            disabled={transcodingId !== null || (!l.gdrive_file_id && l.video_source_type !== 'demo_local')}
+                            onClick={() => handleTranscodeHls(course.id, l.id, l.hls?.ready, pickField(l, 'title'), l.hls?.totalBytes)}
                           >
                             <ShieldCheck size={13} />
-                            {transcodingId === l.id ? '轉碼中…' : l.hls?.ready ? '重新轉碼 HLS' : '轉碼加密 HLS'}
+                            {transcodingId === l.id ? '處理中…' : l.hls?.ready ? '釋放 HLS 空間' : '轉碼加密 HLS'}
                           </button>
                           <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeleteLesson(course.id, l.id)}>
                             <Trash2 size={13} />

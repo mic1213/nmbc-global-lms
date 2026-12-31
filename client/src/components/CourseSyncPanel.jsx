@@ -44,7 +44,7 @@ export default function CourseSyncPanel({ onRefresh }) {
     <div className="flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
       <div>
         <h4 style={{ fontSize: 16 }}>從 Google Drive 上架課程</h4>
-        <p className="text-secondary">只在按下按鈕時檢查 youtube 資料夾。通過檢查的課程會開放選課，並嘗試移至「_已同步LMS」。</p>
+        <p className="text-secondary">只在按下按鈕時讀取 youtube。依課號更新課程資料，新增影片時開放選課，並嘗試移至「_已同步LMS」。</p>
       </div>
       <button type="button" className="btn btn-primary" disabled={busy || !job} onClick={start}>
         <CloudDownload size={17} aria-hidden="true" />{busy ? '同步中…' : '一鍵同步並上架'}
@@ -53,16 +53,17 @@ export default function CourseSyncPanel({ onRefresh }) {
     <details style={{ marginTop: 8 }}>
       <summary style={{ cursor: 'pointer', fontWeight: 600 }}>資料夾和影片怎麼命名？</summary>
       <ul style={{ paddingLeft: 20 }}>
-        <li>每門課一個資料夾。新課範例「職場領導【2學分】【12堂】」，可填 0 學分。預設分類「其他」、不要求作業。</li>
-        <li>既有課程用原課名或課號，學分不變。可加「【3堂】」核對這次上傳的部數。</li>
-        <li>只放 MP4，依序命名為 01.mp4、02.mp4 或 第03堂.mp4。續加影片請接續原堂號。</li>
+        <li>一門課一個資料夾，依序填寫【課程編號】【課程名稱】【授課老師】【課程分類】【2學分】【12堂】。</li>
+        <li>範例：<code style={{ whiteSpace: 'normal' }}>【NMBC-35】【職場領導】【陳老師】【職場應用】【2學分】【12堂】</code></li>
+        <li>原課請沿用後台課號。即使影片相同，仍會更新課名、老師、分類與學分。新課可填 0 學分。</li>
+        <li>堂數填整門課的總數。只放 MP4，從 01.mp4 連號。若已有 10 堂，補到 12 堂只需放 11.mp4 和 12.mp4。</li>
         <li>全部上傳完成後再按同步。系統不會覆蓋原有影片、寄發通知或自動轉碼。</li>
       </ul>
     </details>
     <div role="status" aria-live="polite" style={{ marginTop: 6 }}>
       {job?.running && <strong>已檢查 {job.results.length} / {job.total} 個資料夾　{job.current}</strong>}
       {job?.finished && <div>上次執行 {new Date(job.finished).toLocaleString('zh-TW')} · {job.results.length || job.error
-        ? '新增 ' + job.results.reduce((n, r) => n + (r.added || 0), 0) + ' 部影片'
+        ? '更新 ' + job.results.filter(r => r.updated).length + ' 門課程資料 · 新增 ' + job.results.reduce((n, r) => n + (r.added || 0), 0) + ' 部影片'
         : '沒有待同步的課程資料夾'}</div>}
       {job?.results.map((r, index) => <p key={index} style={{ color: r.warning ? '#994507' : 'inherit' }}><strong>{r.name}</strong>　{r.message}</p>)}
       {(error || job?.error) && <p role="alert">{error || job.error}</p>}

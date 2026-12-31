@@ -44,9 +44,9 @@ try {
   initDatabase();
   assert.equal(syncStatus().running, false);
   assert.deepEqual(await run([], {}), []);
-  const fresh = folder('a', '新課【0學分】【2堂】');
-  const existing = folder('b', 'NMBC-01');
-  const orig = course(existing.name);
+  const fresh = folder('a', '【QA-1】【新課】【甲老師】【職場】【0學分】【2堂】');
+  const existing = folder('b', '【NMBC-01】【更新課名】【乙老師】【門訓】【3學分】【1堂】');
+  const orig = course('NMBC-01');
   const prior = lessons(orig.id)[0];
   const files = { a: [video('v2', 2), video('v1', 1)], b: [video('v3', 1)] };
   db.prepare('UPDATE courses SET is_published=0,allow_self_apply=0 WHERE id=?').run(orig.id);
@@ -56,7 +56,13 @@ try {
   const c = course('新課');
   assert.equal(c.credits, 0);
   assert.deepEqual(lessons(c.id).map(l => l.gdrive_file_id), ['v1','v2']);
-  assert.equal(course(orig.code).credits, orig.credits);
+  assert.equal(course(orig.code).credits, 3);
+  assert.equal(course(orig.code).title_zh_tw, '更新課名');
+  assert.equal(course(orig.code).category, '門訓');
+  assert.equal(course(orig.code).instructor_name, '乙老師');
+  assert.equal(course(orig.code).title_en, orig.title_en);
+  assert.equal(c.code, 'QA-1');
+  assert.equal(c.instructor_name, '甲老師');
   assert.equal(course(orig.code).is_published, 1);
   assert.equal(course(orig.code).allow_self_apply, 1);
   assert.equal(lessons(orig.id)[0].id, prior.id);
@@ -65,18 +71,26 @@ try {
   db.prepare('UPDATE courses SET is_published=0 WHERE id=?').run(c.id);
   assert.equal((await run([fresh], files))[0].added, 0);
   assert.equal(course('新課').is_published, 0);
-  const [append] = await run([folder('a', '新課')], { a: [video('v4',3)] }, { async archive() { throw Error(); } });
+  const renamed = folder('a', '【qa-1】【改名】【丙老師】【神學】【２學分】【２堂】');
+  assert.equal((await run([renamed], files))[0].updated, true);
+  assert.equal(course('QA-1').credits, 2);
+  assert.equal(course('QA-1').is_published, 0);
+  assert.equal(lessons(c.id)[0].title_zh_tw, '改名 第 1 堂');
+  assert.equal((await run([fresh], { a:[video('other',1),video('v2',2)] }))[0].warning, true);
+  assert.equal(course('QA-1').title_zh_tw,'改名');
+  assert.equal((await run([folder('a','新課【0學分】【2堂】')],files))[0].warning,true);
+  const [append] = await run([folder('a', fresh.name.replace('2堂','3堂'))], { a: [video('v4',3)] }, { async archive() { throw Error(); } });
   assert.equal(append.added, 1);
   assert.equal(append.warning, true);
   assert.equal(lessons(c.id).length, 3);
-  const bad = folder('d','不完整【2學分】【2堂】');
+  const bad = folder('d','【QA-2】【不完整】【甲老師】【職場】【2學分】【2堂】');
   for (const pair of [[video('x',1)], [video('x',1),video('y',3)], [video('x',1),video('y',1)],
     [video('x',1),video('v2',2)], [video('x',1),{...video('y',2), size:'0'}], [video('x',1),folder('e','其他')]]) {
     const [r] = await run([bad], { d:pair });
     assert.ok(r.warning && !r.added);
     assert.equal(course('不完整'), undefined);
   }
-  const dup = await run([fresh,folder('f',c.code)], files);
+  const dup = await run([fresh,folder('f',fresh.name.replace('新課','同號'))], files);
   assert.ok(dup.every(r => r.message.includes('合併')));
   const changing = [video('x',1),video('y',2)];
   const [changed] = await run([bad], { d:changing }, { async verifyFolder(){changing[1].size='200';} });

@@ -51,6 +51,10 @@ try {
   const admin = await login('A-SEC', 'admin');
   const student = await login('S-SEC', 'student');
 
+  for (const [method, path] of [['GET','/api/admin/media-inventory'], ['DELETE','/api/videos/lesson/1/hls']]) {
+    assert.equal((await fetch(base + path, { method })).status, 401);
+    assert.equal((await fetch(base + path, { method, headers: { Authorization: 'Bearer ' + student } })).status, 403);
+  }
   const sync = base + '/api/admin/course-sync';
   for (const method of ['GET', 'POST']) {
     assert.equal((await fetch(sync, { method })).status, 401);

@@ -6,7 +6,7 @@ import { db } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth.js';
 import { streamDriveVideo } from '../gdrive.js';
 import {
-  MEDIA_DIR,
+  MEDIA_DIR, MediaError, noteHlsAccess, releaseHls,
   getHlsStatus,
   signPlaybackToken,
   transcodeLessonToEncryptedHls,
@@ -98,6 +98,7 @@ router.get('/hls/:lessonId/index.m3u8', (req, res) => {
     return res.status(404).json({ error: 'Encrypted HLS stream not generated for this lesson yet' });
   }
 
+  noteHlsAccess(lessonId);
   const rawPlaylist = fs.readFileSync(hls.playlistPath, 'utf8');
   const encodedPt = encodeURIComponent(pt);
   const signedPlaylist = rawPlaylist
@@ -148,9 +149,26 @@ router.get('/hls/:lessonId/:segment', (req, res) => {
     return res.status(404).json({ error: 'Segment not found' });
   }
 
+  noteHlsAccess(lessonId);
   res.setHeader('Content-Type', 'video/mp2t');
   res.setHeader('Cache-Control', 'private, max-age=300');
   fs.createReadStream(segPath).pipe(res);
+});
+
+// Remove generated files only. Never accept a path or Drive ID from a client.
+router.delete('/lesson/:lessonId/hls', requireAuth, requireAdmin, async (req, res) => {
+  const lessonId = Number(req.params.lessonId);
+  if (!Number.isSafeInteger(lessonId) || lessonId < 1) return res.status(400).json({ error: '單元編號錯誤' });
+  const lesson = db.prepare('SELECT * FROM lessons WHERE id=?').get(lessonId);
+  if (!lesson) return res.status(404).json({ error: '找不到課堂' });
+  try {
+    const removedBytes = await releaseHls(lesson);
+    res.json({ ok: true, lessonId, removedBytes });
+  } catch (err) {
+    res.status(err instanceof MediaError ? 409 : 503).json({
+      error: err instanceof MediaError ? err.message : '原片驗證或快取移除失敗，請重新整理確認。'
+    });
+  }
 });
 
 // POST /api/videos/lesson/:lessonId/transcode-hls — Admin one-click FFmpeg AES-128 HLS encryption & caching
@@ -172,7 +190,9 @@ router.post('/lesson/:lessonId/transcode-hls', requireAuth, requireAdmin, async 
       },
     });
   } catch (err) {
-    res.status(500).json({ error: `轉碼加密失敗：${err.message}` });
+    res.status(err instanceof MediaError ? 409 : 500).json({
+      error: err instanceof MediaError ? err.message : '轉碼加密失敗，請檢查來源檔與可用空間。'
+    });
   }
 });
 

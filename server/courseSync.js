@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { NMBC_CURRICULUM } from './nmbcCurriculum.js';
 import { db } from './db.js';
 import { getDriveAccessToken, getDriveWriteAccessToken } from './gdrive.js';
@@ -67,21 +66,26 @@ const drive = {
 
 const clean = value => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const titleKey = value => clean(value).replace(/^\d+[.、]\s*/, '');
+const format = '【課程編號】【課程名稱】【授課老師】【課程分類】【2學分】【12堂】';
 function identify(name) {
-  const parts = name.normalize('NFKC').trim().match(/^([^【】]+?)(?:【(\d{1,2}(?:\.\d{1,2})?)學分】)?(?:【([1-9]\d{0,2})堂】)?$/u);
-  check(parts && parts[1].trim(), '請使用「課名【2學分】【12堂】」或既有課號。');
-  const title = parts[1].trim();
-  const candidates = db.prepare('SELECT id,code,title_zh_tw,credits FROM courses').all().filter(c =>
-    clean(c.code) === clean(title) || titleKey(c.title_zh_tw) === titleKey(title));
-  check(candidates.length <= 1, '同名課程超過一門，請改用唯一課號。');
-  const course = candidates[0];
-  return { title, course, credits: parts[2] && Number(parts[2]), count: Number(parts[3] || 0),
-    key: course ? 'id:' + course.id : 'title:' + titleKey(title) };
+  const fields = [...name.trim().matchAll(/【([^【】]+)】/gu)];
+  check(fields.length === 6 && !name.replace(/【[^【】]+】/gu, '').trim(), '請使用 ' + format);
+  const [code, title, instructor, category, creditLabel, lessonLabel] = fields.map(m => m[1].trim());
+  const credits = creditLabel.normalize('NFKC').match(/^(\d{1,2}(?:\.\d{1,2})?)\s*學分$/u);
+  const count = lessonLabel.normalize('NFKC').match(/^(\d{1,3})\s*堂$/u);
+  check(code && title && instructor && category && credits && Number(count?.[1]) > 0, '六欄皆必填，請使用 ' + format);
+  const rows = db.prepare('SELECT id,code,title_zh_tw,title_zh_cn,title_en,instructor_name,category,credits FROM courses').all();
+  const key = clean(code);
+  const matches = rows.filter(c => clean(c.code) === key);
+  check(matches.length <= 1, '課號不唯一，請先在後台確認。');
+  const course = matches[0];
+  check(!rows.some(c => c.id !== course?.id && titleKey(c.title_zh_tw) === titleKey(title)),
+    '同名課程已有其他課號，請核對編號。');
+  return { code, title, instructor, category, credits: Number(credits[1]), count: Number(count[1]), key, course };
 }
 
-function readVideos(files, count) {
+function readVideos(files) {
   check(files.length, '資料夾內沒有影片。');
-  check(!count || files.length === count, '預期 ' + count + ' 部，實際有 ' + files.length + ' 個項目。');
   const videos = files.map(f => {
     check(f.mimeType === 'video/mp4' && /\.mp4$/i.test(f.name), '請只放 MP4 影片，另行移出「' + f.name + '」。');
     const stem = f.name.normalize('NFKC').slice(0, -4).trim();
@@ -104,7 +108,7 @@ function clearPlaceholder(course, lesson) {
   const item = NMBC_CURRICULUM.find(x => x.code === course.code);
   if (!item) return;
   const original = `### ${item.titleTw}（${item.credits} 學分）\n\n本單元依據《國度生命力職場聖經學院課程學分表》項次 ${item.num} 建檔。\n\n- **影片狀態**：影片候補中（管理員可於後台綁定 Google Drive 影片連結）\n- **實體面授**：若有實體上課，教務處可直接勾選實體面授出席認列學分。`;
-  if (lesson.reading_content === original) {
+  if (lesson?.reading_content === original) {
     db.prepare("UPDATE lessons SET reading_content='',required_reading_seconds=0 WHERE id=?").run(lesson.id);
   }
   const descriptions = {
@@ -113,7 +117,11 @@ function clearPlaceholder(course, lesson) {
     description_en: [`NMBC Official Curriculum #${item.num} (${item.credits} Credits · ${item.category}).`, ' Course videos pending upload; admins may bind Google Drive recordings or mark in-person attendance.'],
   };
   for (const [column, [keep, pending]] of Object.entries(descriptions)) {
-    if (course[column] === keep + pending) db.prepare('UPDATE courses SET ' + column + '=? WHERE id=?').run(keep, course.id);
+    if (course[column] === keep + pending || course[column] === keep) {
+      // Category and credits are displayed from their own live fields.
+      const summary = keep.split(/[（(]/)[0].trim();
+      db.prepare('UPDATE courses SET ' + column + '=? WHERE id=?').run(summary, course.id);
+    }
   }
 }
 
@@ -121,15 +129,21 @@ function clearPlaceholder(course, lesson) {
 function publish(name, target, videos) {
   db.exec('BEGIN IMMEDIATE');
   try {
-    check(identify(name).key === target.key, '課程清單有變動，請重新同步。');
-    let course = target.course && db.prepare('SELECT * FROM courses WHERE id=?').get(target.course.id);
-    if (!course) {
-      const code = 'DRV-' + randomUUID().slice(0, 8).toUpperCase();
-      db.prepare("INSERT INTO courses(code,title_zh_tw,title_zh_cn,title_en,credits,category,assignment_required,allowed_level_codes) VALUES(?,?,?,?,?,'其他',0,?)")
-        .run(code, target.title, target.title, target.title, target.credits, JSON.stringify(['AUD','BACH','MAST','DOC']));
-      course = db.prepare('SELECT * FROM courses WHERE code=?').get(code);
+    check(JSON.stringify(identify(name).course) === JSON.stringify(target.course), '課程資料已變動，請重新同步。');
+    const { code, title, instructor, category, credits, count } = target;
+    const old = target.course;
+    const updated = old && (old.title_zh_tw !== title || old.instructor_name !== instructor ||
+      old.category !== category || old.credits !== credits);
+    if (!old) {
+      db.prepare("INSERT INTO courses(code,title_zh_tw,title_zh_cn,title_en,instructor_name,category,credits,assignment_required,allowed_level_codes) VALUES(?,?,?,?,?,?,?,0,?)")
+        .run(code, title, title, title, instructor, category, credits, JSON.stringify(['AUD','BACH','MAST','DOC']));
+    } else if (updated) {
+      // Preserve independently translated titles and custom lesson names.
+      db.prepare("UPDATE courses SET title_zh_tw=?,title_zh_cn=?,title_en=?,instructor_name=?,category=?,credits=? WHERE id=?")
+        .run(title, old.title_zh_cn === old.title_zh_tw ? title : old.title_zh_cn,
+          old.title_en === old.title_zh_tw ? title : old.title_en, instructor, category, credits, old.id);
     }
-    check(target.credits === undefined || course.credits === target.credits, '學分與後台不符，請確認課程。');
+    const course = db.prepare('SELECT * FROM courses WHERE code=?').get(old?.code ?? code);
     const lessons = db.prepare('SELECT * FROM lessons WHERE course_id=? ORDER BY sort_order').all(course.id);
     const first = lessons[0];
     const placeholder = lessons.length === 1 && first.video_source_type === 'none' && !first.gdrive_file_id && !first.video_url &&
@@ -141,6 +155,20 @@ function publish(name, target, videos) {
     }
     check(lessons.every((l, i) => l.sort_order === i + 1 && l.gdrive_file_id && l.video_source_type === 'gdrive_api'),
       '原課堂包含其他來源或堂號不連續，請人工確認。');
+    check(videos.at(-1).number === count && count >= lessons.length,
+      '預期共 ' + count + ' 堂，原有 ' + lessons.length + ' 堂，這批最後一部為第 ' + videos.at(-1).number + ' 堂。');
+    if (updated && !placeholder) clearPlaceholder(course);
+    if (updated && old.title_zh_tw !== title) {
+      for (const lesson of lessons) {
+        const suffix = ' 第 ' + lesson.sort_order + ' 堂';
+        if (lesson.title_zh_tw === old.title_zh_tw + suffix) {
+          const enSuffix = ' · Session ' + lesson.sort_order;
+          db.prepare("UPDATE lessons SET title_zh_tw=?,title_zh_cn=?,title_en=? WHERE id=?").run(title + suffix,
+            lesson.title_zh_cn === old.title_zh_cn + suffix ? course.title_zh_cn + suffix : lesson.title_zh_cn,
+            lesson.title_en === old.title_en + enSuffix ? course.title_en + enSuffix : lesson.title_en, lesson.id);
+        }
+      }
+    }
     let added = 0;
     for (const { id, number, duration } of videos) {
       const bound = db.prepare('SELECT id FROM lessons WHERE gdrive_file_id=?').all(id);
@@ -162,7 +190,7 @@ function publish(name, target, videos) {
     }
     if (added) db.prepare('UPDATE courses SET is_published=1,allow_self_apply=1 WHERE id=?').run(course.id);
     db.exec('COMMIT');
-    return added;
+    return { added, updated: Boolean(updated) };
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
@@ -179,10 +207,13 @@ async function processBatch(job, source) {
   const queue = items.filter(f => f.name !== archiveName);
   job.total = queue.length;
   const keys = new Map();
+  const titles = new Map();
   const plans = queue.map(folder => {
     try {
       check(folder.mimeType === folderType, '請將影片放入對應的課程資料夾。');
       const target = identify(folder.name);
+      const title = titleKey(target.title);
+      titles.set(title, (titles.get(title) || 0) + 1);
       keys.set(target.key, (keys.get(target.key) || 0) + 1);
       return { folder, target };
     } catch (error) { return { folder, error }; }
@@ -191,16 +222,16 @@ async function processBatch(job, source) {
     const name = job.current = folder.name;
     try {
       if (error) throw error;
-      check(keys.get(target.key) === 1, '多個資料夾對應同一門課，請先合併。');
-      check(target.course || (target.credits !== undefined && target.count), '找不到對應課程。新課請用「課名【2學分】【12堂】」。');
+      check(keys.get(target.key) === 1 && titles.get(titleKey(target.title)) === 1, '多個資料夾對應同一門課，請先合併。');
       const files = await source.list(folder.id);
       const before = snapshot(files);
-      const videos = readVideos(files, target.count);
+      const videos = readVideos(files);
       for (const file of videos) await source.verify(file);
       await source.verifyFolder(folder);
       check(before === snapshot(await source.list(folder.id)), '上傳內容有變動，請完成後再試。');
-      const added = publish(name, target, videos);
-      const result = { name, added, message: added ? '新增 ' + added + ' 部，已開放選課。' : '影片均已存在，課程設定不變。' };
+      const { added, updated } = publish(name, target, videos);
+      const result = { name, added, updated, message: (updated ? '已更新課程資料。' : '') +
+        (added ? '新增 ' + added + ' 部，已開放選課。' : '影片均已存在，選課狀態不變。') };
       job.results.push(result);
       try {
         check(archives.length === 1, '歸檔位置不明');

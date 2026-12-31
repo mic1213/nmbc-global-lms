@@ -1,7 +1,7 @@
 import { startSync, syncStatus } from '../courseSync.js';
 import { manageAccount, confirmAdmin, duplicateLogin, editAccount, resetAccount } from '../accountAdmin.js';
 import { statfs } from 'node:fs/promises';
-import { HLS_CACHE_DIR } from '../hlsEngine.js';
+import { HLS_CACHE_DIR, mediaInventory } from '../hlsEngine.js';
 import express from 'express';
 import { db } from '../db.js';
 import { getLoginSettings, passwordError, hashPassword, requireAdmin, requireAuth } from '../auth.js';
@@ -27,6 +27,10 @@ router.get('/course-sync', (_req, res) => {
 });
 router.post('/course-sync', (_req, res) => {
   res.set('Cache-Control', 'no-store').status(202).json(startSync());
+});
+
+router.get('/media-inventory', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ lessons: mediaInventory() });
 });
 
 // Report space available to the process, excluding reserved blocks.

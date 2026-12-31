@@ -481,7 +481,7 @@ export async function fetchDriveFileMetadata(fileId) {
   };
 }
 
-export async function streamDriveVideo(fileId, rangeHeader) {
+export async function streamDriveVideo(fileId, rangeHeader, signal) {
   const { token } = await getDriveAccessToken();
   if (!token) {
     return { ok: false, status: 503, error: 'Google Drive API credentials not configured on server' };
@@ -491,6 +491,6 @@ export async function streamDriveVideo(fileId, rangeHeader) {
   if (rangeHeader) {
     headers.Range = rangeHeader;
   }
-  const upstream = await fetch(url, { headers });
+  const upstream = await fetch(url, { headers, signal });
   return { ok: upstream.ok || upstream.status === 206, upstream };
 }

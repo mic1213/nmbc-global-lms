@@ -8,7 +8,7 @@ import { db } from '../db.js';
 import { getLoginSettings, requireAdmin, requireAuth } from '../auth.js';
 import { evaluateCourseCredit, safeParseJson } from '../creditEngine.js';
 import { buildDriveEmbedUrl, extractGoogleDriveFileId, fetchDriveFileMetadata } from '../gdrive.js';
-import { getHlsStatus } from '../hlsEngine.js';
+import { getHlsStatus, hlsBusy } from '../hlsEngine.js';
 import { notifyCourseOpened } from '../mailer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -711,6 +711,12 @@ router.patch('/:courseId/lessons/:lessonId', requireAuth, requireAdmin, (req, re
   const rawDrive = b.gdrive_url ?? b.gdrive_file_id;
   const nextDriveId = rawDrive !== undefined ? extractGoogleDriveFileId(rawDrive) : existing.gdrive_file_id;
 
+  if (hlsBusy(lessonId)) return res.status(409).json({ error: '影片處理中，請稍後再修改。' });
+  if ((nextDriveId !== existing.gdrive_file_id || nextSource !== existing.video_source_type ||
+       (b.video_url ?? existing.video_url) !== existing.video_url) && getHlsStatus(lessonId).ready) {
+    return res.status(409).json({ error: '請先切回原片，避免新來源播放到舊 HLS。' });
+  }
+
   db.prepare(`
     UPDATE lessons
     SET title_zh_tw = ?, title_zh_cn = ?, title_en = ?,
@@ -734,6 +740,7 @@ router.patch('/:courseId/lessons/:lessonId', requireAuth, requireAdmin, (req, re
 
 // DELETE /api/courses/:courseId/lessons/:lessonId
 router.delete('/:courseId/lessons/:lessonId', requireAuth, requireAdmin, (req, res) => {
+  if (hlsBusy(Number(req.params.lessonId))) return res.status(409).json({ error: '影片處理中，請稍後再刪除。' });
   db.prepare('DELETE FROM lessons WHERE id = ? AND course_id = ?').run(Number(req.params.lessonId), Number(req.params.courseId));
   res.json({ ok: true });
 });
