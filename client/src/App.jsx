@@ -34,17 +34,6 @@ const SLUG_TO_ADMIN_TAB = {
   'drive-settings': 'guide',
 };
 
-const ADMIN_TAB_TITLES = {
-  overview: '教務總覽',
-  students: '學籍與畢業條件',
-  enrollments: '選課審核與名單',
-  courses: '課程權限與 Drive 影片',
-  grading: '作業批改',
-  login_settings: '登入與帳號設定',
-  email_settings: '官方郵件通知',
-  guide: 'Google Drive 串接設定',
-};
-
 function isStaffPath(p) {
   return p === '/staff-cms' || p.startsWith('/staff-cms/');
 }
@@ -235,7 +224,7 @@ function AppShell() {
           setPostLoginStaffPath(pathname);
           navigatePath('/staff-cms', { replace: true });
         }
-        document.title = `${lbl('教務與教師入口', '教务与教师入口', 'Faculty & Staff Sign In')} | ${brandName}`;
+        document.title = `${lbl('管理後台', '管理后台', 'Admin Console')} | ${brandName}`;
       } else {
         if (pathname === '/course-hall' || pathname === '/info' || pathname === '/myclass' || /^\/myclass\/\d+\/?$/.test(pathname)) {
           setPostLoginStudentPath(pathname);
@@ -252,9 +241,7 @@ function AppShell() {
     if (user.role === 'teacher' || (user.role === 'admin' && pathname === '/staff-cms/teacher')) {
       document.title = `${lbl('教師批改系統', '教师批改系统', 'Teacher Grading')} | ${brandName}`;
     } else if (user.role === 'admin') {
-      const parsed = parseStaffPath(pathname, 'admin');
-      const label = parsed.view === 'course' ? lbl('試看課程教室', '试看课程教室', 'Course Preview') : (ADMIN_TAB_TITLES[parsed.adminTab] || t('adminPortal'));
-      document.title = `${label} | ${brandName}`;
+      document.title = `${lbl('管理後台', '管理后台', 'Admin Console')} | ${brandName}`;
     } else if (pathname === '/course-hall') {
       document.title = `${lbl('課程大廳', '课程大厅', 'Course Hall')} | ${brandName}`;
     } else if (pathname === '/info') {

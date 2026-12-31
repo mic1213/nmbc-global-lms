@@ -1,3 +1,4 @@
+import CourseSyncPanel from '../components/CourseSyncPanel.jsx';
 import {adminWrite} from '../components/AccountEditor.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -1569,6 +1570,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
             </button>
           </div>
 
+          <CourseSyncPanel onRefresh={refreshAll} />
           <MediaSpace busy={transcodingId !== null} />
           {/* Global Course Hall Master Switch */}
           <div

@@ -51,6 +51,15 @@ try {
   const admin = await login('A-SEC', 'admin');
   const student = await login('S-SEC', 'student');
 
+  const sync = base + '/api/admin/course-sync';
+  for (const method of ['GET', 'POST']) {
+    assert.equal((await fetch(sync, { method })).status, 401);
+    assert.equal((await fetch(sync, { method, headers: { Authorization: 'Bearer ' + student } })).status, 403);
+  }
+  const idle = await fetch(sync, { headers: { Authorization: 'Bearer ' + admin } });
+  assert.equal(idle.status, 200);
+  assert.equal((await idle.json()).running, false);
+
   const course = db.prepare("SELECT * FROM courses WHERE code='COR-101'").get();
   const lesson = db.prepare('SELECT * FROM lessons WHERE course_id=? ORDER BY sort_order ASC, id ASC LIMIT 1').get(course.id);
   db.prepare("INSERT INTO course_enrollments(course_id,user_id,status) VALUES(?,?,'ENROLLED')").run(course.id, suid);

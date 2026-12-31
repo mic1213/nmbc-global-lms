@@ -1,3 +1,4 @@
+import { startSync, syncStatus } from '../courseSync.js';
 import { manageAccount, confirmAdmin, duplicateLogin, editAccount, resetAccount } from '../accountAdmin.js';
 import { statfs } from 'node:fs/promises';
 import { HLS_CACHE_DIR } from '../hlsEngine.js';
@@ -20,6 +21,13 @@ import {
 
 const router = express.Router();
 router.use(requireAuth, requireAdmin);
+
+router.get('/course-sync', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(syncStatus());
+});
+router.post('/course-sync', (_req, res) => {
+  res.set('Cache-Control', 'no-store').status(202).json(startSync());
+});
 
 // Report space available to the process, excluding reserved blocks.
 router.get('/media-space', async (_req, res) => {
