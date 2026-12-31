@@ -43,6 +43,8 @@ with sync_playwright() as pl:
     _,port,cid=line.split()
     base='http://127.0.0.1:'+port
     a=device(1440)
+    assert a.locator('.chapter-list').is_visible()
+    assert not a.locator('.chapter-toggle').is_visible()
     a.locator('video').evaluate('v=>v.play()')
     a.wait_for_function("document.querySelector('video').currentTime>6")
     with a.expect_response('**/video-heartbeat') as resp:a.locator('video').evaluate('v=>v.pause()')
@@ -60,5 +62,26 @@ with sync_playwright() as pl:
     hidden=ret.value.json()['lastPosition']
     assert hidden>7.5
     print('pagehide',hidden,flush=True)
+    toggle=m.locator('.chapter-toggle')
+    assert toggle.get_attribute('aria-expanded')=='false'
+    assert toggle.bounding_box()['y']>m.locator('.video-stage').bounding_box()['y']
+    toggle.click()
+    m.locator('.lesson-nav-item.active').click()
+    m.wait_for_function("document.activeElement.matches('.classroom-workspace')")
+    assert not m.locator('.chapter-list').is_visible()
+    m.locator('.account summary').click()
+    actions=m.locator('.account-actions button')
+    assert actions.count()==2
+    left,right=(actions.nth(i).bounding_box() for i in range(2))
+    assert left['y']==right['y'] and left['x']+left['width']<right['x']
+    logout=m.locator('.account-logout')
+    assert logout.bounding_box()['width']>=left['width']+right['width']
+    assert logout.bounding_box()['y']<left['y']
+    with m.expect_response('**/auth/preferences') as pref:
+     m.locator('.account .select').select_option('Asia/Tokyo')
+    assert pref.value.ok
+    logout.click()
+    m.wait_for_selector('#login-password')
+    print('PASS chapter navigation, account layout, timezone and logout',flush=True)
     m.close()
    finally:ps.terminate();ps.wait()

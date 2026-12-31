@@ -37,8 +37,36 @@ body{background:#f4f6f6;color:#142f42}
 .student-nav svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 .account{position:relative;margin-left:auto}
 .account summary{cursor:pointer;background:#edf2f2;padding:12px 16px;border-radius:24px;font-weight:600;font-size:14px}
-.account>div{position:absolute;right:0;top:52px;box-shadow:0 14px 42px #112e4633;background:white;border-radius:14px;padding:16px;display:grid;gap:12px;width:235px}
-.account button{min-height:42px}
+.account-panel {
+  position:absolute;
+  right:0;
+  top:calc(100% + 8px);
+  width:min(312px, calc(100vw - 36px));
+  max-height:calc(100vh - 96px);
+  max-height:calc(100dvh - 96px - env(safe-area-inset-bottom));
+  overflow:auto;
+  overscroll-behavior:contain;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
+  background:white;
+  border:1px solid #e1e5ef;
+  border-radius:14px;
+  padding:clamp(12px, 3.8vw, 16px);
+  box-shadow:0 14px 42px #112e4633;
+}
+.account-panel .badge {min-width:0;white-space:normal;overflow-wrap:anywhere}
+.account-panel .account-logout {background:#c32636;color:#fff;font-weight:650;min-height:46px}
+.account-panel .account-logout:hover {background:#a41c2a}
+.account-actions {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:9px}
+.account-actions .btn {font-size:13px;min-width:0;padding:8px 4px;white-space:normal;line-height:1.35;gap:6px}
+.account-actions svg {flex-shrink:0;color:#6044a2}
+.account-panel .lang-btn {flex:1;font-size:13px}
+.account-panel .lang-btn.active {font-weight:700}
+.account-panel .select, .account .account-panel .layout, .account-panel button {min-height:44px}
+.account-panel :focus-visible {outline:3px solid #9079ce;outline-offset:1px}
+.account summary {max-width:min(28vw,180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 .learning{max-width:1140px;padding-top:36px}
 .learning h1{font-size:28px;margin-bottom:22px}
 .focus-course{background-image:linear-gradient(90deg,#101c40 0%,#101c40 51%,transparent 76%),var(--city);background-size:100% 100%,auto 100%;overflow:hidden}

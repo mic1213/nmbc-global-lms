@@ -1,6 +1,6 @@
 import './accountEditor.css';
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Shield } from 'lucide-react';
+import { Eye, EyeOff, Shield, LogOut, Mail, KeyRound } from 'lucide-react';
 import { useI18n } from '../i18n/translations.js';
 import { formatLocalClock, getCountryMeta, getTimezoneOptions } from '../utils/timezone.js';
 import { apiFetch, setStoredToken } from '../utils/api.js';
@@ -232,7 +232,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
           {user && (
             <details className="account" ref={accountMenuRef}>
               <summary>{shortName}</summary>
-              <div>
+              <div className="account-panel">
                 <span className="badge badge-neutral" style={{ padding: '6px 10px', justifyContent: 'space-between' }}>
                   <strong>{user.full_name}</strong>
                   <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
@@ -252,32 +252,41 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                 >
                   {tzOptions.map((opt) => (
                     <option key={opt.tz} value={opt.tz}>
-                      🌐 {opt.label}
+                      🌐 {opt.label.endsWith(' · ' + opt.tz) ? opt.label.slice(0, -opt.tz.length - 3) : opt.label}
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    if (accountMenuRef.current) accountMenuRef.current.open = false;
-                    setPwModal(true);
-                    setPwErr('');
-                    setPwOk('');
-                    setCurPw('');
-                    setNewPw('');
-                    setConfirmPw('');
-                    setShowNewPw(false);
-                  }}
-                >
-                  🔑 {lbl('修改密碼', '修改密码', 'Change Password')}
+                <button type="button" className="btn account-logout" onClick={onLogout}>
+                  <LogOut size={17} aria-hidden="true" /> {t('logout')}
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
-                  🚪 {t('logout') || '登出'}
-                </button>
-                {user.role==='student' && <button className="btn btn-secondary btn-sm" onClick={()=>{
-                  accountMenuRef.current.open=false;setMailOpen(true);
-                }}>{lbl('修改 Email','修改邮箱','Change email')}</button>}
+                <div className="account-actions">
+                  {user.role === 'student' && (
+                    <button type="button" className="btn btn-secondary" onClick={() => {
+                      accountMenuRef.current.open = false;
+                      setMailOpen(true);
+                    }}>
+                      <Mail size={15} aria-hidden="true" />
+                      {lbl('修改 Email', '修改邮箱', 'Change email')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      accountMenuRef.current.open = false;
+                      setPwModal(true);
+                      setPwErr('');
+                      setPwOk('');
+                      setCurPw('');
+                      setNewPw('');
+                      setConfirmPw('');
+                      setShowNewPw(false);
+                    }}
+                  >
+                    <KeyRound size={15} aria-hidden="true" />
+                    {lbl('修改密碼', '修改密码', 'Change password')}
+                  </button>
+                </div>
                 <div className="lang-switcher" aria-label="Language Switcher" style={{ justifyContent: 'center' }}>
                   {[
                     { code: 'zh-TW', label: '繁體' },
@@ -288,6 +297,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
                       key={item.code}
                       type="button"
                       className={`lang-btn ${lang === item.code ? 'active' : ''}`}
+                      aria-pressed={lang === item.code}
                       onClick={() => handleLangChange(item.code)}
                     >
                       {item.label}

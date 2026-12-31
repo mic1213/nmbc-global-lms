@@ -1007,3 +1007,54 @@ a {
     overflow-wrap: anywhere;
   }
 }
+
+/* Keep the desktop syllabus visible. In a single column, show the lesson first. */
+.classroom-workspace {
+  min-width: 0;
+  scroll-margin-top: 86px;
+  overflow-wrap: anywhere;
+}
+.classroom-workspace:focus { outline: none; }
+.chapter-panel { padding: 14px 12px; }
+.chapter-title {
+  font-size: 13px;
+  color: var(--ink-muted);
+  padding: 0 8px 10px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.chapter-toggle { display: none; }
+.chapter-list { display: flex; flex-direction: column; gap: 4px; }
+.chapter-list .lesson-nav-item { overflow-wrap: anywhere; }
+@media (max-width: 1024px) {
+  .classroom-grid { gap: 16px; }
+  .classroom-grid > aside { order: 2; }
+  .chapter-panel { padding: 0; }
+  .chapter-title { display: none; }
+  .chapter-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 12px 16px;
+    background: transparent;
+    color: var(--navy);
+    border: 0;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .chapter-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+  .chapter-count {
+    margin-left: auto;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: var(--navy-soft);
+    color: #533a98;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chapter-toggle[aria-expanded="false"] + .chapter-list { display: none; }
+  .chapter-list { padding: 0 10px 10px; }
+}

@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
+  ListVideo,
   Award,
   CheckCircle2,
   Circle,
@@ -26,6 +28,9 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
   const [activeTab, setActiveTab] = useState('learn'); // learn | assignment
   const [loading, setLoading] = useState(true);
   const [justAwardedNotice, setJustAwardedNotice] = useState(false);
+  const workspaceRef = useRef(null);
+  const chapterToggleRef = useRef(null);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
 
   const loadCourse = async (preserveLesson = false) => {
@@ -39,9 +44,23 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
 
   useEffect(() => {
     setLoading(true);
+    setChaptersOpen(false);
     setJustAwardedNotice(false);
     loadCourse(false);
   }, [courseId, entryLessonId]);
+
+  function selectChapter(lessonId) {
+    if (lessonId != null) setActiveLessonId(lessonId);
+    setActiveTab(lessonId == null ? 'assignment' : 'learn');
+    // The CSS breakpoint also respects the user's manual desktop/mobile override.
+    if (!chapterToggleRef.current?.getClientRects().length) return;
+    setChaptersOpen(false);
+    requestAnimationFrame(() => {
+      const workspace = workspaceRef.current;
+      workspace?.focus({ preventScroll: true });
+      workspace?.scrollIntoView({ block: 'start' });
+    });
+  }
 
   const handleProgressSynced = (updatedCourseProgress) => {
     if (!updatedCourseProgress) return;
@@ -220,11 +239,24 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
           </div>
 
           {/* Syllabus / Lesson List */}
-          <div className="card" style={{ padding: '14px 12px' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-muted)', padding: '0 8px 10px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              {t('lessonList')} ({lessons.length})
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div className="card chapter-panel">
+            <h3 className="chapter-title">{t('lessonList')} ({lessons.length})</h3>
+            <button
+              type="button"
+              ref={chapterToggleRef}
+              className="chapter-toggle"
+              aria-expanded={chaptersOpen}
+              aria-controls="classroom-chapters"
+              onClick={() => setChaptersOpen(open => !open)}
+            >
+              <ListVideo size={20} aria-hidden="true" />
+              {t('lessonList')}
+              <span className="chapter-count">
+                {activeTab === 'learn' && activeLesson ? (lessons.indexOf(activeLesson) + 1) + ' / ' : ''}{lessons.length}
+              </span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </button>
+            <div id="classroom-chapters" className="chapter-list">
               {lessons.map((lesson, idx) => {
                 const isActive = activeTab === 'learn' && activeLesson?.id === lesson.id;
                 const lp = lesson.progress || {};
@@ -233,14 +265,12 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
                     key={lesson.id}
                     type="button"
                     className={`lesson-nav-item ${isActive ? 'active' : ''}`}
-                    onClick={() => {
-                      setActiveLessonId(lesson.id);
-                      setActiveTab('learn');
-                    }}
+                    aria-current={isActive ? 'step' : undefined}
+                    onClick={() => selectChapter(lesson.id)}
                   >
                     <div className="flex-between" style={{ width: '100%' }}>
                       <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)' }}>
-                        0{idx + 1}
+                        {String(idx + 1).padStart(2, '0')}
                       </span>
                       <span className={`mono ${lp.isCompleted ? '' : 'text-muted'}`} style={{ fontSize: 11.5, color: lp.isCompleted ? 'var(--emerald)' : undefined }}>
                         {lp.inPersonAttended ? `🏫 ${lbl('實體 100%', '实体 100%', 'In-person 100%')}` : `${lp.lessonPct || 0}%`}
@@ -257,7 +287,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
                 type="button"
                 className={`lesson-nav-item ${activeTab === 'assignment' ? 'active' : ''}`}
                 style={{ marginTop: 6, borderTop: '1px solid var(--border-hairline)', borderRadius: 6 }}
-                onClick={() => setActiveTab('assignment')}
+                onClick={() => selectChapter(null)}
               >
                 <div className="flex-between">
                   <span className="flex-gap" style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--navy)' }}>
@@ -271,7 +301,7 @@ export default function CourseRoom({ courseId, entryLessonId, user, onBack }) {
         </aside>
 
         {/* Right Workspace */}
-        <main style={{ minWidth: 0 }}>
+        <main ref={workspaceRef} tabIndex={-1} className="classroom-workspace">
           {activeTab === 'learn' && activeLesson ? (
             <div>
               <div style={{ marginBottom: 14 }}>
