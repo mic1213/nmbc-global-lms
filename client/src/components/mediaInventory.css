@@ -6,12 +6,40 @@
 .media-list {margin-top:12px;max-height:410px;overflow:auto;overscroll-behavior:contain}
 .media-item {display:grid;grid-template-columns:minmax(0,1fr) 155px 146px;align-items:center;gap:14px;padding:13px 8px 13px 0;border-top:1px solid #ffffff26;overflow-wrap:anywhere}
 .media-item small {display:block;font-size:13px;color:#ccdbf8}
-.media-item button {background:#ffffff10}
 .media-inventory button:disabled {opacity:.6;cursor:wait}
-.media-inventory button:enabled:hover {border-color:#ffda91}
+.media-inventory button:not(.hls-action):enabled:hover {border-color:#ffda91}
 @media(max-width:760px) {
   .media-item {grid-template-columns:minmax(0,1fr) auto;gap:8px}
   .media-item>div:first-child {grid-column:1/-1}
   .media-actions input {width:100%}
   .media-inventory button {padding:0 9px;font-size:13px}
 }
+
+/* Shared by the navy traffic panel and light course cards. */
+button.btn.hls-action {
+  min-height: 44px;
+  padding: 8px 11px;
+  gap: 6px;
+  border-radius: 9px;
+  border: 1px solid #42ae90;
+  background: #057253;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+}
+button.btn.hls-action[data-action="release"] {
+  border-color: #ed9737;
+  background: #ffca80;
+  color: #602c06;
+}
+button.btn.hls-action:enabled:hover { background: #025940; }
+button.btn.hls-action[data-action="release"]:enabled:hover { background: #ffb455; }
+button.btn.hls-action:focus-visible { outline: 2px solid #192859; outline-offset: 2px; box-shadow: 0 0 0 3px white; }
+button.btn.hls-action:disabled {
+  background: #eef1f6;
+  color: #49566b;
+  border-color: #c1cad8;
+  opacity: 1;
+  cursor: not-allowed;
+}
+button.btn.hls-action[aria-busy="true"] { cursor: wait; }

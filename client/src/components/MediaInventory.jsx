@@ -1,10 +1,29 @@
 import React, { useEffect, useState } from 'react';
+import { LockKeyhole, LockKeyholeOpen, LoaderCircle, CircleAlert } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import './mediaInventory.css';
 
 export function displaySize(bytes) {
   if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(2) + ' GiB';
   return (bytes / 1024 ** 2).toFixed(1) + ' MiB';
+}
+
+export function HlsActionButton({ ready, busy, disabled, supported, onClick }) {
+  const Icon = busy ? LoaderCircle : !supported ? CircleAlert : ready ? LockKeyholeOpen : LockKeyhole;
+  const label = busy ? '處理中…' : !supported ? '請確認來源' : ready ? '釋放 HLS 空間' : '轉碼加密 HLS';
+  return (
+    <button
+      type="button"
+      className="btn btn-sm hls-action"
+      data-action={ready ? 'release' : 'encode'}
+      aria-busy={busy}
+      disabled={busy || disabled || !supported}
+      onClick={onClick}
+    >
+      <Icon size={16} aria-hidden="true" />
+      {label}
+    </button>
+  );
 }
 
 export default function MediaInventory({ busyId, onSwitch, refresh }) {
@@ -45,10 +64,13 @@ export default function MediaInventory({ busyId, onSwitch, refresh }) {
             <div>{r.viewers} 人 · {r.seconds ? Math.ceil(r.seconds / 60) : 0} 分鐘
               <small>{r.ready ? 'HLS · ' + displaySize(r.bytes) : r.local ? '本機原片' : 'Drive 原片'}</small>
             </div>
-            <button type="button" disabled={busyId !== null || r.busy || !r.supported}
-              onClick={() => onSwitch(r.courseId, r.id, r.ready, r.title, r.bytes)}>
-              {busyId === r.id || r.busy ? '處理中…' : !r.supported ? '請確認來源' : r.ready ? '釋放 HLS 空間' : '轉碼加密 HLS'}
-            </button>
+            <HlsActionButton
+              ready={r.ready}
+              supported={r.supported}
+              busy={busyId === r.id || r.busy}
+              disabled={busyId !== null}
+              onClick={() => onSwitch(r.courseId, r.id, r.ready, r.title, r.bytes)}
+            />
           </div>)}
       </div>
     </div>}

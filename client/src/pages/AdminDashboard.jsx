@@ -1,4 +1,4 @@
-import MediaInventory, { displaySize } from '../components/MediaInventory.jsx';
+import MediaInventory, { displaySize, HlsActionButton } from '../components/MediaInventory.jsx';
 import CourseSyncPanel from '../components/CourseSyncPanel.jsx';
 import {adminWrite} from '../components/AccountEditor.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -1895,15 +1895,13 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                           >
                             <Link2 size={13} /> 綁定 Drive
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-emerald btn-sm"
-                            disabled={transcodingId !== null || (!l.gdrive_file_id && l.video_source_type !== 'demo_local')}
+                          <HlsActionButton
+                            ready={l.hls?.ready}
+                            supported={Boolean(l.gdrive_file_id) || l.video_source_type === 'demo_local'}
+                            busy={transcodingId === l.id}
+                            disabled={transcodingId !== null}
                             onClick={() => handleTranscodeHls(course.id, l.id, l.hls?.ready, pickField(l, 'title'), l.hls?.totalBytes)}
-                          >
-                            <ShieldCheck size={13} />
-                            {transcodingId === l.id ? '處理中…' : l.hls?.ready ? '釋放 HLS 空間' : '轉碼加密 HLS'}
-                          </button>
+                          />
                           <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeleteLesson(course.id, l.id)}>
                             <Trash2 size={13} />
                           </button>
