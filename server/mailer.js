@@ -364,7 +364,7 @@ export function notifyCourseOpened(studentIds, courseId) {
 
   const placeholders = ids.map(() => '?').join(',');
   const students = db
-    .prepare(`SELECT id, full_name, student_code, email FROM users WHERE id IN (${placeholders}) AND role = 'student' AND status <> 'suspended'`)
+    .prepare(`SELECT id, full_name, student_code, email FROM users WHERE id IN (${placeholders}) AND role = 'student' AND status <> 'suspended' AND email_pending=0`)
     .all(...ids);
 
   const courseUrl = `${cfg.siteUrl}/myclass/${course.id}`;
@@ -431,7 +431,7 @@ export function notifyAssignmentGraded({ userId, courseId, status, feedback = ''
   if (!cfg.enabled || !cfg.notifyAssignmentGraded) return;
   if (!userId || !courseId) return;
 
-  const stu = db.prepare("SELECT id, full_name, student_code, email FROM users WHERE id = ? AND role = 'student' AND status <> 'suspended'").get(Number(userId));
+  const stu = db.prepare("SELECT id, full_name, student_code, email FROM users WHERE id = ? AND role = 'student' AND status <> 'suspended' AND email_pending=0").get(Number(userId));
   const course = db.prepare('SELECT id, code, title_zh_tw, credits FROM courses WHERE id = ?').get(Number(courseId));
   if (!stu || !course || !isValidEmail(stu.email)) return;
 

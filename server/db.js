@@ -620,6 +620,12 @@ function runSafeMigrations() {
   }
 
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('require_setup')) {
+    db.exec('ALTER TABLE users ADD COLUMN require_setup INTEGER NOT NULL DEFAULT 0 CHECK(require_setup IN (0,1))');
+  }
+  if (!userCols.includes('email_pending')) {
+    db.exec('ALTER TABLE users ADD COLUMN email_pending INTEGER NOT NULL DEFAULT 0 CHECK(email_pending IN (0,1))');
+  }
   if (!userCols.includes('active_session_id')) {
     db.exec("ALTER TABLE users ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''");
   }

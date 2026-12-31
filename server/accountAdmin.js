@@ -39,7 +39,7 @@ export function resetAccount(req,res) {
   if (id === req.user.id) return res.status(400).json({error:'請從個人設定變更自己的密碼。'});
   if (typeof value !== 'string' || passwordError(value))
     return res.status(400).json({error:passwordError(value) || '請輸入有效的新密碼。'});
-  const result = db.prepare("UPDATE users SET password_hash=?,active_session_id='',updated_at=datetime('now') WHERE id=?").run(hashPassword(value),id);
+  const result = db.prepare("UPDATE users SET password_hash=(CASE WHEN require_setup=1 THEN 'setup:' ELSE '' END) || ?,active_session_id='',updated_at=datetime('now') WHERE id=?").run(hashPassword(value),id);
   if (!result.changes) return res.status(404).json({error:'找不到帳號。'});
   db.prepare('DELETE FROM login_sessions WHERE user_id=?').run(id);
   res.json({ok:true});
@@ -56,6 +56,8 @@ export function editAccount(req,res) {
   if (!Object.keys(changes).length || Object.keys(changes).some(k=>!fields.includes(k)))
     return bad('請只提交可編輯的帳號資料。密碼須另行重設。');
   const a = {...target,...changes};
+  if (changes.role && changes.role!==target.role && db.prepare('SELECT require_setup FROM users WHERE id=?').get(id)?.require_setup)
+    return bad('請先完成首次登入設定再變更角色。');
   for (const key of [...fields.slice(0,9),'credit_adjustment_note']) {
     if (typeof (a[key] ?? '') !== 'string') return bad('欄位格式錯誤。');
     a[key] = (a[key] ?? '').trim();
@@ -92,6 +94,7 @@ export function editAccount(req,res) {
     if (a.academic_level_id!==target.academic_level_id)
       db.prepare('INSERT INTO academic_level_history(user_id,from_level_id,to_level_id,reason,changed_by) VALUES(?,?,?,?,?)')
         .run(id,target.academic_level_id,a.academic_level_id,'全平台帳號管理',req.user.id);
+    if (a.email!==target.email) db.prepare('UPDATE users SET email_pending=0 WHERE id=?').run(id);
     if (a.email!==target.email || a.student_code!==target.student_code)
       db.prepare('DELETE FROM login_sessions WHERE user_id=? AND sid<>?').run(id,req.sessionId);
     db.exec('COMMIT');

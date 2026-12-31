@@ -974,7 +974,7 @@ router.post('/email-settings/test', async (req, res) => {
 router.get('/accounts', (_req, res) => {
   const rows = db
     .prepare(`
-      SELECT EXISTS(SELECT 1 FROM archived_accounts WHERE user_id=u.id) AS archived,
+      SELECT u.require_setup, u.email_pending, EXISTS(SELECT 1 FROM archived_accounts WHERE user_id=u.id) AS archived,
              u.id, u.student_code, u.email, u.full_name, u.role, u.country_code, u.timezone, u.status, u.notes, u.updated_at,
              u.preferred_lang, u.academic_level_id, u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note,
              al.code AS level_code, al.name_zh_tw AS level_name_zh_tw

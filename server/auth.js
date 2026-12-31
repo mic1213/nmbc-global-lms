@@ -47,7 +47,7 @@ export function signToken(user, sessionId) {
 export function getPublicUser(userId) {
   const row = db.prepare(`
     SELECT
-      u.id, u.student_code, u.email, u.full_name, u.role,
+      u.id, u.student_code, u.email, u.full_name, u.role, u.require_setup, u.email_pending,
       u.academic_level_id, u.country_code, u.timezone, u.preferred_lang,
       u.status, u.notes,
       u.custom_required_credits, u.credit_adjustment, u.credit_adjustment_note,
@@ -112,6 +112,7 @@ export function requireAuth(req, res, next) {
     if (!user) {
       return res.status(401).json({ error: 'Unauthorized: user not found' });
     }
+    if (user.require_setup) return res.status(403).json({error:'請先完成首次登入設定。'});
     if (user.status === 'suspended') {
       return res.status(403).json({ error: 'Account is suspended. Please contact Academic Affairs.' });
     }

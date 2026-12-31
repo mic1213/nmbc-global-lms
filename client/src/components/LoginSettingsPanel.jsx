@@ -403,11 +403,14 @@ export default function LoginSettingsPanel({user,levels,onRefresh}) {
                       帳號：{acc.student_code} {acc.role==='student' && acc.level_name_zh_tw ? `· ${acc.level_name_zh_tw}` : ''}
                     </div>
                   </td>
-                  <td className="mono" style={{ fontSize: 13 }}>{acc.email || '待補填'}</td>
+                  <td className="mono" style={{ fontSize: 13 }}>{acc.email || '待補填'}
+                    {Boolean(acc.email_pending) && <div><small>尚未驗證</small></div>}
+                  </td>
                   <td>
                     <span className={`badge ${acc.status === 'suspended' ? 'badge-crimson' : 'badge-emerald'}`}>
                       {acc.archived?'已封存':statuses[acc.status]}
                     </span>
+                    {Boolean(acc.require_setup) && <div style={{marginTop:5}}><span className="badge badge-gold">待首次設定</span></div>}
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <div className="flex-gap" style={{ justifyContent: 'flex-end', flexWrap:'wrap', minWidth:164 }}>

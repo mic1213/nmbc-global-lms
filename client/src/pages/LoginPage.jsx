@@ -8,6 +8,7 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
   const isStaff = portalMode === 'staff';
   const { lang, setLang, t } = useI18n();
   const [portalRole, setPortalRole] = useState(isStaff ? 'admin' : 'student');
+  const [setup,setSetup]=useState(null);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loginSettings, setLoginSettings] = useState(null);
@@ -20,6 +21,7 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
 
   useEffect(() => {
     setVisible(false);
+    setSetup(null);
     setPortalRole(isStaff ? 'admin' : 'student');
     setIdentifier('');
     setPassword('');
@@ -48,6 +50,12 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
     setError('');
   };
 
+  const complete=data=>{
+    setStoredToken(data.token, isStaff ? 'staff' : 'student');
+    if (data.user?.preferred_lang) setLang(data.user.preferred_lang);
+    onLoginSuccess(data.user);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (roleClosed || loading) return;
@@ -61,11 +69,12 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
         method: 'POST',
         body: { identifier: identifier.trim(), password, portalRole: effectiveRole },
       });
-      setStoredToken(data.token, isStaff ? 'staff' : 'student');
-      if (data.user?.preferred_lang) {
-        setLang(data.user.preferred_lang);
+      setPassword('');
+      if (data.setupRequired) {
+        setSetup(data);
+        return;
       }
-      onLoginSuccess(data.user);
+      complete(data);
     } catch (err) {
       setError(err.message || '登入失敗，請重新確認帳號密碼。');
     } finally {
@@ -111,7 +120,9 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
           </div>
 
           {/* Staff-only 2-Tab Switcher (Admin / Teacher) */}
-          <h2>{title}</h2>
+          <h2>{setup && !isStaff ? choose('首次登入設定','首次登录设置','First sign-in') : title}</h2>
+          {setup && !isStaff ? <FirstLogin setup={setup} identifier={identifier} choose={choose} complete={complete}
+            cancel={()=>{setSetup(null);setError('');setPassword('');}} /> : <>
           {isStaff && <div className="roles">
             {['admin','teacher'].map(role => <button key={role} type="button" data-login-tab={role}
               disabled={loading} aria-pressed={portalRole === role} onClick={() => handleSelectStaffRole(role)}>
@@ -170,6 +181,7 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
               <ArrowRight size={15} />
             </button>
           </form>
+          </>}
 
           {/* Subtle return link on Staff CMS only (never exposed on Student /login) */}
           {isStaff && (
@@ -189,4 +201,54 @@ export default function LoginPage({ portalMode = 'student', onLoginSuccess, sess
       </main>
     </div>
   );
+}
+
+function FirstLogin({setup,identifier,choose,cancel,complete}) {
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [visible,setVisible]=useState(false);
+  const [expired,setExpired]=useState(false);
+  const submit=async event=>{
+    event.preventDefault();
+    if (busy || expired) return;
+    const values=Object.fromEntries(new FormData(event.currentTarget));
+    if (values.newPassword!==values.confirmPassword)
+      return setError(choose('兩次輸入的密碼不同。','两次输入的密码不同。','The passwords do not match.'));
+    if (values.newPassword.trim().length<setup.minLength || new TextEncoder().encode(values.newPassword).length>72)
+      return setError(choose('請確認密碼長度。','请确认密码长度。','Check your password length.'));
+    setBusy(true);setError('');
+    try {
+      const data=await apiFetch('/api/auth/first-login',{method:'POST',body:{ticket:setup.ticket,...values}});
+      complete(data);
+    } catch(err) {
+      setError(err.message);
+      if (err.status===409) setExpired(true);
+      setBusy(false);
+    }
+  };
+  return <form onSubmit={submit} style={{display:'grid',gap:16}}>
+    <input autoComplete="username" value={identifier} readOnly hidden />
+    <div style={{fontSize:14,lineHeight:1.65,color:'var(--ink-secondary)'}}>
+      {choose('請設定專屬密碼。','请设置专属密码。','Choose a private password. ')}
+      {choose('至少','至少','Minimum ')} {setup.minLength} {choose('個字元，請勿使用學號或初始密碼。','个字符，请勿使用学号或初始密码。','characters. Do not reuse your ID or initial password.')}
+    </div>
+    {setup.needsEmail && <div className="form-field">
+      <label className="form-label" htmlFor="setup-email">{choose('通知信箱（必填）','通知邮箱（必填）','Email (required)')}</label>
+      <input autoFocus className="input" type="email" id="setup-email" name="email" required maxLength={254} autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="name@example.com" aria-describedby="setup-note"/>
+      <small id="setup-note" style={{lineHeight:1.55,color:'var(--ink-secondary)'}}>{choose('這次不會寄信。信箱驗證前，請使用學號登入。','本次不会发信。邮箱验证前，请使用学号登录。','No email will be sent. Sign in with your student ID until the address is verified.')}</small>
+    </div>}
+    {['newPassword','confirmPassword'].map((name,i)=><div className="form-field" key={name}>
+      <label className="form-label" htmlFor={name}>{i===0?choose('新密碼','新密码','New password'):choose('確認新密碼','确认新密码','Confirm new password')}</label>
+      <div className="secret-field">
+        <input className="input" id={name} name={name} required autoFocus={!setup.needsEmail && !i} type={visible?'text':'password'}
+          style={{paddingRight:52}} autoComplete="new-password" minLength={setup.minLength} />
+        {!i && <button type="button" className="show-password" aria-label={visible?choose('隱藏密碼','隐藏密码','Hide passwords'):choose('顯示密碼','显示密码','Show passwords')} aria-pressed={visible} onClick={()=>setVisible(!visible)}>
+          {visible?<EyeOff size={19}/>:<Eye size={19}/>}
+        </button>}
+      </div>
+    </div>)}
+    {error && <div className="alert-crimson" style={{margin:0}} role="alert">{error}</div>}
+    <button className="btn btn-primary" type="submit" disabled={busy||expired}>{busy?'…':choose('完成設定並登入','完成设置并登录','Save and sign in')}<ArrowRight size={16}/></button>
+    <button className="btn btn-ghost" type="button" onClick={cancel} disabled={busy}>{choose('返回登入','返回登录','Back to sign in')}</button>
+  </form>;
 }

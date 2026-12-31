@@ -1,4 +1,4 @@
-import {randomInt} from 'node:crypto';
+import {randomBytes,randomInt} from 'node:crypto';
 import {sendEmailCode} from '../mailer.js';
 import {duplicateLogin} from '../accountAdmin.js';
 import express from 'express';
@@ -63,19 +63,23 @@ router.post('/login', (req, res) => {
   if (typeof identifier!=='string' || typeof password!=='string' || identifier.length>320 ||
       typeof portalRole !== 'string' || !Object.hasOwn(ROLE_LABELS,portalRole)) return res.status(400).json({error:'請選擇正確登入入口。'});
   const normalized = identifier.trim();
+  if (!normalized || Buffer.byteLength(password)>72) return res.status(400).json({error:'請確認帳號與密碼。'});
   const user = db
-    .prepare('SELECT * FROM users WHERE lower(email) = lower(?) OR upper(student_code) = upper(?)')
+    .prepare('SELECT * FROM users WHERE (email_pending=0 AND require_setup=0 AND lower(email) = lower(?)) OR upper(student_code) = upper(?)')
     .get(normalized, normalized);
 
   const now=Date.now();
   const keys=[['ip:'+req.ip,50]];
   if(user) keys.push(['login:'+user.id,10]);
   if (!guard(keys,res,now)) return;
-  if (!user || !verifyPassword(password, user.password_hash)) {
+  const setup = Boolean(user?.require_setup);
+  const hash = setup ? user.password_hash.slice('setup:'.length) : user?.password_hash;
+  if (!user || (setup && (!user.password_hash.startsWith('setup:') || user.role!=='student' || portalRole!=='student')) ||
+      !verifyPassword(password, hash)) {
     failed(keys,now);
     return res.status(401).json({ error: '帳號或密碼錯誤，請重新確認。' });
   }
-  if (user.status === 'suspended') {
+  if (user.status === 'suspended' || (setup && user.status!=='active')) {
     return res.status(403).json({ error: '此帳號已被管理員停權，請聯繫教務處。' });
   }
 
@@ -104,6 +108,17 @@ router.post('/login', (req, res) => {
     return res.status(403).json({ error: '教務處目前已暫停「教師系統登入」，請聯繫管理員。' });
   }
 
+  if (setup) {
+    // No normal session, profile data or token until password and email validation succeed.
+    const limits = [['setup-ip:'+req.ip,20],['setup-user:'+user.id,6]];
+    if (!guard(limits,res,now)) return;
+    failed(limits,now);
+    const ticket=randomBytes(32).toString('base64url');
+    tickets.set(ticket,{id:user.id, hash:user.password_hash, code:user.student_code, email:user.email,
+      until:now+windowMs, tries:0});
+    return res.json({setupRequired:true,ticket,needsEmail:!user.email,minLength:loginCfg.minPasswordLength});
+  }
+
   // Rotate active_session_id so any previous device session is automatically invalidated
   const sessionId = createSessionId();
   db.prepare("UPDATE users SET active_session_id = ?, updated_at = datetime('now') WHERE id = ?").run(
@@ -115,6 +130,58 @@ router.post('/login', (req, res) => {
   const token = signToken(user, sessionId);
   const publicUser = getPublicUser(user.id);
   return res.json({ token, user: publicUser, loginSettings: loginCfg });
+});
+
+// In-memory, short-lived bearer for only this one operation. Never put it in a URL.
+const tickets=new Map();
+setInterval(()=>{
+  for (const [key,t] of tickets) if(t.until<=Date.now()) tickets.delete(key);
+},windowMs).unref();
+
+router.post('/first-login',(req,res)=>{
+  const {ticket,newPassword,confirmPassword}=req.body||{};
+  const t=typeof ticket==='string' && tickets.get(ticket);
+  const expired=()=>{
+    tickets.delete(ticket);
+    return res.status(409).json({error:'設定已失效，請重新登入。'});
+  };
+  if (!t || t.until<=Date.now() || ++t.tries>6) return expired();
+  const user=db.prepare("SELECT * FROM users WHERE id=? AND role='student' AND status='active' AND require_setup=1").get(t.id);
+  if (!user || t.hash!==user.password_hash || t.code!==user.student_code ||
+      t.email!==user.email || !getLoginSettings().studentLoginEnabled) return expired();
+  const bad=error=>res.status(400).json({error});
+  const error=passwordError(newPassword);
+  if (error) return bad(error);
+  if (newPassword!==confirmPassword) return bad('兩次輸入的密碼不同。');
+  if (newPassword.trim().toLowerCase()===t.code.toLowerCase() ||
+      verifyPassword(newPassword,t.hash.slice('setup:'.length))) return bad('新密碼不可使用學號或初始密碼。');
+  let email=user.email;
+  if (!email) {
+    email=typeof req.body.email==='string' ? req.body.email.trim().toLowerCase() : '';
+    if (email.length>254 || !/^[^\s@,;<>"]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(email) || duplicateLogin('',email,t.id))
+      return bad('請填寫有效且未被使用的 Email。');
+  }
+  const hash=hashPassword(newPassword);
+  const sid=createSessionId();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const saved=db.prepare(`UPDATE users SET password_hash=?, require_setup=0, email=?, email_pending=?,
+        active_session_id=?, updated_at=datetime('now')
+      WHERE id=? AND role='student' AND status='active' AND require_setup=1
+        AND password_hash=? AND student_code=? AND email IS ?`)
+      .run(hash,email,user.email?0:1,sid,t.id,t.hash,t.code,t.email);
+    if (!saved.changes) {db.exec('ROLLBACK');return expired();}
+    db.prepare('DELETE FROM login_sessions WHERE user_id=?').run(t.id);
+    const token=signToken(user,sid);
+    const profile=getPublicUser(t.id);
+    db.exec('COMMIT');
+    for(const [key,item] of tickets) if(item.id===t.id) tickets.delete(key);
+    failures.delete('login:'+t.id);
+    return res.json({user:profile,token});
+  } catch {
+    db.exec('ROLLBACK');
+    return bad('設定未完成，請確認資料後再試。');
+  }
 });
 
 router.post('/logout', requireAuth, (req,res)=>{
@@ -173,7 +240,7 @@ router.post('/change-email',requireAuth,async(req,res)=>{
   const {currentPassword,code}=req.body||{};
   const email=String(req.body?.email||'').trim().toLowerCase();
   const bad=error=>res.status(400).json({error});
-  if(email.length>254 || !/^[^\s@,;<>"]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(email) || email===(old||'').toLowerCase())
+  if(email.length>254 || !/^[^\s@,;<>"]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(email) || (!req.user.email_pending && email===(old||'').toLowerCase()))
     return bad('請填寫不同且有效的新信箱。');
   const now=Date.now();
   const row=pendingEmail.get(id);
@@ -186,7 +253,7 @@ router.post('/change-email',requireAuth,async(req,res)=>{
     }
     pendingEmail.delete(id);
     if(duplicateLogin('',email,id)) return bad('這個信箱已被使用。');
-    db.prepare("UPDATE users SET email=?,updated_at=datetime('now') WHERE id=?").run(email,id);
+    db.prepare("UPDATE users SET email=?,email_pending=0,updated_at=datetime('now') WHERE id=?").run(email,id);
     db.prepare('DELETE FROM login_sessions WHERE user_id=? AND sid<>?').run(id,req.sessionId);
     return res.json({user:getPublicUser(id)});
   }

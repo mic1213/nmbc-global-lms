@@ -407,7 +407,7 @@ export default function Navbar({ user, onNavigate, currentView, onLogout, onUser
 }
 
 function EmailForm({user,lbl,close,done}) {
-  const [email,setEmail]=useState('');
+  const [email,setEmail]=useState(user.email_pending ? user.email : '');
   const [sent,setSent]=useState(false);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -428,7 +428,7 @@ function EmailForm({user,lbl,close,done}) {
   return <dialog ref={ref} className="account-dialog" aria-labelledby="mail-heading" onCancel={close}>
     <form onSubmit={submit}>
       <h2 id="mail-heading">{user.email ? lbl('修改登入信箱','修改登录邮箱','Change email') : lbl('請補填通知信箱','请补填通知邮箱','Add your email')}</h2>
-      <p>{user.email || lbl('請填寫並驗證 Email，以便接收開課及作業批改通知。仍可使用學號登入。','请填写并验证邮箱，以便接收开课及作业批改通知。仍可使用学号登录。','Verify an email for course and grading updates. You can still sign in with your student ID.')}</p>
+      <p>{user.email_pending ? lbl('信箱尚未驗證，請繼續使用學號登入。','邮箱尚未验证，请继续使用学号登录。','Email not verified. Continue to sign in with your student ID.') : user.email || lbl('請填寫並驗證 Email，以便接收開課及作業批改通知。仍可使用學號登入。','请填写并验证邮箱，以便接收开课及作业批改通知。仍可使用学号登录。','Verify an email for course and grading updates. You can still sign in with your student ID.')}</p>
       <label>{lbl('新信箱','新邮箱','New email')}<input className="input" type="email" required readOnly={sent} value={email} onChange={e=>setEmail(e.target.value)}/></label>
       {sent ? <label>{lbl('請輸入新信箱收到的六碼驗證碼，10 分鐘內有效','请输入新邮箱收到的六位验证码，10 分钟内有效','Enter the code sent to your new email within 10 minutes')}
         <input key="otp" name="code" className="input" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required/></label> :
