@@ -43,6 +43,10 @@ import CourseMaterialsPanel from '../components/CourseMaterialsPanel.jsx';
 
 const TRACK_LABELS = { AUD: '旁聽生', BACH: '學士生', MAST: '碩士生', DOC: '博士生' };
 
+function suspendedLast(a, b) {
+  return Number(a.status === 'suspended') - Number(b.status === 'suspended');
+}
+
 function MediaSpace({ busyId, onSwitch, revision }) {
   const busy = busyId !== null;
   const [disk, setDisk] = useState(null);
@@ -195,6 +199,7 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     return [...set].sort();
   }, [students]);
 
+  const exportStudents = useMemo(() => [...students].sort(suspendedLast), [students]);
   const filteredStudents = useMemo(() => {
     const q = stuSearch.trim().toLowerCase();
     const list = students.filter((st) => {
@@ -212,7 +217,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
     });
     const dir = stuSortDir === 'asc' ? 1 : -1;
     const trackRank = { AUD: 1, BACH: 2, MAST: 3, DOC: 4 };
-    return [...list].sort((a, b) => {
+    return list.sort((a, b) => {
+      const statusOrder = suspendedLast(a, b);
+      if (statusOrder) return statusOrder;
       let cmp = 0;
       switch (stuSortBy) {
         case 'full_name':
@@ -1193,9 +1200,9 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                   onChange={(e) => setExportScope(e.target.value)}
                 >
                   <option value="all">匯出範圍：全體學員</option>
-                  {students.map((st) => (
+                  {exportStudents.map((st) => (
                     <option key={st.id} value={String(st.id)}>
-                      {st.student_code} · {st.full_name}
+                      {st.student_code} · {st.full_name}{st.status === 'suspended' ? '（已停權）' : ''}
                     </option>
                   ))}
                 </select>
@@ -1333,10 +1340,14 @@ export default function AdminDashboard({ user, onPreviewCourse, activeTab: contr
                   ) : filteredStudents.map((st) => {
                     const meta = getCountryMeta(st.country_code);
                     const g = st.graduation || {};
+                    const suspended = st.status === 'suspended';
                     return (
-                      <tr key={st.id}>
+                      <tr key={st.id} className={suspended ? 'registry-suspended' : undefined}>
                         <td>
-                          <div style={{ fontWeight: 600 }}>{st.full_name}</div>
+                          <div style={{ fontWeight: 600 }}>
+                            {st.full_name}
+                            {suspended && <span className="badge registry-status">已停權</span>}
+                          </div>
                           <div className="mono text-muted" style={{ fontSize: 12 }}>{st.student_code} · {st.email}</div>
                         </td>
                         <td>

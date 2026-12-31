@@ -889,6 +889,26 @@ a {
   background: #faf8f4;
 }
 
+.table tbody .registry-suspended {
+  background: #f1f3f5;
+  color: #525c68;
+  --ink-muted: #596471;
+}
+.table tbody .registry-suspended:hover { background: #e9edf1; }
+.registry-suspended td:first-child { box-shadow: inset 3px 0 #97a1ae; }
+.registry-suspended .badge {
+  color: #48525f;
+  background: #e1e5ea;
+  border-color: #cfd5dc;
+}
+.registry-suspended .registry-status {
+  margin-inline-start: 8px;
+  white-space: nowrap;
+  color: white;
+  background: #596471;
+}
+.registry-suspended .btn-primary { background: #596471; }
+
 /* Modal */
 .modal-backdrop {
   position: fixed;
@@ -1008,7 +1028,7 @@ a {
   }
 }
 
-/* Keep the desktop syllabus visible. In a single column, show the lesson first. */
+/* In a single column the collapsible syllabus sits above the lesson. */
 .classroom-workspace {
   min-width: 0;
   scroll-margin-top: 86px;
@@ -1028,7 +1048,6 @@ a {
 .chapter-list .lesson-nav-item { overflow-wrap: anywhere; }
 @media (max-width: 1024px) {
   .classroom-grid { gap: 16px; }
-  .classroom-grid > aside { order: 2; }
   .chapter-panel { padding: 0; }
   .chapter-title { display: none; }
   .chapter-toggle {
